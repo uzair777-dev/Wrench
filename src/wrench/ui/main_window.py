@@ -217,6 +217,69 @@ class _CommitGraphWorker(QRunnable):
             self._dispatcher.finished.emit(self._window_ref, self._generation_id, stats)
 
 
+class _SyncStatusDispatcher(QObject):
+    """Application-lifetime queued dispatcher routing background branch sync status updates."""
+
+    finished = Signal(object, object)  # (window_ref, SyncStatusPayload)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.finished.connect(self._deliver_finished, Qt.ConnectionType.QueuedConnection)
+
+    @Slot(object, object)
+    def _deliver_finished(self, window_ref: Any, payload: Any) -> None:
+        win = window_ref() if callable(window_ref) else None
+        if win is not None and win._is_alive():
+            win._on_sync_status_loaded(payload)
+
+
+_sync_status_dispatcher: _SyncStatusDispatcher | None = None
+
+
+def _get_sync_status_dispatcher() -> _SyncStatusDispatcher:
+    global _sync_status_dispatcher
+    if _sync_status_dispatcher is None or not shiboken6.isValid(_sync_status_dispatcher):
+        _sync_status_dispatcher = _SyncStatusDispatcher(parent=QCoreApplication.instance())
+    return _sync_status_dispatcher
+
+
+class _SyncStatusWorker(QRunnable):
+    """Computes branch ahead/behind status on QThreadPool without blocking the GUI thread."""
+
+    def __init__(
+        self,
+        *,
+        request_id: int,
+        repo_path: Path,
+        use_cache: bool,
+        window_ref: weakref.ref[MainWindow],
+        dispatcher: _SyncStatusDispatcher,
+    ) -> None:
+        super().__init__()
+        self._request_id = request_id
+        self._repo_path = Path(repo_path)
+        self._use_cache = use_cache
+        self._window_ref = window_ref
+        self._dispatcher = dispatcher
+        self.setAutoDelete(True)
+
+    def run(self) -> None:
+        if self._window_ref() is None:
+            return
+        try:
+            status = engine.get_branch_sync_status(self._repo_path, use_cache=self._use_cache)
+        except Exception as exc:
+            logger.debug("Background branch sync status failed: %s", exc)
+            status = engine.BranchSyncStatus(branch_name="unknown", upstream_name=None)
+        payload = engine.SyncStatusPayload(
+            request_id=self._request_id,
+            repo_path=str(self._repo_path),
+            status=status,
+        )
+        if self._window_ref() is not None and shiboken6.isValid(self._dispatcher):
+            self._dispatcher.finished.emit(self._window_ref, payload)
+
+
 class MainWindow(QMainWindow):
     """Main application shell."""
 
@@ -243,6 +306,7 @@ class MainWindow(QMainWindow):
         self._sparse_dialog: SparseCheckoutDialog | None = None
         self._interactive_rebase_dialog: InteractiveRebaseDialog | None = None
         self._active_settings_dialog: QDialog | None = None
+        self._sync_status_request_id: int = 0
 
         # 1000ms debounce timer for coalescing auto-save writes
         self._auto_save_timer = QTimer(self)
@@ -2089,6 +2153,45 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             logger.debug("Branch sync status check skipped: %s", exc)
             self.context_header_bar.update_sync_status(0, 0, False)
+
+    def _request_async_sync_status_refresh(self) -> int:
+        """Dispatch an async ahead/behind sync check on QThreadPool (OPT-6, FLASH-6)."""
+        if not self._current_repo:
+            return self._sync_status_request_id
+        self._sync_status_request_id += 1
+        req_id = self._sync_status_request_id
+        repo_path = Path(self._current_repo.path)
+        use_cache = self._engine.is_feature_enabled(
+            "performance.ref_metadata_cache.enabled",
+            str(repo_path),
+        )
+        worker = _SyncStatusWorker(
+            request_id=req_id,
+            repo_path=repo_path,
+            use_cache=use_cache,
+            window_ref=weakref.ref(self),
+            dispatcher=_get_sync_status_dispatcher(),
+        )
+        QThreadPool.globalInstance().start(worker)
+        return req_id
+
+    def _on_sync_status_loaded(self, payload: Any) -> None:
+        """Apply background SyncStatusPayload if request_id and active repository still match."""
+        if not self._is_alive() or not isinstance(payload, engine.SyncStatusPayload):
+            return
+        if payload.request_id != self._sync_status_request_id:
+            return
+        if not self._current_repo or not _same_repo_path(
+            self._current_repo.path,
+            payload.repo_path,
+        ):
+            return
+        if hasattr(self, "context_header_bar"):
+            self.context_header_bar.update_sync_status(
+                payload.status.ahead,
+                payload.status.behind,
+                False,
+            )
 
     def _on_branch_selector_clicked(self) -> None:
         """Handle click on branch context cell in ContextHeaderBar."""

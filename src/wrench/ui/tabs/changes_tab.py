@@ -1219,7 +1219,13 @@ class ChangesTab(QWidget):
     def _on_file_item_clicked(self, item: QListWidgetItem) -> None:
         path = item.data(Qt.UserRole)
         if path:
-            self._show_file_diff(path)
+            if not self._repo:
+                return
+            self._selected_file = path
+            if hasattr(self.diff_view, "set_file_async"):
+                self.diff_view.set_file_async(path, staged=False)
+            else:
+                self._show_file_diff(path)
             self.state_changed.emit()
 
     def _on_item_checked_changed(self) -> None:

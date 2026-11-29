@@ -917,6 +917,54 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         setting_type=SettingType.BOOL,
         default=True,
     ),
+    "performance.async_diff_loading.enabled": SettingSpec(
+        key="performance.async_diff_loading.enabled",
+        category="Watcher & Performance",
+        label="Async Coalesced Diff Loading",
+        description=(
+            "Load file diffs off the UI thread and coalesce rapid file selection "
+            "changes to keep scrolling and keyboard navigation responsive."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "performance.diff_switch_coalesce_ms": SettingSpec(
+        key="performance.diff_switch_coalesce_ms",
+        category="Watcher & Performance",
+        label="Diff Switch Coalesce Delay (ms)",
+        description=(
+            "Delay in milliseconds before dispatching an async diff load when "
+            "rapidly navigating between changed files."
+        ),
+        setting_type=SettingType.INT,
+        default=35,
+        min_value=0,
+        max_value=250,
+        parent_toggle_key="performance.async_diff_loading.enabled",
+    ),
+    "performance.ref_metadata_cache.enabled": SettingSpec(
+        key="performance.ref_metadata_cache.enabled",
+        category="Watcher & Performance",
+        label="In-Memory Ref Metadata Cache",
+        description=(
+            "Cache branch ahead/behind sync status and ref sidebar trees in memory, "
+            "automatically invalidating whenever repository refs change."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "performance.activity_log_batch_flush.enabled": SettingSpec(
+        key="performance.activity_log_batch_flush.enabled",
+        category="Watcher & Performance",
+        label="Batch Activity Log Scrollback Flushes",
+        description=(
+            "Coalesce bursts of Activity Log scrollback lines into 50ms flush ticks "
+            "to avoid GUI thread repaint stalls during verbose Git output."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+        scope=SettingScope.GLOBAL_ONLY,
+    ),
     # 12. Safety & Backups
     "safety.commit_partially_staged_mode": SettingSpec(
         key="safety.commit_partially_staged_mode",

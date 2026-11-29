@@ -25,15 +25,18 @@ from .models import (
     BranchSyncStatus,
     BundleInfo,
     CommitGraphStats,
+    DiffLoadPayload,  # noqa: F401
     LfsFileStatus,
     LFSLock,
     LogPage,
     RebaseTodoEntry,
+    RefCacheStats,
     RefName,
     RefSidebarTree,
     SignatureStatus,
     SigningKey,
     SparseCheckoutState,
+    SyncStatusPayload,  # noqa: F401
     TreeDirectoryEntry,
     WatcherStatusInfo,  # noqa: F401
     WorktreeInfo,
@@ -265,6 +268,7 @@ class RepoHandle:
             self.pygit2_repo = pygit2_repo
             self.path = Path(path) if path is not None else Path(pygit2_repo.path).parent
         self._generation: int = 0
+        self._owner_tid: int = threading.get_ident()
 
     def reload(self) -> None:
         """Reopen pygit2.Repository so external config/ref/sparse changes take effect."""
@@ -273,6 +277,7 @@ class RepoHandle:
         except pygit2.GitError as exc:
             raise WrenchRepoNotFoundError(str(exc)) from exc
         self._generation += 1
+        self._owner_tid = threading.get_ident()
         self.pygit2_repo = new_repo
 
 
@@ -384,13 +389,22 @@ def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHa
         except Exception as e:
             logger.debug("Failed configuring credential helper: %s", e)
 
-        # Ensure Git LFS filter is installed locally if repo uses LFS
+        # Ensure Git LFS filter is installed locally if repo uses LFS (skip if already configured)
         try:
             gitattributes = p / ".gitattributes"
             if gitattributes.exists() and lfs_available():
-                content = gitattributes.read_text(encoding="utf-8", errors="replace")
-                if "filter=lfs" in content:
-                    write_ops.run_git(p, ["lfs", "install", "--local"], check=False)
+                lfs_already_configured = False
+                try:
+                    cfg = pygit2_repo.config
+                    lfs_already_configured = ("filter.lfs.process" in cfg) or (
+                        "filter.lfs.smudge" in cfg
+                    )
+                except (pygit2.GitError, KeyError, OSError) as cfg_exc:
+                    logger.debug("Unable to inspect LFS filter config: %s", cfg_exc)
+                if not lfs_already_configured:
+                    content = gitattributes.read_text(encoding="utf-8", errors="replace")
+                    if "filter=lfs" in content:
+                        write_ops.run_git(p, ["lfs", "install", "--local"], check=False)
         except Exception as e:
             logger.debug("Failed configuring local LFS filter: %s", e)
 
@@ -1800,7 +1814,11 @@ class GitEngine:
         if target is None:
             return BranchSyncStatus(branch_name="unknown", upstream_name=None)
         target_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        return read_ops.get_branch_sync_status(target_path)
+        use_cache = self.is_feature_enabled(
+            "performance.ref_metadata_cache.enabled",
+            str(target_path),
+        )
+        return read_ops.get_branch_sync_status(target, use_cache=use_cache)
 
     def get_ref_sidebar_tree(self, repo: RepoHandle | Path | str | None = None) -> RefSidebarTree:
         """Return structured local/remote/tag/stash inventory for sidebar (FR-3.16)."""
@@ -1808,15 +1826,28 @@ class GitEngine:
         if target is None:
             return RefSidebarTree()
         target_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        return read_ops.get_ref_sidebar_tree(target_path)
+        use_cache = self.is_feature_enabled(
+            "performance.ref_metadata_cache.enabled",
+            str(target_path),
+        )
+        return read_ops.get_ref_sidebar_tree(target, use_cache=use_cache)
+
+    @staticmethod
+    def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
+        """Invalidate cached ref metadata for one repository or all repositories."""
+        read_ops.invalidate_ref_metadata_cache(repo_path)
+
+    @staticmethod
+    def get_ref_metadata_cache_stats() -> RefCacheStats:
+        """Return ref metadata cache diagnostic counters."""
+        return read_ops.get_ref_metadata_cache_stats()
 
     def get_commit(self, sha: str, repo: RepoHandle | Path | str | None = None) -> Commit | None:
         """Return Commit model for sha or None."""
         target = repo or self.repo
         if target is None:
             return None
-        target_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        return read_ops.get_commit(target_path, sha)
+        return read_ops.get_commit(target, sha)
 
     def get_commit_details(
         self, sha: str, repo: RepoHandle | Path | str | None = None
@@ -1825,8 +1856,7 @@ class GitEngine:
         target = repo or self.repo
         if target is None:
             return None
-        target_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        return read_ops.get_commit_details(target_path, sha)
+        return read_ops.get_commit_details(target, sha)
 
     def list_worktrees(self, repo: RepoHandle | Path | str | None = None) -> list[WorktreeInfo]:
         """List active worktrees for the repository (VP-3, FR-1.13)."""
@@ -2045,28 +2075,42 @@ def run_git_terminal_command(
         return (-1, "", f"Command failed: {exc}", duration_ms)
 
 
-def get_branch_sync_status(repo: RepoHandle | Path | str) -> BranchSyncStatus:
+def get_branch_sync_status(
+    repo: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> BranchSyncStatus:
     """Module-level entry point for active branch ahead/behind status."""
-    target_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
-    return read_ops.get_branch_sync_status(target_path)
+    return read_ops.get_branch_sync_status(repo, use_cache=use_cache)
 
 
-def get_ref_sidebar_tree(repo: RepoHandle | Path | str) -> RefSidebarTree:
+def get_ref_sidebar_tree(
+    repo: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> RefSidebarTree:
     """Module-level entry point for ref sidebar tree."""
-    target_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
-    return read_ops.get_ref_sidebar_tree(target_path)
+    return read_ops.get_ref_sidebar_tree(repo, use_cache=use_cache)
+
+
+def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
+    """Module-level entry point to clear cached ref metadata."""
+    read_ops.invalidate_ref_metadata_cache(repo_path)
+
+
+def get_ref_metadata_cache_stats() -> RefCacheStats:
+    """Module-level entry point for ref metadata cache statistics."""
+    return read_ops.get_ref_metadata_cache_stats()
 
 
 def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
     """Module-level entry point for get_commit."""
-    target_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
-    return read_ops.get_commit(target_path, sha)
+    return read_ops.get_commit(repo, sha)
 
 
 def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
     """Module-level entry point for get_commit_details."""
-    target_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
-    return read_ops.get_commit_details(target_path, sha)
+    return read_ops.get_commit_details(repo, sha)
 
 
 def is_unborn_repo(repo_path: Path | str) -> bool:
@@ -2083,6 +2127,7 @@ def refresh_repo_handle(repo: RepoHandle | None) -> None:
         return
     try:
         repo.reload()
+        read_ops.invalidate_ref_metadata_cache(repo.path)
     except WrenchRepoNotFoundError as exc:
         logger.debug("RepoHandle reload skipped for '%s': %s", getattr(repo, "path", "?"), exc)
 

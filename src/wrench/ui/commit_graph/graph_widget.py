@@ -232,69 +232,70 @@ class RefLabelDelegate(QStyledItemDelegate):
         x = float(rect.x() + 4)
         y_center = rect.y() + rect.height() / 2.0
 
-        badge_font = QFont(option.font)
-        if badge_font.pointSize() > 0:
-            badge_font.setPointSize(max(7, badge_font.pointSize() - 2))
-            font_sz_key = f"pt{badge_font.pointSize()}"
-        else:
-            px = badge_font.pixelSize()
-            badge_font.setPixelSize(max(9, px - 2) if px > 0 else 10)
-            font_sz_key = f"px{badge_font.pixelSize()}"
-        badge_font.setBold(True)
-
-        parent_w = option.widget or self.parent()
-        dpr = (
-            max(1.0, float(parent_w.devicePixelRatioF()))
-            if parent_w is not None and hasattr(parent_w, "devicePixelRatioF")
-            else 1.0
-        )
-        epoch = getattr(self.parent(), "_paint_cache_epoch", 0)
-        is_dark = is_dark_theme(option.palette)
-        metrics = QFontMetricsF(badge_font)
-
-        # Draw ref labels using DPR-scaled QPixmapCache
-        for label in row_data.ref_labels:
-            raw_t = str(label.name)
-            for pfx in ("local:", "remote:", "tag:"):
-                if raw_t.startswith(pfx):
-                    raw_t = raw_t[len(pfx) :]
-                    break
-            text = raw_t
-            cache_key = (
-                f"wrench:refpill:{label.kind}:{text}:{int(is_dark)}:"
-                f"{font_sz_key}:{dpr:.2f}:{epoch}"
-            )
-            pm = QPixmapCache.find(cache_key)
-            if pm is None or pm.isNull():
-                tw = metrics.horizontalAdvance(text) + 8.0
-                th = metrics.height() + 2.0
-                phys_w = max(1, math.ceil(tw * dpr))
-                phys_h = max(1, math.ceil(th * dpr))
-                pm = QPixmap(phys_w, phys_h)
-                pm.setDevicePixelRatio(dpr)
-                pm.fill(Qt.GlobalColor.transparent)
-
-                pill_painter = QPainter(pm)
-                pill_painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-                pill_painter.setFont(badge_font)
-                bg = get_ref_badge_qcolor(label.kind, is_dark)
-                pill_painter.setPen(Qt.PenStyle.NoPen)
-                pill_painter.setBrush(QBrush(bg))
-                pill_painter.drawRoundedRect(QRectF(0.0, 0.0, tw, th), 3.0, 3.0)
-                pill_painter.setPen(QPen(Qt.GlobalColor.white))
-                pill_painter.drawText(
-                    QRectF(0.0, 0.0, tw, th),
-                    Qt.AlignmentFlag.AlignCenter,
-                    text,
-                )
-                pill_painter.end()
-                QPixmapCache.insert(cache_key, pm)
+        # Draw ref labels using DPR-scaled QPixmapCache (allocate font/metrics only when refs exist)
+        if row_data.ref_labels:
+            badge_font = QFont(option.font)
+            if badge_font.pointSize() > 0:
+                badge_font.setPointSize(max(7, badge_font.pointSize() - 2))
+                font_sz_key = f"pt{badge_font.pointSize()}"
             else:
-                tw = pm.width() / dpr
-                th = pm.height() / dpr
+                px = badge_font.pixelSize()
+                badge_font.setPixelSize(max(9, px - 2) if px > 0 else 10)
+                font_sz_key = f"px{badge_font.pixelSize()}"
+            badge_font.setBold(True)
 
-            painter.drawPixmap(QPointF(x, y_center - th / 2.0), pm)
-            x += tw + 4.0
+            parent_w = option.widget or self.parent()
+            dpr = (
+                max(1.0, float(parent_w.devicePixelRatioF()))
+                if parent_w is not None and hasattr(parent_w, "devicePixelRatioF")
+                else 1.0
+            )
+            epoch = getattr(self.parent(), "_paint_cache_epoch", 0)
+            is_dark = is_dark_theme(option.palette)
+            metrics = QFontMetricsF(badge_font)
+
+            for label in row_data.ref_labels:
+                raw_t = str(label.name)
+                for pfx in ("local:", "remote:", "tag:"):
+                    if raw_t.startswith(pfx):
+                        raw_t = raw_t[len(pfx) :]
+                        break
+                text = raw_t
+                cache_key = (
+                    f"wrench:refpill:{label.kind}:{text}:{int(is_dark)}:"
+                    f"{font_sz_key}:{dpr:.2f}:{epoch}"
+                )
+                pm = QPixmapCache.find(cache_key)
+                if pm is None or pm.isNull():
+                    tw = metrics.horizontalAdvance(text) + 8.0
+                    th = metrics.height() + 2.0
+                    phys_w = max(1, math.ceil(tw * dpr))
+                    phys_h = max(1, math.ceil(th * dpr))
+                    pm = QPixmap(phys_w, phys_h)
+                    pm.setDevicePixelRatio(dpr)
+                    pm.fill(Qt.GlobalColor.transparent)
+
+                    pill_painter = QPainter(pm)
+                    pill_painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                    pill_painter.setFont(badge_font)
+                    bg = get_ref_badge_qcolor(label.kind, is_dark)
+                    pill_painter.setPen(Qt.PenStyle.NoPen)
+                    pill_painter.setBrush(QBrush(bg))
+                    pill_painter.drawRoundedRect(QRectF(0.0, 0.0, tw, th), 3.0, 3.0)
+                    pill_painter.setPen(QPen(Qt.GlobalColor.white))
+                    pill_painter.drawText(
+                        QRectF(0.0, 0.0, tw, th),
+                        Qt.AlignmentFlag.AlignCenter,
+                        text,
+                    )
+                    pill_painter.end()
+                    QPixmapCache.insert(cache_key, pm)
+                else:
+                    tw = pm.width() / dpr
+                    th = pm.height() / dpr
+
+                painter.drawPixmap(QPointF(x, y_center - th / 2.0), pm)
+                x += tw + 4.0
 
         # Draw commit message text
         msg = row_data.commit.message.splitlines()[0] if row_data.commit.message else ""

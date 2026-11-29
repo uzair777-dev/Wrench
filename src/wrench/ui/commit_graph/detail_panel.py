@@ -2,8 +2,8 @@
 
 import logging
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication
+from PySide6.QtCore import QEvent, QModelIndex, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -11,6 +11,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -20,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from wrench.core import engine
 from wrench.core.engine import Commit, FileStat, RepoHandle
+from wrench.storage.settings_registry import peek_settings_registry
 from wrench.ui.diff_view.diff_widget import DiffWidget
 from wrench.ui.theme import (
     COMMIT_STAT_COLORS,
@@ -30,6 +34,85 @@ from wrench.ui.theme import (
 from wrench.ui.widgets.avatar import AvatarWidget, resolve_author_avatar_url
 
 logger = logging.getLogger(__name__)
+
+
+class _FileStatDelegate(QStyledItemDelegate):
+    """Pure-painter item delegate for CommitDetailPanel +/- stats column (zero cellWidgets)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._bold_font: QFont | None = None
+        self._pen_cache: dict[bool, tuple[QPen, QPen]] = {}
+
+    def clear_cache(self) -> None:
+        self._pen_cache.clear()
+
+    def _get_font(self, base_font: QFont) -> QFont:
+        if self._bold_font is None:
+            f = QFont(base_font)
+            f.setPixelSize(11)
+            f.setBold(True)
+            self._bold_font = f
+        return self._bold_font
+
+    def _get_pens(self, is_dark: bool) -> tuple[QPen, QPen]:
+        pens = self._pen_cache.get(is_dark)
+        if pens is None:
+            mode = "dark" if is_dark else "light"
+            add_pen = QPen(QColor(COMMIT_STAT_COLORS[mode]["add"]))
+            del_pen = QPen(QColor(COMMIT_STAT_COLORS[mode]["del"]))
+            pens = (add_pen, del_pen)
+            self._pen_cache[is_dark] = pens
+        return pens
+
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
+        stats = index.data(Qt.ItemDataRole.UserRole)
+        if isinstance(stats, tuple) and len(stats) == 2:
+            add_str = f"+{stats[0]}"
+            del_str = f"-{stats[1]}"
+            fm = QFontMetrics(self._get_font(option.font))
+            w = fm.horizontalAdvance(add_str) + fm.horizontalAdvance(del_str) + 18
+            return QSize(max(48, w), max(22, fm.height() + 4))
+        return super().sizeHint(option, index)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        stats = index.data(Qt.ItemDataRole.UserRole)
+        if not (isinstance(stats, tuple) and len(stats) == 2):
+            super().paint(painter, option, index)
+            return
+
+        painter.save()
+        if option.state & QStyle.StateFlag.State_Selected:
+            painter.fillRect(option.rect, option.palette.highlight())
+
+        is_dark = is_dark_theme(option.palette)
+        add_pen, del_pen = self._get_pens(is_dark)
+        font = self._get_font(option.font)
+        painter.setFont(font)
+        fm = QFontMetrics(font)
+
+        add_str = f"+{stats[0]}"
+        del_str = f"-{stats[1]}"
+        del_w = fm.horizontalAdvance(del_str)
+        add_w = fm.horizontalAdvance(add_str)
+
+        rect = option.rect
+        right_x = float(rect.right() - 4)
+        y = float(rect.top())
+        h = float(rect.height())
+
+        del_rect = QRectF(right_x - del_w, y, del_w + 2.0, h)
+        add_rect = QRectF(right_x - del_w - 6.0 - add_w, y, add_w + 2.0, h)
+
+        painter.setPen(add_pen)
+        painter.drawText(
+            add_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, add_str
+        )
+        painter.setPen(del_pen)
+        painter.drawText(
+            del_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, del_str
+        )
+        painter.restore()
 
 
 class CommitDetailPanel(QWidget):
@@ -134,6 +217,8 @@ class CommitDetailPanel(QWidget):
         self.files_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.files_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.files_table.setSelectionMode(QTableWidget.SingleSelection)
+        self._stat_delegate = _FileStatDelegate(self.files_table)
+        self.files_table.setItemDelegateForColumn(2, self._stat_delegate)
         self.files_table.itemSelectionChanged.connect(self._on_file_selected)
         self.splitter.addWidget(self.files_table)
 
@@ -209,6 +294,8 @@ class CommitDetailPanel(QWidget):
 
     def refresh_theme(self) -> None:
         """Refreshes diff widget, table item styling, avatar, and header labels on theme change."""
+        if hasattr(self, "_stat_delegate"):
+            self._stat_delegate.clear_cache()
         self.diff_widget.refresh_theme()
         if hasattr(self, "avatar_widget"):
             self.avatar_widget._refresh()
@@ -231,9 +318,6 @@ class CommitDetailPanel(QWidget):
 
     def _populate_files_table(self):
         is_dark = is_dark_theme(self)
-        mode = "dark" if is_dark else "light"
-        add_col = COMMIT_STAT_COLORS[mode]["add"]
-        del_col = COMMIT_STAT_COLORS[mode]["del"]
 
         self.files_table.blockSignals(True)
         self._clear_files_table()
@@ -252,24 +336,10 @@ class CommitDetailPanel(QWidget):
             file_item = QTableWidgetItem(stat.path)
             self.files_table.setItem(row, 1, file_item)
 
-            stat_widget = QWidget(self.files_table)
-            stat_widget.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-            stat_layout = QHBoxLayout(stat_widget)
-            stat_layout.setContentsMargins(4, 1, 4, 1)
-            stat_layout.setSpacing(6)
-            stat_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-
-            add_lbl = QLabel(f"+{stat.additions}", stat_widget)
-            add_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-            add_lbl.setStyleSheet(f"color: {add_col}; font-weight: bold; font-size: 11px;")
-            stat_layout.addWidget(add_lbl)
-
-            del_lbl = QLabel(f"-{stat.deletions}", stat_widget)
-            del_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-            del_lbl.setStyleSheet(f"color: {del_col}; font-weight: bold; font-size: 11px;")
-            stat_layout.addWidget(del_lbl)
-
-            self.files_table.setCellWidget(row, 2, stat_widget)
+            stat_item = QTableWidgetItem(f"+{stat.additions} -{stat.deletions}")
+            stat_item.setData(Qt.ItemDataRole.UserRole, (stat.additions, stat.deletions))
+            stat_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.files_table.setItem(row, 2, stat_item)
         self.files_table.blockSignals(False)
 
         if self.splitter.orientation() == Qt.Orientation.Vertical:
@@ -294,41 +364,32 @@ class CommitDetailPanel(QWidget):
 
     def _resolve_commit_avatar_url(self, commit: Commit) -> str | None:
         conn = getattr(self, "_conn", None)
-        close_conn = False
-        if not conn:
-            try:
-                from wrench.storage import db
+        if conn is None:
+            reg = peek_settings_registry()
+            conn = getattr(reg, "_conn", None) if reg is not None else None
 
-                conn = db.get_connection()
-                close_conn = True
-            except Exception:
-                conn = None
+        remote_urls = None
+        if self._repo:
+            repo_ident = id(self._repo)
+            if self._remote_urls_cached_for != repo_ident:
+                try:
+                    self._cached_remote_urls = [
+                        r.url
+                        for r in engine.list_remotes(self._repo, db_conn=conn)
+                        if hasattr(r, "url") and isinstance(r.url, str)
+                    ]
+                except Exception as exc:
+                    logger.debug("Remote URL lookup skipped in CommitDetailPanel: %s", exc)
+                    self._cached_remote_urls = None
+                self._remote_urls_cached_for = repo_ident
+            remote_urls = self._cached_remote_urls
 
-        try:
-            remote_urls = None
-            if self._repo:
-                repo_ident = id(self._repo)
-                if self._remote_urls_cached_for != repo_ident:
-                    try:
-                        self._cached_remote_urls = [
-                            r.url
-                            for r in engine.list_remotes(self._repo, db_conn=conn)
-                            if hasattr(r, "url") and isinstance(r.url, str)
-                        ]
-                    except Exception:
-                        self._cached_remote_urls = None
-                    self._remote_urls_cached_for = repo_ident
-                remote_urls = self._cached_remote_urls
-
-            return resolve_author_avatar_url(
-                commit.author_name,
-                commit.author_email,
-                remote_urls=remote_urls,
-                db_conn=conn,
-            )
-        finally:
-            if close_conn and conn:
-                conn.close()
+        return resolve_author_avatar_url(
+            commit.author_name,
+            commit.author_email,
+            remote_urls=remote_urls,
+            db_conn=conn,
+        )
 
     def refresh_avatar(self) -> None:
         """Re-resolves and refreshes the active commit avatar (e.g., Gravatar toggle)."""

@@ -430,3 +430,33 @@ class SigningKey:
     display_name: str
     fingerprint: str
     email: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class RefCacheStats:
+    """Diagnostic counters for the in-memory repository ref metadata cache."""
+
+    hits: int
+    misses: int
+    evictions: int
+    entry_count: int
+
+
+@dataclass(slots=True, frozen=True)
+class DiffLoadPayload:
+    """Immutable background-worker payload for async diff loading (OPT-6, FLASH-6)."""
+
+    request_id: int
+    path: str
+    staged: bool
+    diff: Diff | None
+    error_message: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class SyncStatusPayload:
+    """Immutable background-worker payload for ContextHeaderBar ahead/behind updates."""
+
+    request_id: int
+    repo_path: str
+    status: BranchSyncStatus

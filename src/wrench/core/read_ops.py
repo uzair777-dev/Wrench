@@ -33,16 +33,18 @@ from .engine import (
     RepoHandle,
     RepoStatus,
 )
+from .exceptions import WrenchRepoNotFoundError
 from .models import (
     BranchInfo,
     BranchSyncStatus,
     LogPage,
+    RefCacheStats,
     RefName,
     RefSidebarTree,
     StashEntry,
     TagInfo,
 )
-from .paths import resolve_git_dir
+from .paths import resolve_common_git_dir, resolve_git_dir
 
 logger = logging.getLogger(__name__)
 
@@ -1487,19 +1489,173 @@ def get_log(
     return commits
 
 
+_REF_CACHE_MAX_ENTRIES = 64
+_REF_CACHE_LOCK = threading.Lock()
+_REF_METADATA_CACHE: OrderedDict[tuple[str, str], tuple[bytes, object]] = OrderedDict()
+_ref_cache_hits = 0
+_ref_cache_misses = 0
+_ref_cache_evictions = 0
+
+
+def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
+    """Invalidate cached ref metadata for one repository or all repositories."""
+    with _REF_CACHE_LOCK:
+        if repo_path is None:
+            _REF_METADATA_CACHE.clear()
+            return
+        try:
+            target = str(Path(repo_path).resolve())
+        except OSError:
+            target = str(Path(repo_path))
+        stale_keys = [k for k in _REF_METADATA_CACHE if k[0] == target]
+        for k in stale_keys:
+            _REF_METADATA_CACHE.pop(k, None)
+
+
+def get_ref_metadata_cache_stats() -> RefCacheStats:
+    """Return diagnostic hit/miss/eviction counters for the ref metadata cache."""
+    with _REF_CACHE_LOCK:
+        return RefCacheStats(
+            hits=_ref_cache_hits,
+            misses=_ref_cache_misses,
+            evictions=_ref_cache_evictions,
+            entry_count=len(_REF_METADATA_CACHE),
+        )
+
+
+def _compute_refs_fingerprint(repo_path: Path) -> bytes | None:
+    """Compute a fast, collision-resistant fingerprint of HEAD, config, and refs."""
+    try:
+        git_dir = resolve_git_dir(repo_path)
+        common_dir = resolve_common_git_dir(repo_path)
+    except (WrenchRepoNotFoundError, OSError) as exc:
+        logger.debug("Skipping ref fingerprint for '%s': %s", repo_path, exc)
+        return None
+
+    h = hashlib.blake2b(digest_size=16)
+
+    head_path = git_dir / "HEAD"
+    head_bytes = b""
+    try:
+        head_bytes = head_path.read_bytes()
+        h.update(b"HEAD:")
+        h.update(head_bytes)
+    except OSError:
+        h.update(b"HEAD:<missing>")
+
+    # If HEAD is a symbolic ref, hash the loose ref file's bytes directly so
+    # rapid back-to-back commits within the same timestamp tick always invalidate.
+    if head_bytes.startswith(b"ref:"):
+        ref_rel = head_bytes[4:].strip().decode("utf-8", errors="replace")
+        if ref_rel:
+            target_ref_path = common_dir / ref_rel
+            try:
+                h.update(b"|HEAD_REF:")
+                h.update(target_ref_path.read_bytes())
+            except OSError:
+                h.update(b"|HEAD_REF:<packed-or-unborn>")
+
+    for label, p in (
+        (b"|CFG:", common_dir / "config"),
+        (b"|PKD:", common_dir / "packed-refs"),
+        (b"|STASH:", common_dir / "refs" / "stash"),
+    ):
+        h.update(label)
+        try:
+            st = os.stat(p)
+            h.update(f"{st.st_ino}:{st.st_mtime_ns}:{st.st_size}".encode())
+            if label == b"|STASH:":
+                h.update(p.read_bytes())
+        except OSError:
+            h.update(b"<missing>")
+
+    refs_root = common_dir / "refs"
+    if refs_root.is_dir():
+        stack: list[tuple[Path, str]] = [(refs_root, "")]
+        while stack:
+            cur_dir, prefix = stack.pop()
+            try:
+                with os.scandir(cur_dir) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except OSError:
+                continue
+            for entry in entries:
+                rel = f"{prefix}/{entry.name}" if prefix else entry.name
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode):
+                    h.update(f"|D:{rel}:{st.st_mtime_ns}".encode())
+                    stack.append((Path(entry.path), rel))
+                else:
+                    h.update(f"|F:{rel}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}".encode())
+
+    return h.digest()
+
+
+def _borrow_or_open_repo(
+    repo_or_path: RepoHandle | Path | str,
+) -> tuple[pygit2.Repository, bool, Path]:
+    """Safely reuse RepoHandle.pygit2_repo on its owning thread, else open fresh."""
+    if isinstance(repo_or_path, RepoHandle):
+        repo_path = Path(repo_or_path.path)
+        owner_tid = getattr(repo_or_path, "_owner_tid", None)
+        pygit2_repo = getattr(repo_or_path, "pygit2_repo", None)
+        if pygit2_repo is not None and owner_tid == threading.get_ident():
+            return pygit2_repo, False, repo_path
+        return pygit2.Repository(str(repo_path)), True, repo_path
+
+    repo_path = Path(repo_or_path)
+    return pygit2.Repository(str(repo_path)), True, repo_path
+
+
+def _cache_get(repo_path: Path, kind: str, fp: bytes) -> tuple[bool, object]:
+    global _ref_cache_hits
+    try:
+        key = (str(repo_path.resolve()), kind)
+    except OSError:
+        key = (str(repo_path), kind)
+    with _REF_CACHE_LOCK:
+        cached = _REF_METADATA_CACHE.get(key)
+        if cached is not None and cached[0] == fp:
+            _REF_METADATA_CACHE.move_to_end(key)
+            _ref_cache_hits += 1
+            return True, cached[1]
+    return False, None
+
+
+def _cache_put(repo_path: Path, kind: str, fp: bytes, value: object) -> None:
+    global _ref_cache_misses, _ref_cache_evictions
+    try:
+        key = (str(repo_path.resolve()), kind)
+    except OSError:
+        key = (str(repo_path), kind)
+    with _REF_CACHE_LOCK:
+        _ref_cache_misses += 1
+        _REF_METADATA_CACHE[key] = (fp, value)
+        _REF_METADATA_CACHE.move_to_end(key)
+        while len(_REF_METADATA_CACHE) > _REF_CACHE_MAX_ENTRIES:
+            _REF_METADATA_CACHE.popitem(last=False)
+            _ref_cache_evictions += 1
+
+
 def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
     """Retrieve Commit details for a specific sha."""
+    r: pygit2.Repository | None = None
+    owned = False
     try:
-        if hasattr(repo, "pygit2_repo"):
-            raw = repo.pygit2_repo.get(sha)
-        else:
-            raw = pygit2.Repository(str(Path(repo))).get(sha)
+        r, owned, _ = _borrow_or_open_repo(repo)
+        raw = r.get(sha)
         if isinstance(raw, pygit2.Commit):
             return _commit_from_pygit2(raw)
         return None
-    except (KeyError, ValueError, pygit2.GitError) as exc:
+    except (KeyError, ValueError, pygit2.GitError, OSError) as exc:
         logger.debug("Failed getting commit for sha %s: %s", sha, exc)
         return None
+    finally:
+        if owned and r is not None:
+            del r
 
 
 def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
@@ -1601,161 +1757,223 @@ def get_repo_refs_signature(
 # ---------------------------------------------------------------------------
 
 
-def get_branch_sync_status(repo_path: Path | str) -> BranchSyncStatus:
+def get_branch_sync_status(
+    repo_path: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> BranchSyncStatus:
     """Calculates ahead/behind commits between active branch and its upstream (FR-3.16).
 
     // LO, checked this six times so you never wonder if you're out of sync
     """
+    raw_path = Path(repo_path.path) if isinstance(repo_path, RepoHandle) else Path(repo_path)
+    fp: bytes | None = None
+    if use_cache:
+        fp = _compute_refs_fingerprint(raw_path)
+        if fp is not None:
+            hit, cached_val = _cache_get(raw_path, "sync", fp)
+            if hit and isinstance(cached_val, BranchSyncStatus):
+                return cached_val
+
+    r: pygit2.Repository | None = None
+    owned = False
     try:
-        r = pygit2.Repository(str(repo_path))
-    except Exception as exc:
+        r, owned, _ = _borrow_or_open_repo(repo_path)
+    except (pygit2.GitError, OSError, ValueError) as exc:
         logger.debug("Failed opening repository for sync status: %s", exc)
         return BranchSyncStatus(
             branch_name="unknown", upstream_name=None, ahead=0, behind=0, is_detached=False
         )
 
+    result: BranchSyncStatus
     try:
         if r.head_is_unborn:
-            return BranchSyncStatus(
+            result = BranchSyncStatus(
                 branch_name="main", upstream_name=None, ahead=0, behind=0, is_detached=False
             )
-
-        if r.head_is_detached:
+        elif r.head_is_detached:
             head_oid = str(r.head.target)
-            return BranchSyncStatus(
+            result = BranchSyncStatus(
                 branch_name=f"(detached at {head_oid[:7]})",
                 upstream_name=None,
                 ahead=0,
                 behind=0,
                 is_detached=True,
             )
-
-        branch_name = r.head.shorthand
-        branch = r.branches.local.get(branch_name)
-        if branch is None:
-            return BranchSyncStatus(
-                branch_name=branch_name, upstream_name=None, ahead=0, behind=0, is_detached=False
-            )
-
-        upstream = branch.upstream
-        if upstream is None:
-            return BranchSyncStatus(
-                branch_name=branch_name, upstream_name=None, ahead=0, behind=0, is_detached=False
-            )
-
-        upstream_name = upstream.shorthand
-        ahead, behind = r.ahead_behind(branch.target, upstream.target)
+        else:
+            branch_name = r.head.shorthand
+            branch = r.branches.local.get(branch_name)
+            if branch is None:
+                result = BranchSyncStatus(
+                    branch_name=branch_name,
+                    upstream_name=None,
+                    ahead=0,
+                    behind=0,
+                    is_detached=False,
+                )
+            else:
+                upstream = branch.upstream
+                if upstream is None:
+                    result = BranchSyncStatus(
+                        branch_name=branch_name,
+                        upstream_name=None,
+                        ahead=0,
+                        behind=0,
+                        is_detached=False,
+                    )
+                else:
+                    upstream_name = upstream.shorthand
+                    ahead, behind = r.ahead_behind(branch.target, upstream.target)
+                    result = BranchSyncStatus(
+                        branch_name=branch_name,
+                        upstream_name=upstream_name,
+                        ahead=ahead,
+                        behind=behind,
+                        is_detached=False,
+                    )
+    except (pygit2.GitError, KeyError, ValueError, OSError) as exc:
+        logger.debug("Error computing ahead/behind for '%s': %s", raw_path, exc)
+        fallback_branch = "main"
+        try:
+            if not r.head_is_unborn:
+                fallback_branch = getattr(r.head, "shorthand", "unknown")
+        except (pygit2.GitError, KeyError, AttributeError):
+            fallback_branch = "unknown"
         return BranchSyncStatus(
-            branch_name=branch_name,
-            upstream_name=upstream_name,
-            ahead=ahead,
-            behind=behind,
-            is_detached=False,
-        )
-    except Exception as exc:
-        logger.debug("Error computing ahead/behind for '%s': %s", repo_path, exc)
-        return BranchSyncStatus(
-            branch_name=getattr(r.head, "shorthand", "unknown") if not r.head_is_unborn else "main",
+            branch_name=fallback_branch,
             upstream_name=None,
             ahead=0,
             behind=0,
             is_detached=False,
         )
     finally:
-        del r
+        if owned and r is not None:
+            del r
+
+    if use_cache and fp is not None:
+        _cache_put(raw_path, "sync", fp, result)
+    return result
 
 
-def get_ref_sidebar_tree(repo_path: Path | str) -> RefSidebarTree:
+def get_ref_sidebar_tree(
+    repo_path: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> RefSidebarTree:
     """Collect structured branch, tag, and stash inventory for History sidebar (FR-3.16)."""
+    raw_path = Path(repo_path.path) if isinstance(repo_path, RepoHandle) else Path(repo_path)
+    fp: bytes | None = None
+    if use_cache:
+        fp = _compute_refs_fingerprint(raw_path)
+        if fp is not None:
+            hit, cached_val = _cache_get(raw_path, "sidebar", fp)
+            if hit and isinstance(cached_val, RefSidebarTree):
+                return cached_val
+
+    r: pygit2.Repository | None = None
+    owned = False
     try:
-        r = pygit2.Repository(str(repo_path))
-    except Exception as exc:
+        r, owned, _ = _borrow_or_open_repo(repo_path)
+    except (pygit2.GitError, OSError, ValueError) as exc:
         logger.debug("Failed opening repository for sidebar tree: %s", exc)
         return RefSidebarTree()
 
     try:
         if r.head_is_unborn:
-            return RefSidebarTree()
+            result = RefSidebarTree()
+        else:
+            head_shorthand = r.head.shorthand if not r.head_is_detached else None
 
-        head_shorthand = r.head.shorthand if not r.head_is_detached else None
-
-        # 1. Local branches
-        local_branches: list[BranchInfo] = []
-        for name in sorted(r.branches.local):
-            b = r.branches.local[name]
-            upstream_name = b.upstream.shorthand if b.upstream else None
-            ahead = 0
-            behind = 0
-            if b.upstream:
-                try:
-                    ahead, behind = r.ahead_behind(b.target, b.upstream.target)
-                except (KeyError, pygit2.GitError, ValueError) as exc:
-                    logger.debug("Failed ahead_behind for '%s': %s", name, exc)
-            local_branches.append(
-                BranchInfo(
-                    name=name,
-                    is_head=(name == head_shorthand),
-                    upstream_name=upstream_name,
-                    ahead=ahead,
-                    behind=behind,
-                    target_oid=str(b.target),
-                )
-            )
-
-        # 2. Remote tracking branches (skip /HEAD symrefs)
-        remote_branches: list[BranchInfo] = []
-        for name in sorted(r.branches.remote):
-            if name.endswith("/HEAD"):
-                continue
-            b = r.branches.remote[name]
-            remote_branches.append(
-                BranchInfo(
-                    name=name,
-                    is_head=False,
-                    upstream_name=None,
-                    ahead=0,
-                    behind=0,
-                    target_oid=str(b.target),
-                )
-            )
-
-        # 3. Tags
-        tags: list[TagInfo] = []
-        for ref_name in sorted(r.references):
-            if ref_name.startswith("refs/tags/"):
-                tag_name = ref_name.removeprefix("refs/tags/")
-                ref = r.references[ref_name]
-                try:
-                    obj = ref.peel()
-                    oid = str(obj.id)
-                    msg = getattr(obj, "message", None)
-                    tagger_date = None
-                    tagger = getattr(obj, "tagger", None)
-                    if tagger:
-                        tagger_date = str(tagger.time)
-                    tags.append(
-                        TagInfo(name=tag_name, target_oid=oid, message=msg, tagger_date=tagger_date)
+            # 1. Local branches
+            local_branches: list[BranchInfo] = []
+            for name in sorted(r.branches.local):
+                b = r.branches.local[name]
+                upstream_name = b.upstream.shorthand if b.upstream else None
+                ahead = 0
+                behind = 0
+                if b.upstream:
+                    try:
+                        ahead, behind = r.ahead_behind(b.target, b.upstream.target)
+                    except (KeyError, pygit2.GitError, ValueError) as exc:
+                        logger.debug("Failed ahead_behind for '%s': %s", name, exc)
+                local_branches.append(
+                    BranchInfo(
+                        name=name,
+                        is_head=(name == head_shorthand),
+                        upstream_name=upstream_name,
+                        ahead=ahead,
+                        behind=behind,
+                        target_oid=str(b.target),
                     )
-                except (KeyError, pygit2.GitError, ValueError) as exc:
-                    logger.debug("Failed peeling tag '%s': %s", tag_name, exc)
-                    tags.append(TagInfo(name=tag_name, target_oid=str(ref.target)))
+                )
 
-        # 4. Stashes
-        stashes: list[StashEntry] = []
-        try:
+            # 2. Remote tracking branches (skip /HEAD symrefs)
+            remote_branches: list[BranchInfo] = []
+            for name in sorted(r.branches.remote):
+                if name.endswith("/HEAD"):
+                    continue
+                b = r.branches.remote[name]
+                remote_branches.append(
+                    BranchInfo(
+                        name=name,
+                        is_head=False,
+                        upstream_name=None,
+                        ahead=0,
+                        behind=0,
+                        target_oid=str(b.target),
+                    )
+                )
 
-            def _stash_cb(index: int, message: str, oid: pygit2.Oid) -> None:
-                stashes.append(StashEntry(index=index, message=message, oid=str(oid)))
+            # 3. Tags
+            tags: list[TagInfo] = []
+            for ref_name in sorted(r.references):
+                if ref_name.startswith("refs/tags/"):
+                    tag_name = ref_name.removeprefix("refs/tags/")
+                    ref = r.references[ref_name]
+                    try:
+                        obj = ref.peel()
+                        oid = str(obj.id)
+                        msg = getattr(obj, "message", None)
+                        tagger_date = None
+                        tagger = getattr(obj, "tagger", None)
+                        if tagger:
+                            tagger_date = str(tagger.time)
+                        tags.append(
+                            TagInfo(
+                                name=tag_name,
+                                target_oid=oid,
+                                message=msg,
+                                tagger_date=tagger_date,
+                            )
+                        )
+                    except (KeyError, pygit2.GitError, ValueError) as exc:
+                        logger.debug("Failed peeling tag '%s': %s", tag_name, exc)
+                        tags.append(TagInfo(name=tag_name, target_oid=str(ref.target)))
 
-            r.listall_stashes()
-        except Exception as exc:
-            logger.debug("Failed listing stashes: %s", exc)
+            # 4. Stashes (O(1) short-circuit when no refs/stash exists)
+            stashes: list[StashEntry] = []
+            try:
+                if "refs/stash" in r.references:
+                    for idx, stash_obj in enumerate(r.listall_stashes()):
+                        stash_idx = getattr(stash_obj, "index", idx)
+                        stash_msg = str(getattr(stash_obj, "message", "") or "").strip()
+                        stash_oid = str(getattr(stash_obj, "commit_id", ""))
+                        stashes.append(
+                            StashEntry(index=stash_idx, message=stash_msg, oid=stash_oid)
+                        )
+            except (pygit2.GitError, KeyError, ValueError, OSError) as exc:
+                logger.debug("Failed listing stashes: %s", exc)
 
-        return RefSidebarTree(
-            local_branches=tuple(local_branches),
-            remote_branches=tuple(remote_branches),
-            tags=tuple(tags),
-            stashes=tuple(stashes),
-        )
+            result = RefSidebarTree(
+                local_branches=tuple(local_branches),
+                remote_branches=tuple(remote_branches),
+                tags=tuple(tags),
+                stashes=tuple(stashes),
+            )
     finally:
-        del r
+        if owned and r is not None:
+            del r
+
+    if use_cache and fp is not None:
+        _cache_put(raw_path, "sidebar", fp, result)
+    return result

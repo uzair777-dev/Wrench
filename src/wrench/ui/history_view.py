@@ -220,6 +220,40 @@ class CommitGraphRowDelegate(QStyledItemDelegate):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._lane_style_cache: dict[str, tuple[QColor, QColor, QColor, QBrush]] = {}
+        self._text_pen_cache: dict[bool, tuple[QPen, QPen]] = {}
+
+    def clear_paint_caches(self) -> None:
+        """Clear cached QColor/QPen/QBrush objects on theme switch."""
+        self._lane_style_cache.clear()
+        self._text_pen_cache.clear()
+
+    def _get_lane_style(self, color_hex: str) -> tuple[QColor, QColor, QColor, QBrush]:
+        cached = self._lane_style_cache.get(color_hex)
+        if cached is None:
+            base = QColor(color_hex)
+            r, g, b = base.red(), base.green(), base.blue()
+            c_start = QColor(r, g, b, 30)
+            c_end = QColor(r, g, b, 6)
+            sel_brush = QBrush(QColor(r, g, b, 75))
+            cached = (base, c_start, c_end, sel_brush)
+            self._lane_style_cache[color_hex] = cached
+        return cached
+
+    def _get_text_pens(self, dark_pal: bool) -> tuple[QPen, QPen]:
+        pens = self._text_pen_cache.get(dark_pal)
+        if pens is None:
+            title_col = (
+                QColor(CONTEXT_BAR_TITLE_DARK) if dark_pal else QColor(CONTEXT_BAR_TITLE_LIGHT)
+            )
+            sub_col = (
+                QColor(CONTEXT_BAR_SUBTITLE_DARK)
+                if dark_pal
+                else QColor(CONTEXT_BAR_SUBTITLE_LIGHT)
+            )
+            pens = (QPen(title_col), QPen(sub_col))
+            self._text_pen_cache[dark_pal] = pens
+        return pens
 
     def paint(self, painter: QPainter, option: Any, index: QModelIndex) -> None:
         if not index.isValid():
@@ -230,11 +264,11 @@ class CommitGraphRowDelegate(QStyledItemDelegate):
 
         # Retrieve active lane color (VP-3 / VP-18 graph integrity)
         if row_data is not None and getattr(row_data, "node_color", None):
-            lane_color = QColor(row_data.node_color)
+            lane_color_hex = str(row_data.node_color)
         else:
             lane_idx = row_data.lane_index if row_data is not None else 0
             lane_color_hex = NEON_LANES_DARK[lane_idx % len(NEON_LANES_DARK)]
-            lane_color = QColor(lane_color_hex)
+        lane_color, grad_start, grad_end, sel_brush = self._get_lane_style(lane_color_hex)
 
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -243,13 +277,12 @@ class CommitGraphRowDelegate(QStyledItemDelegate):
         # 1. 12% Alpha Row Gradient Background Tint
         rect = option.rect
         grad = QLinearGradient(rect.left(), rect.top(), rect.right(), rect.top())
-        grad.setColorAt(0.0, QColor(lane_color.red(), lane_color.green(), lane_color.blue(), 30))
-        grad.setColorAt(1.0, QColor(lane_color.red(), lane_color.green(), lane_color.blue(), 6))
+        grad.setColorAt(0.0, grad_start)
+        grad.setColorAt(1.0, grad_end)
         painter.fillRect(rect, grad)
 
         is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
         if is_selected:
-            sel_brush = QBrush(QColor(lane_color.red(), lane_color.green(), lane_color.blue(), 75))
             painter.fillRect(rect, sel_brush)
 
         # 2. Column-Specific Rendering
@@ -264,19 +297,8 @@ class CommitGraphRowDelegate(QStyledItemDelegate):
             if text_val:
                 painter.setFont(option.font)
                 dark_pal = is_dark_theme(option.palette)
-                if col in (4, 5):
-                    txt_col = (
-                        QColor(CONTEXT_BAR_SUBTITLE_DARK)
-                        if dark_pal
-                        else QColor(CONTEXT_BAR_SUBTITLE_LIGHT)
-                    )
-                else:
-                    txt_col = (
-                        QColor(CONTEXT_BAR_TITLE_DARK)
-                        if dark_pal
-                        else QColor(CONTEXT_BAR_TITLE_LIGHT)
-                    )
-                painter.setPen(QPen(txt_col))
+                title_pen, sub_pen = self._get_text_pens(dark_pal)
+                painter.setPen(sub_pen if col in (4, 5) else title_pen)
                 text_rect = option.rect.adjusted(8, 0, -6, 0)
                 elided = QFontMetrics(option.font).elidedText(
                     text_val, Qt.TextElideMode.ElideRight, text_rect.width()

@@ -859,13 +859,18 @@ class CommitInspectorDock(QWidget):
         self.files_list.clear()
         if self._repo:
             try:
-                commit_diff = engine.get_commit_diff(self._repo, commit.sha)
-                for hunk_diff in commit_diff:
-                    item = QListWidgetItem(hunk_diff.path, self.files_list)
-                    item.setData(Qt.ItemDataRole.UserRole, hunk_diff.path)
+                stats = engine.get_commit_file_stats(self._repo, commit.sha)
+                for file_stat in stats:
+                    item = QListWidgetItem(file_stat.path, self.files_list)
+                    item.setData(Qt.ItemDataRole.UserRole, file_stat.path)
                 if self.files_list.count() > 0:
                     self.files_list.setCurrentRow(0)
-                    self._on_file_clicked(self.files_list.item(0))
+                    first_path = self.files_list.item(0).data(Qt.ItemDataRole.UserRole)
+                    if first_path:
+                        diff_model = engine.get_commit_diff(self._repo, commit.sha, path=first_path)
+                        self.diff_widget.set_diff_model(
+                            diff_model, title=f"Commit Diff: {first_path}", read_only=True
+                        )
             except Exception as exc:
                 logger.debug("Failed loading commit changed files: %s", exc)
 
@@ -908,14 +913,26 @@ class CommitInspectorDock(QWidget):
             return
         if self._commit and self._commit.sha.startswith("00000000"):
             try:
-                diff_model = engine.get_file_diff(self._repo, path)
-                self.diff_widget.set_diff_model(diff_model)
+                if hasattr(self.diff_widget, "set_file_async"):
+                    self.diff_widget.set_file_async(path, staged=False)
+                else:
+                    diff_model = engine.get_diff(self._repo, path, staged=False)
+                    self.diff_widget.set_diff_model(diff_model)
             except Exception as exc:
                 logger.debug("Failed showing working tree diff for WIP: %s", exc)
         elif self._commit:
             try:
-                diff_model = engine.get_file_diff_at_commit(self._repo, path, self._commit.sha)
-                self.diff_widget.set_diff_model(diff_model)
+                if hasattr(self.diff_widget, "set_commit_diff_async"):
+                    self.diff_widget.set_commit_diff_async(
+                        self._commit.sha,
+                        path,
+                        title=f"Commit Diff: {path}",
+                    )
+                else:
+                    diff_model = engine.get_commit_diff(self._repo, self._commit.sha, path=path)
+                    self.diff_widget.set_diff_model(
+                        diff_model, title=f"Commit Diff: {path}", read_only=True
+                    )
             except Exception as exc:
                 logger.debug("Failed showing file diff at commit: %s", exc)
 

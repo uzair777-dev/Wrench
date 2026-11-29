@@ -45,7 +45,7 @@ from .exceptions import (
 )
 from .git_credential_helper import _host_of
 from .models import CloneResult, CommitGraphStats, MergeResult, RebaseResult
-from .paths import resolve_git_dir
+from .paths import resolve_common_git_dir, resolve_git_dir
 from .security_sanitizer import redact_secrets, validate_clone_url, validate_git_ref
 
 logger = logging.getLogger(__name__)
@@ -1227,6 +1227,61 @@ def rebase_abort(repo_path: Path | str) -> None:
     run_git(p, ["rebase", "--abort"])
 
 
+def is_commit_graph_fresh(
+    repo_path: Path | str,
+    *,
+    cooldown_seconds: float = 300.0,
+) -> tuple[bool, int]:
+    """Return (is_fresh, size_bytes) if commit-graph exists and is newer than refs."""
+    p = Path(repo_path)
+    try:
+        git_dir = resolve_git_dir(p)
+        common_dir = resolve_common_git_dir(p)
+    except Exception:
+        return False, 0
+
+    graph_file = common_dir / "objects" / "info" / "commit-graph"
+    graph_chain = common_dir / "objects" / "info" / "commit-graphs" / "commit-graph-chain"
+    if graph_file.is_file():
+        target: Path | None = graph_file
+    elif graph_chain.is_file():
+        target = graph_chain
+    else:
+        target = None
+    if target is None:
+        return False, 0
+
+    try:
+        st = target.stat()
+    except OSError:
+        return False, 0
+
+    if st.st_size <= 0:
+        return False, 0
+
+    now_ns = time.time_ns()
+    if cooldown_seconds > 0 and (now_ns - st.st_mtime_ns) > int(cooldown_seconds * 1_000_000_000):
+        return False, st.st_size
+
+    latest_ref_mtime_ns = 0
+    for ref_candidate in (
+        git_dir / "HEAD",
+        common_dir / "packed-refs",
+        common_dir / "refs" / "heads",
+        common_dir / "refs" / "remotes",
+    ):
+        try:
+            ref_st = ref_candidate.stat()
+            if ref_st.st_mtime_ns > latest_ref_mtime_ns:
+                latest_ref_mtime_ns = ref_st.st_mtime_ns
+        except OSError:
+            continue
+
+    if st.st_mtime_ns >= latest_ref_mtime_ns:
+        return True, st.st_size
+    return False, st.st_size
+
+
 def write_commit_graph(
     repo_path: Path | str,
     *,
@@ -1237,6 +1292,7 @@ def write_commit_graph(
     """Write/update .git/objects/info/commit-graph in a lock- and empty-repo-safe manner."""
     p = Path(repo_path)
     git_dir = resolve_git_dir(p)
+    common_dir = resolve_common_git_dir(p)
 
     try:
         repo = pygit2.Repository(str(p))
@@ -1245,7 +1301,7 @@ def write_commit_graph(
     except pygit2.GitError as exc:
         logger.debug("Unable to open repo before commit-graph write (%s): %s", p, exc)
 
-    graph_lock = git_dir / "objects" / "info" / "commit-graph.lock"
+    graph_lock = common_dir / "objects" / "info" / "commit-graph.lock"
     index_lock = git_dir / "index.lock"
     if graph_lock.exists() or index_lock.exists():
         return CommitGraphStats(written=False, duration_ms=0, skipped_reason="locked")
@@ -1277,8 +1333,8 @@ def write_commit_graph(
         raise
 
     elapsed_ms = int((time.monotonic() - started) * 1000)
-    graph_file = git_dir / "objects" / "info" / "commit-graph"
-    graph_chain = git_dir / "objects" / "info" / "commit-graphs" / "commit-graph-chain"
+    graph_file = common_dir / "objects" / "info" / "commit-graph"
+    graph_chain = common_dir / "objects" / "info" / "commit-graphs" / "commit-graph-chain"
     size_bytes = 0
     if graph_file.is_file():
         size_bytes = graph_file.stat().st_size

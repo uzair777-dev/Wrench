@@ -997,6 +997,72 @@ def get_diff(
         )
 
 
+def _lookup_commit_diff_single_path(
+    r: pygit2.Repository,
+    repo_path: Path,
+    parent_tree: pygit2.Tree | None,
+    commit_tree: pygit2.Tree,
+    path: str,
+    *,
+    max_lines: int | None,
+    max_bytes: int | None,
+) -> Diff | None:
+    """Resolve a single-path commit diff in O(1) via tree lookup + Patch.create_from.
+
+    Returns None when the path requires full-tree diffing (e.g. renames, diff filters,
+    or mode changes), or raises _FallbackDiffNeeded when objects are missing locally.
+    """
+    norm = path.replace("\\", "/")
+    if norm.startswith("/") or any(seg in ("", ".", "..") for seg in norm.split("/")):
+        return Diff(path=path, is_binary=False, hunks=[])
+    if _repo_uses_diff_filters(r, repo_path):
+        return None
+
+    old_entry = _lookup_tree_entry(r, parent_tree, norm) if parent_tree is not None else None
+    new_entry = _lookup_tree_entry(r, commit_tree, norm)
+    if old_entry is None and new_entry is None:
+        return None
+    if (
+        old_entry is not None
+        and new_entry is not None
+        and old_entry.id == new_entry.id
+        and old_entry.filemode == new_entry.filemode
+    ):
+        return Diff(path=path, is_binary=False, hunks=[])
+    if old_entry is not None and old_entry.filemode not in _REGULAR_BLOB_MODES:
+        return None
+    if new_entry is not None and new_entry.filemode not in _REGULAR_BLOB_MODES:
+        return None
+    if old_entry is not None and new_entry is not None and old_entry.filemode != new_entry.filemode:
+        return None
+
+    old_blob = None
+    if old_entry is not None:
+        if not r.odb.exists(old_entry.id):
+            raise _FallbackDiffNeeded()
+        obj = r[old_entry.id]
+        if not isinstance(obj, pygit2.Blob) or obj.size > _MAX_IN_MEMORY_BLOB_BYTES:
+            raise _FallbackDiffNeeded()
+        old_blob = obj
+
+    new_blob = None
+    if new_entry is not None:
+        if not r.odb.exists(new_entry.id):
+            raise _FallbackDiffNeeded()
+        obj = r[new_entry.id]
+        if not isinstance(obj, pygit2.Blob) or obj.size > _MAX_IN_MEMORY_BLOB_BYTES:
+            raise _FallbackDiffNeeded()
+        new_blob = obj
+
+    patch = pygit2.Patch.create_from(
+        old_blob,
+        new_blob,
+        old_as_path=path,
+        new_as_path=path,
+    )
+    return _patch_to_diff(patch, path, max_lines=max_lines, max_bytes=max_bytes)
+
+
 def get_commit_diff(
     repo: RepoHandle,
     sha: str,
@@ -1006,15 +1072,27 @@ def get_commit_diff(
     max_bytes: int | None = None,
 ) -> Diff:
     """Get diff of a historical commit against its first parent (or empty tree for root)."""
-    r = repo.pygit2_repo
+    r, owns_repo, repo_path = _borrow_or_open_repo(repo)
     try:
         commit = r.get(sha)
         if not commit or not isinstance(commit, pygit2.Commit):
             return Diff(path=path or "", is_binary=False, hunks=[])
 
-        if commit.parents:
-            parent_tree = commit.parents[0].tree
-        else:
+        parent_tree = commit.parents[0].tree if commit.parents else None
+        if path is not None:
+            o1_diff = _lookup_commit_diff_single_path(
+                r,
+                repo_path,
+                parent_tree,
+                commit.tree,
+                path,
+                max_lines=max_lines,
+                max_bytes=max_bytes,
+            )
+            if o1_diff is not None:
+                return o1_diff
+
+        if parent_tree is None:
             empty_tree_id = r.TreeBuilder().write()
             parent_tree = r[empty_tree_id]
 
@@ -1033,69 +1111,76 @@ def get_commit_diff(
             )
 
         return Diff(path=path or "", is_binary=False, hunks=[])
-    except (KeyError, pygit2.GitError) as exc:
+    except (_FallbackDiffNeeded, KeyError, pygit2.GitError) as exc:
         logger.debug("pygit2 get_commit_diff fallback for %s (%s): %s", sha[:8], path, exc)
         git_args = ["diff-tree", "-p", "--no-commit-id", "--root", sha]
         if path:
             git_args.extend(["--", path])
         return _run_git_diff_fallback(
-            repo.path,
+            repo_path,
             git_args,
             path or "",
             max_lines=max_lines,
             max_bytes=max_bytes,
         )
+    finally:
+        if owns_repo:
+            del r
 
 
 def get_commit_file_stats(repo: RepoHandle, sha: str) -> list[FileStat]:
     """Get list of changed files with +additions / -deletions for a commit."""
-    r = repo.pygit2_repo
-    commit = r.get(sha)
-    if not commit or not isinstance(commit, pygit2.Commit):
-        return []
-
-    diff = None
+    r, owns_repo, repo_path = _borrow_or_open_repo(repo)
     try:
-        if commit.parents:
-            parent_tree = commit.parents[0].tree
-        else:
-            empty_tree_id = r.TreeBuilder().write()
-            parent_tree = r[empty_tree_id]
+        commit = r.get(sha)
+        if not commit or not isinstance(commit, pygit2.Commit):
+            return []
 
-        diff = r.diff(parent_tree, commit.tree)
-        stats: list[FileStat] = []
+        diff = None
+        try:
+            if commit.parents:
+                parent_tree = commit.parents[0].tree
+            else:
+                empty_tree_id = r.TreeBuilder().write()
+                parent_tree = r[empty_tree_id]
 
-        for patch in diff:
-            delta = patch.delta
-            file_path = delta.new_file.path or delta.old_file.path
-            change_type = _DELTA_STATUS_MAP.get(delta.status, "modified")
-            additions = patch.line_stats[1]
-            deletions = patch.line_stats[2]
-            stats.append(
-                FileStat(
-                    path=file_path,
-                    change_type=change_type,
-                    additions=additions,
-                    deletions=deletions,
+            diff = r.diff(parent_tree, commit.tree)
+            stats: list[FileStat] = []
+
+            for patch in diff:
+                delta = patch.delta
+                file_path = delta.new_file.path or delta.old_file.path
+                change_type = _DELTA_STATUS_MAP.get(delta.status, "modified")
+                additions = patch.line_stats[1]
+                deletions = patch.line_stats[2]
+                stats.append(
+                    FileStat(
+                        path=file_path,
+                        change_type=change_type,
+                        additions=additions,
+                        deletions=deletions,
+                    )
                 )
+
+            return stats
+        except (KeyError, pygit2.GitError) as exc:
+            logger.debug(
+                "pygit2 get_commit_file_stats fallback for %s (partial clone): %s", sha[:8], exc
             )
-
-        return stats
-    except (KeyError, pygit2.GitError) as exc:
-        logger.debug(
-            "pygit2 get_commit_file_stats fallback for %s (partial clone): %s", sha[:8], exc
-        )
-        if diff is not None:
-            return [
-                FileStat(
-                    path=delta.new_file.path or delta.old_file.path,
-                    change_type=_DELTA_STATUS_MAP.get(delta.status, "modified"),
-                    additions=0,
-                    deletions=0,
-                )
-                for delta in diff.deltas
-            ]
-        return _git_commit_file_stats_fallback(repo.path, sha)
+            if diff is not None:
+                return [
+                    FileStat(
+                        path=delta.new_file.path or delta.old_file.path,
+                        change_type=_DELTA_STATUS_MAP.get(delta.status, "modified"),
+                        additions=0,
+                        deletions=0,
+                    )
+                    for delta in diff.deltas
+                ]
+            return _git_commit_file_stats_fallback(repo_path, sha)
+    finally:
+        if owns_repo:
+            del r
 
 
 def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]:

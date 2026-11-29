@@ -229,3 +229,189 @@ def test_cross_thread_repo_handle_safety(tmp_path: Path) -> None:
     assert not errors
     assert len(results) == 12
     assert all(branch == "main" and sha == head_oid for branch, sha in results)
+
+
+def test_sparse_checkout_state_cache_and_zero_missing_config_spam(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify get_sparse_checkout_state caches by mtime and does not log KeyError spam."""
+    from wrench.core import sparse_checkout
+
+    repo_path = tmp_path / "sparse_cache_repo"
+    _init_committed_repo(repo_path)
+    sparse_checkout.invalidate_sparse_state_cache()
+
+    open_calls = 0
+    real_open = sparse_checkout._open_pygit2_repo
+
+    def _spy_open(rp):
+        nonlocal open_calls
+        open_calls += 1
+        return real_open(rp)
+
+    monkeypatch.setattr(sparse_checkout, "_open_pygit2_repo", _spy_open)
+
+    with caplog.at_level("DEBUG", logger="wrench.core.sparse_checkout"):
+        s1 = sparse_checkout.get_sparse_checkout_state(repo_path)
+        s2 = sparse_checkout.get_sparse_checkout_state(repo_path)
+
+    assert s1 == s2
+    assert s1.enabled is False
+    assert s1.partial_filter is None
+    assert open_calls == 1
+    assert "partialclonefilter" not in caplog.text
+
+
+def test_maybe_write_commit_graph_skips_when_up_to_date(tmp_path: Path) -> None:
+    """Verify maybe_write_commit_graph skips redundant commit-graph rewrites on repo switch."""
+    repo_path = tmp_path / "cg_repo"
+    _init_committed_repo(repo_path)
+
+    stats1 = engine.maybe_write_commit_graph(repo_path)
+    assert stats1.written is True
+
+    stats2 = engine.maybe_write_commit_graph(repo_path)
+    assert stats2.written is False
+    assert stats2.skipped_reason == "up_to_date"
+    assert stats2.graph_file_size_bytes > 0
+
+
+def test_open_repo_with_non_lfs_gitattributes_never_calls_lfs_available(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify non-LFS .gitattributes (e.g. git/git) never triggers `git lfs version` probe."""
+    repo_path = tmp_path / "non_lfs_attrs"
+    _init_committed_repo(repo_path)
+    (repo_path / ".gitattributes").write_text("* text=auto\n*.c diff=cpp\n", encoding="utf-8")
+
+    lfs_probed = False
+
+    def _spy_lfs_available() -> bool:
+        nonlocal lfs_probed
+        lfs_probed = True
+        return True
+
+    monkeypatch.setattr(engine, "lfs_available", _spy_lfs_available)
+    handle = engine.open_repo(repo_path, configure_credentials=True)
+    assert handle.path == repo_path
+    assert lfs_probed is False
+
+
+def test_probe_remotes_async_skips_remote_with_inflight_auto_fetch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify probe_remotes_async skips ls-remote for a remote already being auto-fetched."""
+    repo_path = tmp_path / "probe_skip_repo"
+    repo, _ = _init_committed_repo(repo_path)
+    repo.remotes.create("origin", "https://github.com/example/repo.git")
+    handle = engine.open_repo(repo_path, configure_credentials=False)
+
+    ls_remote_calls: list[list[str]] = []
+    real_run_git = write_ops.run_git
+
+    def _spy_run_git(rp, args, *a, **kw):
+        if list(args) and list(args)[0] == "ls-remote":
+            ls_remote_calls.append(list(args))
+        return real_run_git(rp, args, *a, **kw)
+
+    monkeypatch.setattr(write_ops, "run_git", _spy_run_git)
+    engine.mark_remote_fetch_inflight(repo_path, "origin")
+
+    t = engine.probe_remotes_async(handle)
+    t.join(timeout=5.0)
+    assert ls_remote_calls == []
+
+
+def test_get_commit_diff_single_path_uses_o1_lookup_and_is_thread_safe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify get_commit_diff(..., path=...) avoids full-tree diff and works across threads."""
+    repo_path = tmp_path / "commit_diff_o1_repo"
+    repo, _ = _init_committed_repo(repo_path)
+
+    for idx in range(8):
+        (repo_path / f"mod_{idx}.py").write_text(f"v1 {idx}\n", encoding="utf-8")
+    _git(repo_path, "add", ".")
+    _git(repo_path, "commit", "-m", "add files")
+
+    for idx in range(8):
+        (repo_path / f"mod_{idx}.py").write_text(f"v2 {idx}\n", encoding="utf-8")
+    _git(repo_path, "add", ".")
+    _git(repo_path, "commit", "-m", "update 8 files")
+    head_sha = str(pygit2.Repository(str(repo_path)).head.target)
+
+    handle = engine.open_repo(repo_path, configure_credentials=False)
+
+    full_diff_calls = 0
+    borrow_calls = 0
+    tree_lookup_calls = 0
+    real_borrow = read_ops._borrow_or_open_repo
+    real_tree_lookup = read_ops._lookup_tree_entry
+
+    class _RepoProxy:
+        def __init__(self, inner: pygit2.Repository) -> None:
+            self._inner = inner
+
+        def __getattr__(self, name: str):
+            return getattr(self._inner, name)
+
+        def __getitem__(self, key):
+            return self._inner[key]
+
+        def diff(self, *args, **kwargs):
+            nonlocal full_diff_calls
+            full_diff_calls += 1
+            return self._inner.diff(*args, **kwargs)
+
+    def _spy_borrow(rh):
+        nonlocal borrow_calls
+        borrow_calls += 1
+        inner, owns, rp = real_borrow(rh)
+        return _RepoProxy(inner), owns, rp
+
+    def _spy_tree_lookup(*args, **kwargs):
+        nonlocal tree_lookup_calls
+        tree_lookup_calls += 1
+        return real_tree_lookup(*args, **kwargs)
+
+    monkeypatch.setattr(read_ops, "_borrow_or_open_repo", _spy_borrow)
+    monkeypatch.setattr(read_ops, "_lookup_tree_entry", _spy_tree_lookup)
+
+    diff = read_ops.get_commit_diff(handle, head_sha, path="mod_3.py")
+    assert borrow_calls >= 1
+    assert tree_lookup_calls >= 2
+    assert full_diff_calls == 0
+    assert diff.path == "mod_3.py"
+    assert len(diff.hunks) == 1
+    assert any("v2 3" in ln.content for ln in diff.hunks[0].lines)
+
+    # Verify cross-thread get_commit_diff + get_commit_file_stats sharing main-thread RepoHandle
+    monkeypatch.undo()
+    errors: list[Exception] = []
+    paths_seen: list[str] = []
+    lock = threading.Lock()
+
+    def _worker(idx: int) -> None:
+        try:
+            d = read_ops.get_commit_diff(handle, head_sha, path=f"mod_{idx % 8}.py")
+            stats = read_ops.get_commit_file_stats(handle, head_sha)
+            with lock:
+                paths_seen.append(d.path)
+                assert len(stats) == 8
+        except Exception as exc:
+            with lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=_worker, args=(i,)) for i in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5.0)
+
+    assert not errors
+    assert len(paths_seen) == 12

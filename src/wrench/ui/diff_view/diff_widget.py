@@ -13,6 +13,7 @@ from PySide6.QtCore import (
     QSignalBlocker,
     QThreadPool,
     QTimer,
+    QUrl,
     Signal,
     Slot,
 )
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QTextBrowser,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -50,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_DIFF_LINES = 5000
 DEFAULT_DIFF_COALESCE_MS = 35
+_COLLAPSIBLE_CONTEXT_MIN_LINES = 12
+_COLLAPSIBLE_CONTEXT_EDGE_LINES = 3
 
 
 class _DiffLoadDispatcher(QObject):
@@ -59,7 +63,7 @@ class _DiffLoadDispatcher(QObject):
 
 
 class _DiffLoadWorker(QRunnable):
-    """Background worker loading a file diff on an isolated RepoHandle (OPT-6, FLASH-6)."""
+    """Background worker loading a file or commit diff on an isolated RepoHandle (OPT-6, FLASH-6)."""
 
     def __init__(
         self,
@@ -71,6 +75,9 @@ class _DiffLoadWorker(QRunnable):
         max_lines: int | None,
         max_bytes: int | None,
         dispatcher: _DiffLoadDispatcher,
+        commit_sha: str | None = None,
+        title: str = "",
+        read_only: bool = False,
     ) -> None:
         super().__init__()
         self.setAutoDelete(True)
@@ -81,19 +88,31 @@ class _DiffLoadWorker(QRunnable):
         self._max_lines = max_lines
         self._max_bytes = max_bytes
         self._dispatcher = dispatcher
+        self._commit_sha = commit_sha
+        self._title = title
+        self._read_only = read_only
 
     def run(self) -> None:
         diff: Diff | None = None
         err_msg: str | None = None
         try:
             worker_handle = engine.open_repo(self._repo_path, configure_credentials=False)
-            diff = engine.get_diff(
-                worker_handle,
-                self._path,
-                staged=self._staged,
-                max_lines=self._max_lines,
-                max_bytes=self._max_bytes,
-            )
+            if self._commit_sha:
+                diff = engine.get_commit_diff(
+                    worker_handle,
+                    self._commit_sha,
+                    path=self._path,
+                    max_lines=self._max_lines,
+                    max_bytes=self._max_bytes,
+                )
+            else:
+                diff = engine.get_diff(
+                    worker_handle,
+                    self._path,
+                    staged=self._staged,
+                    max_lines=self._max_lines,
+                    max_bytes=self._max_bytes,
+                )
         except Exception as exc:
             logger.debug("Async diff load failed for '%s': %s", self._path, exc)
             err_msg = str(exc)
@@ -104,6 +123,9 @@ class _DiffLoadWorker(QRunnable):
             staged=self._staged,
             diff=diff,
             error_message=err_msg,
+            commit_sha=self._commit_sha,
+            title=self._title,
+            read_only=self._read_only,
         )
         try:
             if shiboken6.isValid(self._dispatcher):
@@ -138,6 +160,11 @@ class DiffWidget(QWidget):
         self._diff_request_id: int = 0
         self._pending_async_path: str | None = None
         self._pending_async_staged: bool = False
+        self._pending_async_commit_sha: str | None = None
+        self._pending_async_title: str = ""
+        self._pending_async_read_only: bool = False
+        self._pending_async_full: bool = False
+        self._expanded_context_runs: set[tuple[int, int]] = set()
 
         self._dispatcher = _DiffLoadDispatcher(self)
         self._dispatcher.loaded.connect(self._on_async_diff_loaded)
@@ -199,9 +226,12 @@ class DiffWidget(QWidget):
 
         layout.addWidget(self.truncation_banner)
 
-        # Main text view
-        self.editor = QTextEdit(self)
+        # Main text view (QTextBrowser subclasses QTextEdit and supports clickable context anchors)
+        self.editor = QTextBrowser(self)
         self.editor.setReadOnly(True)
+        self.editor.setOpenLinks(False)
+        self.editor.setOpenExternalLinks(False)
+        self.editor.anchorClicked.connect(self._on_anchor_clicked)
         self.editor.setUndoRedoEnabled(False)
         self.editor.document().setUndoRedoEnabled(False)
         self.editor.setFont(QFont("Monospace", 10))
@@ -251,7 +281,15 @@ class DiffWidget(QWidget):
             if self._coalesce_timer.isActive():
                 self._coalesce_timer.stop()
                 if self._pending_async_path and self._repo:
-                    self.set_file(self._pending_async_path, staged=self._pending_async_staged)
+                    if self._pending_async_commit_sha:
+                        self._load_commit_diff_sync(
+                            self._pending_async_commit_sha,
+                            self._pending_async_path,
+                            title=self._pending_async_title,
+                            full=self._pending_async_full,
+                        )
+                    else:
+                        self.set_file(self._pending_async_path, staged=self._pending_async_staged)
 
     def _effective_max_lines(self) -> int | None:
         return None if self._force_full_diff else DEFAULT_MAX_DIFF_LINES
@@ -289,14 +327,23 @@ class DiffWidget(QWidget):
         elif self._diff is prev_diff and self._diff is not None:
             self._render_diff()
 
+    def clear(self) -> None:
+        """Reset displayed diff while keeping current repository binding."""
+        self.set_repo(self._repo)
+
     def set_repo(self, repo: RepoHandle | None):
         self._coalesce_timer.stop()
         self._diff_request_id += 1
         self._pending_async_path = None
+        self._pending_async_commit_sha = None
+        self._pending_async_title = ""
+        self._pending_async_read_only = False
+        self._pending_async_full = False
         self._current_path = None
         self._diff = None
         self._read_only = False
         self._force_full_diff = False
+        self._expanded_context_runs.clear()
         self._repo = repo
         self.title_label.setText("No file selected")
         self.editor.clear()
@@ -309,10 +356,15 @@ class DiffWidget(QWidget):
         self._coalesce_timer.stop()
         self._diff_request_id += 1
         self._pending_async_path = None
+        self._pending_async_commit_sha = None
+        self._pending_async_title = ""
+        self._pending_async_read_only = False
+        self._pending_async_full = False
         self._read_only = False
         self._current_path = path
         self._staged = staged
         self._force_full_diff = False
+        self._expanded_context_runs.clear()
         self.refresh()
 
     def set_file_async(
@@ -333,8 +385,13 @@ class DiffWidget(QWidget):
         self._current_path = path
         self._staged = staged
         self._force_full_diff = False
+        self._expanded_context_runs.clear()
         self._pending_async_path = path
         self._pending_async_staged = staged
+        self._pending_async_commit_sha = None
+        self._pending_async_title = ""
+        self._pending_async_read_only = False
+        self._pending_async_full = False
 
         mode_str = "Staged" if staged else "Unstaged"
         self.title_label.setText(f"{mode_str} Diff: {path}")
@@ -349,9 +406,85 @@ class DiffWidget(QWidget):
             self._coalesce_timer.start(delay)
         return req_id
 
+    def _load_commit_diff_sync(
+        self,
+        commit_sha: str,
+        path: str,
+        *,
+        title: str = "",
+        full: bool = False,
+    ) -> None:
+        if not self._repo:
+            return
+        self._force_full_diff = full
+        max_lines = None if full else self._effective_max_lines()
+        max_bytes = None if full else self._effective_max_bytes()
+        try:
+            diff = engine.get_commit_diff(
+                self._repo,
+                commit_sha,
+                path=path,
+                max_lines=max_lines,
+                max_bytes=max_bytes,
+            )
+            self.set_diff_model(
+                diff,
+                title=title or f"Commit Diff: {path}",
+                read_only=True,
+                reset_force=not full,
+            )
+        except Exception as exc:
+            logger.exception("Failed to load commit diff for %s: %s", path, exc)
+
+    def set_commit_diff_async(
+        self,
+        commit_sha: str,
+        path: str,
+        *,
+        title: str = "",
+        coalesce_ms: int | None = None,
+        full: bool = False,
+    ) -> int:
+        """Coalesce rapid commit-file selection changes and load commit diffs asynchronously."""
+        repo_path = getattr(self._repo, "path", None) if self._repo else None
+        has_real_repo = isinstance(repo_path, (str, Path)) and Path(repo_path).exists()
+        if not self._repo or not has_real_repo or not self._is_async_diff_enabled():
+            self._load_commit_diff_sync(commit_sha, path, title=title, full=full)
+            return self._diff_request_id
+
+        self._diff_request_id += 1
+        req_id = self._diff_request_id
+        resolved_title = title or f"Commit Diff: {path}"
+        self._read_only = True
+        self._current_path = path
+        self._staged = False
+        self._force_full_diff = full
+        self._expanded_context_runs.clear()
+        self._pending_async_path = path
+        self._pending_async_staged = False
+        self._pending_async_commit_sha = commit_sha
+        self._pending_async_title = resolved_title
+        self._pending_async_read_only = True
+        self._pending_async_full = full
+
+        self.title_label.setText(resolved_title)
+        self.hunk_combo.setVisible(False)
+        self.stage_hunk_btn.setVisible(False)
+        self.file_action_btn.setVisible(False)
+
+        delay = self._effective_coalesce_ms() if coalesce_ms is None else max(0, int(coalesce_ms))
+        if delay == 0:
+            self._coalesce_timer.stop()
+            self._dispatch_coalesced_diff_worker()
+        else:
+            self._coalesce_timer.start(delay)
+        return req_id
+
     @Slot()
     def _dispatch_coalesced_diff_worker(self) -> None:
-        if not self._repo or not self._current_path or self._read_only:
+        if not self._repo or not self._current_path:
+            return
+        if self._read_only and not self._pending_async_commit_sha:
             return
         req_id = self._diff_request_id
         worker = _DiffLoadWorker(
@@ -359,9 +492,12 @@ class DiffWidget(QWidget):
             repo_path=Path(self._repo.path),
             path=self._current_path,
             staged=self._staged,
-            max_lines=self._effective_max_lines(),
-            max_bytes=self._effective_max_bytes(),
+            max_lines=None if self._force_full_diff else self._effective_max_lines(),
+            max_bytes=None if self._force_full_diff else self._effective_max_bytes(),
             dispatcher=self._dispatcher,
+            commit_sha=self._pending_async_commit_sha,
+            title=self._pending_async_title,
+            read_only=self._pending_async_read_only,
         )
         QThreadPool.globalInstance().start(worker)
 
@@ -371,15 +507,26 @@ class DiffWidget(QWidget):
             return
         if payload.request_id != self._diff_request_id:
             return
-        if self._read_only or payload.path != self._current_path:
+        if self._read_only != payload.read_only or payload.path != self._current_path:
+            return
+        if payload.read_only and payload.commit_sha != self._pending_async_commit_sha:
             return
 
+        if payload.read_only:
+            self.title_label.setText(payload.title or f"Commit Diff: {payload.path}")
+            self.hunk_combo.setVisible(False)
+            self.stage_hunk_btn.setVisible(False)
+            self.file_action_btn.setVisible(False)
+
         if payload.error_message is not None or payload.diff is None:
-            self.editor.setPlainText(f"Error loading diff:\n{payload.error_message or 'Unknown error'}")
+            self.editor.setPlainText(
+                f"Error loading diff:\n{payload.error_message or 'Unknown error'}"
+            )
             self.truncation_banner.setVisible(False)
             return
 
         self._diff = payload.diff
+        self._expanded_context_runs.clear()
         self._render_diff()
         self.diff_loaded.emit(payload.request_id, payload.path)
 
@@ -395,7 +542,12 @@ class DiffWidget(QWidget):
         self._coalesce_timer.stop()
         self._diff_request_id += 1
         self._pending_async_path = None
+        self._pending_async_commit_sha = None
+        self._pending_async_title = ""
+        self._pending_async_read_only = False
+        self._pending_async_full = False
         self._diff = diff
+        self._expanded_context_runs.clear()
         self._read_only = read_only
         self._current_path = diff.path
         if reset_force:
@@ -431,6 +583,7 @@ class DiffWidget(QWidget):
         self.file_action_btn.setVisible(True)
 
         try:
+            self._expanded_context_runs.clear()
             self._diff = engine.get_diff(
                 self._repo,
                 self._current_path,
@@ -468,6 +621,43 @@ class DiffWidget(QWidget):
         if self._diff:
             self._render_diff()
 
+    @Slot(QUrl)
+    def _on_anchor_clicked(self, url: QUrl) -> None:
+        if url.scheme() != "wrench":
+            return
+        if url.host() == "expand-ctx":
+            parts = [p for p in url.path().split("/") if p]
+            if len(parts) == 2:
+                try:
+                    hunk_idx = int(parts[0])
+                    run_idx = int(parts[1])
+                except ValueError:
+                    return
+                self._expanded_context_runs.add((hunk_idx, run_idx))
+                vbar = self.editor.verticalScrollBar()
+                scroll_val = vbar.value() if vbar is not None else 0
+                self._render_diff()
+                if vbar is not None:
+                    vbar.setValue(scroll_val)
+        elif url.host() == "load-full-diff":
+            self._on_load_full_diff_clicked()
+
+    @staticmethod
+    def _append_diff_line_html(html_lines: list[str], line: object) -> None:
+        old_lineno = getattr(line, "old_lineno", None)
+        new_lineno = getattr(line, "new_lineno", None)
+        old_str = f"{old_lineno:>4}" if old_lineno is not None else "    "
+        new_str = f"{new_lineno:>4}" if new_lineno is not None else "    "
+        gutter_txt = f"{old_str} {new_str} "
+        origin = getattr(line, "origin", " ")
+        content = getattr(line, "content", "")
+        escaped = html.escape(f"{origin} {content}")
+        cls = "a" if origin == "+" else ("d" if origin == "-" else "c")
+        bar_cls = "ba" if origin == "+" else ("bd" if origin == "-" else "bc")
+        html_lines.append(
+            f"<span class='g'>{gutter_txt}</span><span class='{bar_cls} {cls}'>{escaped}</span>\n"
+        )
+
     def _render_diff(self):
         if not self._diff:
             self.editor.clear()
@@ -486,10 +676,18 @@ class DiffWidget(QWidget):
         ctx_style = styles["ctx"]
 
         sec_color = SECONDARY_TEXT["dark" if is_dark else "light"]
+        gutter_bg = DIFF_GUTTER_BG_DARK if is_dark else DIFF_GUTTER_BG_LIGHT
+        gutter_text = DIFF_GUTTER_TEXT_DARK if is_dark else DIFF_GUTTER_TEXT_LIGHT
+        text_color = DIFF_TEXT_COLOR["dark" if is_dark else "light"]
+
         if self._diff.is_binary:
+            safe_path = html.escape(self._diff.path or "(binary file)")
             self.editor.setHtml(
-                f"<p style='color: {sec_color}; padding: 10px;'>"
-                "<i>Binary file diff not supported.</i></p>"
+                f"<div style='margin: 16px; padding: 14px 16px; background-color: {gutter_bg}; "
+                f"border: 1px solid {gutter_text}; border-radius: 6px; color: {text_color};'>"
+                f"<div style='font-weight: bold; margin-bottom: 4px;'>Binary file — {safe_path}</div>"
+                f"<div style='color: {sec_color};'>Preview skipped to keep scrolling responsive.</div>"
+                f"</div>"
             )
             self.hunk_combo.setVisible(False)
             self.stage_hunk_btn.setVisible(False)
@@ -497,6 +695,28 @@ class DiffWidget(QWidget):
             return
 
         if not self._diff.hunks:
+            if getattr(self._diff, "is_truncated", False) and not self._force_full_diff:
+                safe_path = html.escape(self._diff.path or "(large file)")
+                reason = html.escape(
+                    getattr(self._diff, "truncated_reason", None)
+                    or "Large diff preview skipped to keep UI responsive."
+                )
+                self.editor.setHtml(
+                    f"<div style='margin: 16px; padding: 14px 16px; background-color: {gutter_bg}; "
+                    f"border: 1px solid {gutter_text}; border-radius: 6px; color: {text_color};'>"
+                    f"<div style='font-weight: bold; margin-bottom: 4px;'>Large file diff — {safe_path}</div>"
+                    f"<div style='color: {sec_color}; margin-bottom: 6px;'>{reason}</div>"
+                    f"<a href='wrench://load-full-diff' style='color: {text_color}; font-weight: bold;'>Load Full Diff</a>"
+                    f"</div>"
+                )
+                self.hunk_combo.setVisible(False)
+                self.stage_hunk_btn.setVisible(False)
+                self.truncation_label.setText(
+                    getattr(self._diff, "truncated_reason", None)
+                    or self.tr("Diff exceeded display cap.")
+                )
+                self.truncation_banner.setVisible(True)
+                return
             self.editor.setHtml(
                 f"<p style='color: {sec_color}; padding: 10px;'><i>No changes in this file.</i></p>"
             )
@@ -521,13 +741,10 @@ class DiffWidget(QWidget):
             self.stage_hunk_btn.setVisible(True)
 
         # Gutter tokens
-        gutter_bg = DIFF_GUTTER_BG_DARK if is_dark else DIFF_GUTTER_BG_LIGHT
-        gutter_text = DIFF_GUTTER_TEXT_DARK if is_dark else DIFF_GUTTER_TEXT_LIGHT
         add_bar = DIFF_ADD_BAR
         del_bar = DIFF_DEL_BAR
 
         # Build colored diff HTML with viewport-safe line cap unless full diff forced
-        text_color = DIFF_TEXT_COLOR["dark" if is_dark else "light"]
         pre_tag = (
             f"<pre style='font-family: monospace; font-size: 12px; line-height: 1.4; "
             f"margin: 0; padding: 6px; color: {text_color};'>"
@@ -541,6 +758,7 @@ class DiffWidget(QWidget):
             "<html><head><style>"
             f".h{{{hunk_style}}}.a{{{add_style}}}.d{{{del_style}}}.c{{{ctx_style}}}"
             f".g{{color:{gutter_text};background-color:{gutter_bg};padding:0 4px;margin-right:6px;user-select:none;}}"
+            f".u{{color:{sec_color};background-color:{gutter_bg};font-style:italic;text-decoration:none;padding:0 6px;}}"
             f".ba{{border-left:3px solid {add_bar};padding-left:4px;}}"
             f".bd{{border-left:3px solid {del_bar};padding-left:4px;}}"
             f".bc{{border-left:3px solid transparent;padding-left:4px;}}"
@@ -550,38 +768,79 @@ class DiffWidget(QWidget):
 
         rendered_lines = 0
         was_view_capped = False
-        for hunk in self._diff.hunks:
+        for hunk_idx, hunk in enumerate(self._diff.hunks):
             if cap is not None and rendered_lines >= cap:
                 was_view_capped = True
                 break
+            if hunk_idx > 0:
+                prev_hunk = self._diff.hunks[hunk_idx - 1]
+                prev_old_end = prev_hunk.old_start + max(0, prev_hunk.old_count)
+                gap_lines = hunk.old_start - prev_old_end
+                if gap_lines > 0:
+                    html_lines.append(
+                        "<span class='g'>    ...     </span>"
+                        f"<span class='u'>⋯ {gap_lines:,} unchanged lines omitted ⋯</span>\n"
+                    )
             hunk_hdr = (
                 f"@@ -{hunk.old_start},{hunk.old_count} +{hunk.new_start},{hunk.new_count} @@"
             )
             html_lines.append(
                 f"<span class='g'>    ...     </span><span class='h'>{html.escape(hunk_hdr)}</span>\n"
             )
-            for line in hunk.lines:
+
+            lines = hunk.lines
+            n_lines = len(lines)
+            idx = 0
+            foldable_run_idx = 0
+            while idx < n_lines:
                 if cap is not None and rendered_lines >= cap:
                     was_view_capped = True
                     break
-                old_str = (
-                    f"{line.old_lineno:>4}"
-                    if getattr(line, "old_lineno", None) is not None
-                    else "    "
-                )
-                new_str = (
-                    f"{line.new_lineno:>4}"
-                    if getattr(line, "new_lineno", None) is not None
-                    else "    "
-                )
-                gutter_txt = f"{old_str} {new_str} "
-                escaped = html.escape(f"{line.origin} {line.content}")
-                cls = "a" if line.origin == "+" else ("d" if line.origin == "-" else "c")
-                bar_cls = "ba" if line.origin == "+" else ("bd" if line.origin == "-" else "bc")
-                html_lines.append(
-                    f"<span class='g'>{gutter_txt}</span><span class='{bar_cls} {cls}'>{escaped}</span>\n"
-                )
-                rendered_lines += 1
+                line = lines[idx]
+                if getattr(line, "origin", " ") != " ":
+                    self._append_diff_line_html(html_lines, line)
+                    rendered_lines += 1
+                    idx += 1
+                    continue
+
+                run_end = idx
+                while run_end < n_lines and getattr(lines[run_end], "origin", " ") == " ":
+                    run_end += 1
+                run_len = run_end - idx
+                if run_len >= _COLLAPSIBLE_CONTEXT_MIN_LINES:
+                    cur_run_id = foldable_run_idx
+                    foldable_run_idx += 1
+                    if (hunk_idx, cur_run_id) not in self._expanded_context_runs:
+                        for j in range(idx, idx + _COLLAPSIBLE_CONTEXT_EDGE_LINES):
+                            if cap is not None and rendered_lines >= cap:
+                                was_view_capped = True
+                                break
+                            self._append_diff_line_html(html_lines, lines[j])
+                            rendered_lines += 1
+                        if was_view_capped:
+                            break
+                        hidden_count = run_len - (2 * _COLLAPSIBLE_CONTEXT_EDGE_LINES)
+                        html_lines.append(
+                            "<span class='g'>    ...     </span>"
+                            f"<a class='u' href='wrench://expand-ctx/{hunk_idx}/{cur_run_id}'>"
+                            f"⋯ Expand {hidden_count:,} unchanged lines ⋯</a>\n"
+                        )
+                        for j in range(run_end - _COLLAPSIBLE_CONTEXT_EDGE_LINES, run_end):
+                            if cap is not None and rendered_lines >= cap:
+                                was_view_capped = True
+                                break
+                            self._append_diff_line_html(html_lines, lines[j])
+                            rendered_lines += 1
+                        idx = run_end
+                        continue
+
+                for j in range(idx, run_end):
+                    if cap is not None and rendered_lines >= cap:
+                        was_view_capped = True
+                        break
+                    self._append_diff_line_html(html_lines, lines[j])
+                    rendered_lines += 1
+                idx = run_end
 
         html_lines.append("</pre></body></html>")
 
@@ -592,7 +851,10 @@ class DiffWidget(QWidget):
             self.editor.setUpdatesEnabled(True)
 
         is_model_truncated = bool(getattr(self._diff, "is_truncated", False))
-        show_banner = (not self._force_full_diff) and (is_model_truncated or was_view_capped)
+        exceeded_line_cap = cap is not None and total_lines > cap
+        show_banner = (not self._force_full_diff) and (
+            is_model_truncated or was_view_capped or exceeded_line_cap
+        )
         if show_banner:
             reason = getattr(self._diff, "truncated_reason", None)
             self.truncation_label.setText(

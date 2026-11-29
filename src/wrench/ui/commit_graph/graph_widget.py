@@ -78,6 +78,25 @@ class GraphItemDelegate(QStyledItemDelegate):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self._lane_style_cache: dict[str, tuple[QColor, QPen, QPen, QBrush, QBrush]] = {}
+        self._halo_pen = QPen(QColor(255, 255, 255, 220), 1.8)
+        self._white_brush = QBrush(Qt.GlobalColor.white)
+
+    def clear_paint_caches(self) -> None:
+        self._lane_style_cache.clear()
+
+    def _get_lane_style(self, color_hex: str) -> tuple[QColor, QPen, QPen, QBrush, QBrush]:
+        cached = self._lane_style_cache.get(color_hex)
+        if cached is not None:
+            return cached
+        color = QColor(color_hex)
+        rail_pen = QPen(color, 2.0)
+        border_pen = QPen(color.darker(120), 1.5)
+        fill_brush = QBrush(color)
+        halo_brush = QBrush(QColor(color.red(), color.green(), color.blue(), 80))
+        entry = (color, rail_pen, border_pen, fill_brush, halo_brush)
+        self._lane_style_cache[color_hex] = entry
+        return entry
 
     def paint(self, painter: QPainter, option, index: QModelIndex):
         if not index.isValid():
@@ -100,7 +119,9 @@ class GraphItemDelegate(QStyledItemDelegate):
         y_bottom = float(rect.y() + rect.height())
 
         lane_idx = row_data.lane_index
-        node_color = QColor(row_data.node_color)
+        _, node_rail_pen, node_border_pen, node_fill_brush, node_halo_brush = self._get_lane_style(
+            row_data.node_color
+        )
 
         # 1. Paint vertical pass-through rails for other active lanes
         active_lane_colors = getattr(row_data, "active_lane_colors", None) or [
@@ -109,15 +130,15 @@ class GraphItemDelegate(QStyledItemDelegate):
         ]
         for active_lane, color_hex in active_lane_colors:
             if active_lane != lane_idx:
-                rail_color = QColor(color_hex)
-                painter.setPen(QPen(rail_color, 2.0))
+                _, rail_pen, _, _, _ = self._get_lane_style(color_hex)
+                painter.setPen(rail_pen)
                 lx = x_offset + active_lane * LANE_WIDTH
                 painter.drawLine(QPointF(lx, y_top), QPointF(lx, y_bottom))
 
         # 2. Paint incoming/outgoing connectors (directional smooth cubic S-curves)
         for conn in row_data.connectors:
-            conn_color = QColor(conn.color)
-            painter.setPen(QPen(conn_color, 2.0))
+            _, conn_pen, _, _, _ = self._get_lane_style(conn.color)
+            painter.setPen(conn_pen)
             painter.setBrush(Qt.NoBrush)
 
             x_from = x_offset + conn.from_lane * LANE_WIDTH
@@ -151,7 +172,7 @@ class GraphItemDelegate(QStyledItemDelegate):
             painter.drawPath(path)
 
         # 3. Paint top-half and bottom-half rail for the occupied lane
-        painter.setPen(QPen(node_color, 2.0))
+        painter.setPen(node_rail_pen)
         node_x = x_offset + lane_idx * LANE_WIDTH
 
         # Top-half rail (only if this lane was active/expected from row above)
@@ -174,26 +195,21 @@ class GraphItemDelegate(QStyledItemDelegate):
         # 4. Paint selected node halo glow
         if is_selected:
             halo_r = NODE_RADIUS + 3.0
-            halo_brush = QBrush(QColor(node_color.red(), node_color.green(), node_color.blue(), 80))
-            painter.setPen(QPen(QColor(255, 255, 255, 220), 1.8))
-            painter.setBrush(halo_brush)
+            painter.setPen(self._halo_pen)
+            painter.setBrush(node_halo_brush)
             painter.drawEllipse(QPointF(node_x, y_center), halo_r, halo_r)
 
         # 5. Paint commit node circle
-        painter.setPen(QPen(node_color.darker(120), 1.5))
-        painter.setBrush(QBrush(node_color))
+        painter.setPen(node_border_pen)
+        painter.setBrush(node_fill_brush)
 
         is_merge = len(row_data.commit.parent_shas) > 1
         r = NODE_RADIUS + (1.0 if is_merge else 0.0)
         painter.drawEllipse(QPointF(node_x, y_center), r, r)
 
-        if is_merge:
-            # Draw inner white dot for merge commits
-            painter.setBrush(QBrush(Qt.white))
-            painter.drawEllipse(QPointF(node_x, y_center), 1.5, 1.5)
-        elif is_selected:
-            # High-contrast center dot for selected regular commit
-            painter.setBrush(QBrush(Qt.white))
+        if is_merge or is_selected:
+            # Draw inner white dot for merge commits or selected regular commits
+            painter.setBrush(self._white_brush)
             painter.drawEllipse(QPointF(node_x, y_center), 1.5, 1.5)
 
         painter.restore()
@@ -204,6 +220,18 @@ class RefLabelDelegate(QStyledItemDelegate):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self._text_pen_cache: dict[int, QPen] = {}
+
+    def clear_paint_caches(self) -> None:
+        self._text_pen_cache.clear()
+
+    def _get_text_pen(self, color: QColor) -> QPen:
+        rgba = color.rgba()
+        pen = self._text_pen_cache.get(rgba)
+        if pen is None:
+            pen = QPen(color)
+            self._text_pen_cache[rgba] = pen
+        return pen
 
     def paint(self, painter: QPainter, option, index: QModelIndex):
         if not index.isValid():
@@ -232,17 +260,14 @@ class RefLabelDelegate(QStyledItemDelegate):
         x = float(rect.x() + 4)
         y_center = rect.y() + rect.height() / 2.0
 
-        # Draw ref labels using DPR-scaled QPixmapCache (allocate font/metrics only when refs exist)
+        # Draw ref labels using DPR-scaled QPixmapCache (allocate font/metrics only on cache misses)
         if row_data.ref_labels:
-            badge_font = QFont(option.font)
-            if badge_font.pointSize() > 0:
-                badge_font.setPointSize(max(7, badge_font.pointSize() - 2))
-                font_sz_key = f"pt{badge_font.pointSize()}"
+            pt_sz = option.font.pointSize()
+            if pt_sz > 0:
+                font_sz_key = f"pt{max(7, pt_sz - 2)}"
             else:
-                px = badge_font.pixelSize()
-                badge_font.setPixelSize(max(9, px - 2) if px > 0 else 10)
-                font_sz_key = f"px{badge_font.pixelSize()}"
-            badge_font.setBold(True)
+                px_sz = option.font.pixelSize()
+                font_sz_key = f"px{max(9, px_sz - 2) if px_sz > 0 else 10}"
 
             parent_w = option.widget or self.parent()
             dpr = (
@@ -252,7 +277,8 @@ class RefLabelDelegate(QStyledItemDelegate):
             )
             epoch = getattr(self.parent(), "_paint_cache_epoch", 0)
             is_dark = is_dark_theme(option.palette)
-            metrics = QFontMetricsF(badge_font)
+            badge_font: QFont | None = None
+            metrics: QFontMetricsF | None = None
 
             for label in row_data.ref_labels:
                 raw_t = str(label.name)
@@ -267,6 +293,16 @@ class RefLabelDelegate(QStyledItemDelegate):
                 )
                 pm = QPixmapCache.find(cache_key)
                 if pm is None or pm.isNull():
+                    if badge_font is None:
+                        badge_font = QFont(option.font)
+                        if pt_sz > 0:
+                            badge_font.setPointSize(max(7, pt_sz - 2))
+                        else:
+                            px_sz = badge_font.pixelSize()
+                            badge_font.setPixelSize(max(9, px_sz - 2) if px_sz > 0 else 10)
+                        badge_font.setBold(True)
+                        metrics = QFontMetricsF(badge_font)
+                    assert metrics is not None
                     tw = metrics.horizontalAdvance(text) + 8.0
                     th = metrics.height() + 2.0
                     phys_w = max(1, math.ceil(tw * dpr))
@@ -298,16 +334,15 @@ class RefLabelDelegate(QStyledItemDelegate):
                 x += tw + 4.0
 
         # Draw commit message text
-        msg = row_data.commit.message.splitlines()[0] if row_data.commit.message else ""
+        msg = row_data.commit.message.partition("\n")[0] if row_data.commit.message else ""
         text_rect = QRectF(x, rect.y(), rect.width() - (x - rect.x()) - 4, rect.height())
         painter.setFont(option.font)
-        painter.setPen(
-            QPen(
-                option.palette.highlightedText().color()
-                if is_selected
-                else option.palette.text().color()
-            )
+        text_color = (
+            option.palette.highlightedText().color()
+            if is_selected
+            else option.palette.text().color()
         )
+        painter.setPen(self._get_text_pen(text_color))
         painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter, msg)
 
         painter.restore()
@@ -442,7 +477,7 @@ class CommitTableModel(QAbstractTableModel):
                         return " ".join(f"[{lbl.name}]" for lbl in row.ref_labels)
                     return None
                 elif col == 1:
-                    msg_first = row.commit.message.splitlines()[0] if row.commit.message else ""
+                    msg_first = row.commit.message.partition("\n")[0] if row.commit.message else ""
                     return (
                         f"{msg_first} ({row.commit.sha[:8]})"
                         if msg_first
@@ -476,7 +511,7 @@ class CommitTableModel(QAbstractTableModel):
                 if col in (0, 1):
                     return ""
                 elif col == 2:
-                    return row.commit.message.splitlines()[0] if row.commit.message else ""
+                    return row.commit.message.partition("\n")[0] if row.commit.message else ""
                 elif col == 3:
                     return row.commit.author_name
                 elif col == 4:
@@ -493,7 +528,7 @@ class CommitTableModel(QAbstractTableModel):
         # 5 Columns (Default): 0=Graph, 1=Message, 2=Author, 3=Date, 4=SHA
         if role == Qt.ToolTipRole:
             if col == 0:
-                msg_first = row.commit.message.splitlines()[0] if row.commit.message else ""
+                msg_first = row.commit.message.partition("\n")[0] if row.commit.message else ""
                 return (
                     f"{msg_first} ({row.commit.sha[:8]})"
                     if msg_first
@@ -525,7 +560,7 @@ class CommitTableModel(QAbstractTableModel):
             if col == 0:
                 return ""
             elif col == 1:
-                return row.commit.message.splitlines()[0] if row.commit.message else ""
+                return row.commit.message.partition("\n")[0] if row.commit.message else ""
             elif col == 2:
                 return row.commit.author_name
             elif col == 3:
@@ -917,6 +952,10 @@ class CommitGraphWidget(QTableView):
         self._paint_cache_epoch += 1
         self._model._paint_cache_epoch = self._paint_cache_epoch
         self._model._avatar_url_cache.clear()
+        self._graph_delegate.clear_paint_caches()
+        self._ref_delegate.clear_paint_caches()
+        if hasattr(self, "_three_col_delegate"):
+            self._three_col_delegate.clear_paint_caches()
         try:
             from wrench.ui.history_view import clear_avatar_cache
 

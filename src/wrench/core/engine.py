@@ -389,10 +389,11 @@ def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHa
         except Exception as e:
             logger.debug("Failed configuring credential helper: %s", e)
 
-        # Ensure Git LFS filter is installed locally if repo uses LFS (skip if already configured)
+        # Ensure Git LFS filter is installed locally if repo uses LFS
+        # (check config & content BEFORE probing git-lfs binary)
         try:
             gitattributes = p / ".gitattributes"
-            if gitattributes.exists() and lfs_available():
+            if gitattributes.is_file():
                 lfs_already_configured = False
                 try:
                     cfg = pygit2_repo.config
@@ -403,7 +404,7 @@ def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHa
                     logger.debug("Unable to inspect LFS filter config: %s", cfg_exc)
                 if not lfs_already_configured:
                     content = gitattributes.read_text(encoding="utf-8", errors="replace")
-                    if "filter=lfs" in content:
+                    if "filter=lfs" in content and lfs_available():
                         write_ops.run_git(p, ["lfs", "install", "--local"], check=False)
         except Exception as e:
             logger.debug("Failed configuring local LFS filter: %s", e)
@@ -796,6 +797,64 @@ def pull(
     )
 
 
+_FETCH_PROBE_LOCK = threading.Lock()
+_INFLIGHT_FETCHES: set[tuple[str, str]] = set()
+_RECENT_FETCH_TIMESTAMPS: dict[tuple[str, str], float] = {}
+
+
+def _norm_repo_remote_key(repo_path: Path | str, remote_name: str) -> tuple[str, str]:
+    try:
+        return (str(Path(repo_path).resolve()), remote_name)
+    except OSError:
+        return (str(Path(repo_path)), remote_name)
+
+
+def mark_remote_fetch_inflight(repo_path: Path | str, remote_name: str) -> None:
+    """Record that a background fetch is scheduled/running for (repo_path, remote_name)."""
+    import time
+
+    key = _norm_repo_remote_key(repo_path, remote_name)
+    with _FETCH_PROBE_LOCK:
+        _INFLIGHT_FETCHES.add(key)
+        _RECENT_FETCH_TIMESTAMPS[key] = time.monotonic()
+
+
+def _clear_remote_fetch_inflight(
+    repo_path: Path | str,
+    remote_name: str,
+    *,
+    succeeded: bool,
+) -> None:
+    import time
+
+    key = _norm_repo_remote_key(repo_path, remote_name)
+    with _FETCH_PROBE_LOCK:
+        _INFLIGHT_FETCHES.discard(key)
+        if succeeded:
+            _RECENT_FETCH_TIMESTAMPS[key] = time.monotonic()
+        else:
+            _RECENT_FETCH_TIMESTAMPS.pop(key, None)
+
+
+def _is_remote_fetch_active_or_recent(
+    repo_path: Path | str,
+    remote_name: str,
+    *,
+    ttl_seconds: float = 10.0,
+) -> bool:
+    import time
+
+    key = _norm_repo_remote_key(repo_path, remote_name)
+    now = time.monotonic()
+    with _FETCH_PROBE_LOCK:
+        if key in _INFLIGHT_FETCHES:
+            return True
+        ts = _RECENT_FETCH_TIMESTAMPS.get(key)
+        if ts is not None and (now - ts) <= ttl_seconds:
+            return True
+    return False
+
+
 def fetch(
     repo: RepoHandle,
     remote: str,
@@ -804,13 +863,19 @@ def fetch(
     progress_cb=None,
     cancel_event=None,
 ) -> None:
-    write_ops.fetch(
-        repo.path,
-        remote,
-        db_conn=db_conn,
-        progress_cb=progress_cb,
-        cancel_event=cancel_event,
-    )
+    mark_remote_fetch_inflight(repo.path, remote)
+    succeeded = False
+    try:
+        write_ops.fetch(
+            repo.path,
+            remote,
+            db_conn=db_conn,
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
+        succeeded = True
+    finally:
+        _clear_remote_fetch_inflight(repo.path, remote, succeeded=succeeded)
 
 
 _REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -908,8 +973,19 @@ def list_remotes(
 
 
 def _probe_reachability(
-    repo_path: Path, remote_name: str, db_conn: sqlite3.Connection | None = None
+    repo_path: Path,
+    remote_name: str,
+    db_conn: sqlite3.Connection | None = None,
+    *,
+    skip_if_fetching: bool = False,
 ) -> None:
+    if skip_if_fetching and _is_remote_fetch_active_or_recent(repo_path, remote_name):
+        logger.debug(
+            "Skipping redundant ls-remote probe for '%s' in '%s' (auto-fetch active/recent)",
+            remote_name,
+            repo_path,
+        )
+        return
     res = write_ops.run_git(repo_path, ["ls-remote", remote_name, "HEAD"], timeout=15, check=False)
     reachable = res.returncode == 0
     conn = db_conn
@@ -950,12 +1026,26 @@ def probe_remotes_async(
     on_complete: Callable[[], None] | None = None,
 ) -> threading.Thread:
     """Probe reachability for all remotes of the repo in a background daemon thread."""
+    repo_path = Path(repo.path)
+    try:
+        snapshot_remotes: list[str] | None = [r.name for r in repo.pygit2_repo.remotes]
+    except Exception:
+        snapshot_remotes = None
+    skip_if_fetching = on_complete is None
 
     def _worker():
         try:
-            remotes = [r.name for r in repo.pygit2_repo.remotes]
+            remotes = snapshot_remotes
+            if remotes is None:
+                fresh = pygit2.Repository(str(repo_path))
+                remotes = [r.name for r in fresh.remotes]
             for name in remotes:
-                _probe_reachability(repo.path, name, db_conn=db_conn)
+                _probe_reachability(
+                    repo_path,
+                    name,
+                    db_conn=db_conn,
+                    skip_if_fetching=skip_if_fetching,
+                )
         finally:
             if on_complete:
                 try:
@@ -2209,6 +2299,14 @@ def maybe_write_commit_graph(
         "maintenance.auto_commit_graph.enabled", str(repo_path)
     ):
         return CommitGraphStats(written=False, duration_ms=0, skipped_reason="disabled")
+    is_fresh, size_bytes = write_ops.is_commit_graph_fresh(repo_path)
+    if is_fresh:
+        return CommitGraphStats(
+            written=False,
+            duration_ms=0,
+            skipped_reason="up_to_date",
+            graph_file_size_bytes=size_bytes,
+        )
     return write_commit_graph(repo_path)
 
 

@@ -451,6 +451,9 @@ class DiffLoadPayload:
     staged: bool
     diff: Diff | None
     error_message: str | None = None
+    commit_sha: str | None = None
+    title: str = ""
+    read_only: bool = False
 
 
 @dataclass(slots=True, frozen=True)

@@ -1419,12 +1419,6 @@ class MainWindow(QMainWindow):
             active_idx = self.tab_container.current_index()
             self.tab_container.ensure_loaded(active_idx)
 
-            # Trigger background reachability probing for all remotes
-            try:
-                engine.probe_remotes_async(self._current_repo, db_conn=self._conn)
-            except Exception as probe_err:
-                logger.debug("Remotes reachability probe skipped: %s", probe_err)
-
             # Notify LOADED open tabs of repo change (skip unloaded placeholders)
             for i in range(self.tab_container.count()):
                 meta = self.tab_container.tab_metadata(i)
@@ -1449,8 +1443,14 @@ class MainWindow(QMainWindow):
             # Phase 4.1: Open-time forge link resolution (runs before auto-fetch)
             self._maybe_offer_forge_link(path)
 
-            # Phase 4.2: Auto-fetch after link resolution
+            # Phase 4.2: Auto-fetch after link resolution (marks default remote inflight)
             self._maybe_auto_fetch(current_gen)
+
+            # Trigger background reachability probing for remotes (skips remote already fetching)
+            try:
+                engine.probe_remotes_async(self._current_repo, db_conn=self._conn)
+            except Exception as probe_err:
+                logger.debug("Remotes reachability probe skipped: %s", probe_err)
             self._reclaim_heap_after_switch()
             if hasattr(self, "_heap_trim_timer") and shiboken6.isValid(self._heap_trim_timer):
                 self._heap_trim_timer.start(150)
@@ -1654,10 +1654,12 @@ class MainWindow(QMainWindow):
             return
 
         self._fetch_in_progress.add(repo_key)
+        engine.mark_remote_fetch_inflight(self._current_repo.path, remote)
         run_in_background(
             engine.fetch,
             self._current_repo,
             remote,
+            db_conn=self._conn,
             on_finished=lambda _res: self._on_auto_fetch_finished(remote, gen, repo_key),
             on_failed=lambda exc: self._on_auto_fetch_failed(exc, gen, repo_key),
         )
@@ -1782,6 +1784,12 @@ class MainWindow(QMainWindow):
         for rec in repos:
             if rec.is_missing:
                 continue
+            if not Path(rec.path).exists():
+                try:
+                    repo_registry.mark_missing(self._conn, rec.id)
+                except Exception as mark_err:
+                    logger.debug("Could not mark deleted repo missing: %s", mark_err)
+                continue
             action = menu.addAction(
                 getattr(rec, "display_name", None)
                 or getattr(rec, "name", None)
@@ -1807,7 +1815,21 @@ class MainWindow(QMainWindow):
             menu.exec(QCursor.pos())
 
     def _switch_to_repo(self, path: str) -> None:
-        """Switch the active repository to the given path."""
+        """Switch the active repository to the given path, pruning stale/deleted worktrees."""
+        if not Path(path).exists():
+            try:
+                repo_registry.mark_missing(self._conn, path)
+            except Exception as mark_err:
+                logger.debug("Could not mark missing repo '%s': %s", path, mark_err)
+            if self._current_repo is not None:
+                try:
+                    engine.prune_worktrees(self._current_repo)
+                except Exception as prune_err:
+                    logger.debug("Worktree prune skipped after missing path: %s", prune_err)
+                if hasattr(self, "worktree_panel"):
+                    self.worktree_panel.refresh()
+            self.changes_tab.load_repos(select_path=path)
+            return
         try:
             opened_repo = engine.open_repo(path)
             self.changes_tab.load_repos(select_path=path, opened_repo=opened_repo)
@@ -3986,7 +4008,23 @@ class MainWindow(QMainWindow):
     @Slot(str)
     def _on_open_worktree_tab(self, worktree_path: str) -> None:
         """Open a worktree directory as a repository in Wrench (VP-3, FR-1.13)."""
-        if not worktree_path or not Path(worktree_path).exists():
+        if not worktree_path:
+            return
+        if not Path(worktree_path).exists():
+            try:
+                repo_registry.mark_missing(self._conn, worktree_path)
+            except Exception as mark_err:
+                logger.debug("Could not mark missing worktree '%s': %s", worktree_path, mark_err)
+            if self._current_repo is not None:
+                try:
+                    engine.prune_worktrees(self._current_repo)
+                except Exception as prune_err:
+                    logger.debug("Worktree prune skipped: %s", prune_err)
+                if hasattr(self, "worktree_panel"):
+                    self.worktree_panel.refresh()
+            self.status_label.setText(
+                self.tr(f"Pruned missing worktree: {Path(worktree_path).name}")
+            )
             return
         try:
             opened_repo = engine.open_repo(worktree_path)

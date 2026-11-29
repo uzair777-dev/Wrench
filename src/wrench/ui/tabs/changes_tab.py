@@ -71,6 +71,7 @@ from wrench.ui.workers import run_in_background
 logger = logging.getLogger(__name__)
 
 _HIGH_FILE_COUNT_THRESHOLD = 500
+_BADGE_QSS_CACHE: dict[tuple[str, bool], str] = {}
 
 
 class FileListItemWidget(QWidget):
@@ -153,11 +154,16 @@ class FileListItemWidget(QWidget):
             self._change_type = change_type
         ct = getattr(self, "_change_type", "M")
         resolved_dark = is_dark_theme(self) if is_dark is None else bool(is_dark)
-        fg, bg = get_badge_colors(ct, is_dark=resolved_dark)
-        self.badge.setStyleSheet(
-            f"QLabel {{ color: {fg}; background-color: {bg}; font-weight: bold; font-size: 11px; "
-            f"border-radius: 3px; padding: 2px 4px; }}"
-        )
+        cache_key = (ct, resolved_dark)
+        qss = _BADGE_QSS_CACHE.get(cache_key)
+        if qss is None:
+            fg, bg = get_badge_colors(ct, is_dark=resolved_dark)
+            qss = (
+                f"QLabel {{ color: {fg}; background-color: {bg}; font-weight: bold; font-size: 11px; "
+                f"border-radius: 3px; padding: 2px 4px; }}"
+            )
+            _BADGE_QSS_CACHE[cache_key] = qss
+        self.badge.setStyleSheet(qss)
 
     def is_checked(self) -> bool:
         return self.checkbox.isChecked()
@@ -228,6 +234,8 @@ class ChangesTab(QWidget):
         self._avatar_fetch_in_progress: set[int] = set()
         self._populating_files: bool = False
         self._avatar_loader_connected: bool = False
+        self._last_files_signature: tuple[tuple[tuple[str, str], ...], bool] | None = None
+        self._last_files_is_dark: bool | None = None
 
         self._init_ui()
         get_avatar_loader().avatar_ready.connect(self._on_avatar_ready)
@@ -381,6 +389,7 @@ class ChangesTab(QWidget):
         self.files_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.files_list.customContextMenuRequested.connect(self._show_file_context_menu)
         self.files_list.itemClicked.connect(self._on_file_item_clicked)
+        self.files_list.currentItemChanged.connect(self._on_current_file_changed)
         self.files_list.itemChanged.connect(self._on_files_list_item_changed)
         left_layout.addWidget(self.files_list, 1)
 
@@ -981,6 +990,8 @@ class ChangesTab(QWidget):
 
     def _clear_files_list(self) -> None:
         """Detach and schedule deletion of all item widgets before clearing files_list."""
+        self._last_files_signature = None
+        self._last_files_is_dark = None
         for i in range(self.files_list.count()):
             item = self.files_list.item(i)
             if item is None:
@@ -992,19 +1003,25 @@ class ChangesTab(QWidget):
                 widget.deleteLater()
         self.files_list.clear()
 
+    def _select_and_show_current_file(self) -> None:
+        if self._selected_file:
+            for i in range(self.files_list.count()):
+                item = self.files_list.item(i)
+                if item.data(Qt.UserRole) == self._selected_file:
+                    with QSignalBlocker(self.files_list):
+                        self.files_list.setCurrentItem(item)
+                    self._show_file_diff(self._selected_file)
+                    return
+
+        if self.files_list.count() > 0:
+            first_item = self.files_list.item(0)
+            with QSignalBlocker(self.files_list):
+                self.files_list.setCurrentItem(first_item)
+            self._show_file_diff(first_item.data(Qt.UserRole))
+
     def _populate_files_list(self) -> None:
         if not self._current_status:
             return
-
-        # Keep existing checked state map: path -> checked
-        checked_map: dict[str, bool] = {}
-        for i in range(self.files_list.count()):
-            item = self.files_list.item(i)
-            path = self._item_path(item)
-            if path is not None:
-                checked_map[path] = self._is_item_checked(item)
-
-        self._clear_files_list()
 
         # Build list of all changed items (staged, unstaged, untracked)
         items: list[tuple[str, str]] = []  # (path, change_type)
@@ -1042,6 +1059,7 @@ class ChangesTab(QWidget):
         )
 
         if total_files == 0:
+            self._clear_files_list()
             self.large_list_notice_label.setVisible(False)
             self._show_clean_state()
             return
@@ -1060,11 +1078,36 @@ class ChangesTab(QWidget):
         else:
             self.large_list_notice_label.setVisible(False)
 
+        sorted_items = sorted(items, key=lambda x: x[0])
         is_dark = is_dark_theme(self)
+        new_sig = (tuple(sorted_items), use_compact)
+
+        # Fast path: reuse existing FileListItemWidgets when file set, codes, and mode match
+        if self._last_files_signature == new_sig and self.files_list.count() == total_files:
+            if self._last_files_is_dark != is_dark and not use_compact:
+                for i in range(total_files):
+                    w = self.files_list.itemWidget(self.files_list.item(i))
+                    if isinstance(w, FileListItemWidget):
+                        w._apply_badge_style(is_dark=is_dark)
+                self._last_files_is_dark = is_dark
+            self._update_select_all_state()
+            self._select_and_show_current_file()
+            return
+
+        # Keep existing checked state map: path -> checked before rebuilding rows
+        checked_map: dict[str, bool] = {}
+        for i in range(self.files_list.count()):
+            item = self.files_list.item(i)
+            path = self._item_path(item)
+            if path is not None:
+                checked_map[path] = self._is_item_checked(item)
+
+        self._clear_files_list()
+
         self._populating_files = True
         self.files_list.setUpdatesEnabled(False)
         try:
-            for path, code in sorted(items, key=lambda x: x[0]):
+            for path, code in sorted_items:
                 # Default to checked if newly detected, else respect previous checkbox state
                 is_chk = checked_map.get(path, True)
                 if not use_compact:
@@ -1092,21 +1135,10 @@ class ChangesTab(QWidget):
             self._populating_files = False
             self.files_list.setUpdatesEnabled(True)
 
+        self._last_files_signature = new_sig
+        self._last_files_is_dark = is_dark
         self._update_select_all_state()
-
-        # Reselect previous file or first file
-        if self._selected_file:
-            for i in range(self.files_list.count()):
-                item = self.files_list.item(i)
-                if item.data(Qt.UserRole) == self._selected_file:
-                    self.files_list.setCurrentItem(item)
-                    self._show_file_diff(self._selected_file)
-                    return
-
-        if self.files_list.count() > 0:
-            first_item = self.files_list.item(0)
-            self.files_list.setCurrentItem(first_item)
-            self._show_file_diff(first_item.data(Qt.UserRole))
+        self._select_and_show_current_file()
 
     def _is_humor_lines_enabled(self) -> bool:
         reg = (
@@ -1227,6 +1259,21 @@ class ChangesTab(QWidget):
             else:
                 self._show_file_diff(path)
             self.state_changed.emit()
+
+    def _on_current_file_changed(
+        self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
+    ) -> None:
+        if self._populating_files or current is None or not self._repo:
+            return
+        path = current.data(Qt.UserRole)
+        if not path or path == self._selected_file:
+            return
+        self._selected_file = path
+        if hasattr(self.diff_view, "set_file_async"):
+            self.diff_view.set_file_async(path, staged=False)
+        else:
+            self._show_file_diff(path)
+        self.state_changed.emit()
 
     def _on_item_checked_changed(self) -> None:
         self._update_select_all_state()
@@ -1461,7 +1508,6 @@ class ChangesTab(QWidget):
             self.amend_cb.setChecked(False)
             self.refresh()
         except Exception as e:
-            logger.error("Commit failed: %s", e)
             report = diagnose_error(
                 e,
                 repo_path=self._repo.path,
@@ -1469,6 +1515,46 @@ class ChangesTab(QWidget):
                 stdout=getattr(e, "stdout", None),
                 command=["git", "commit", "-m", full_msg],
             )
+            primary = report.primary_action
+            if (
+                not is_amend
+                and primary is not None
+                and getattr(primary, "action_id", "") == "stage_hook_modifications_and_retry"
+            ):
+                from wrench.storage.settings_registry import (
+                    get_settings_registry,
+                    peek_settings_registry,
+                )
+
+                reg = (
+                    get_settings_registry(self._conn)
+                    if self._conn is not None
+                    else peek_settings_registry()
+                )
+                auto_stage = (
+                    reg.is_enabled("safety.auto_stage_hook_modifications", str(self._repo.path))
+                    if reg is not None
+                    else True
+                )
+                if auto_stage:
+                    retry_res = primary.execute(
+                        self._repo.path,
+                        context={
+                            "message": full_msg,
+                            "lock_path": getattr(guard, "lock_path", None),
+                        },
+                    )
+                    if retry_res.success:
+                        logger.info(
+                            "Auto-staged pre-commit formatter modifications and completed commit."
+                        )
+                        self.commit_msg_input.clear()
+                        self.commit_desc_input.clear()
+                        self.amend_cb.setChecked(False)
+                        self.refresh()
+                        return
+
+            logger.error("Commit failed: %s", e)
             recovery_dlg = RecoveryDialog(
                 report,
                 repo_path=self._repo.path,
@@ -1807,7 +1893,8 @@ class ChangesTab(QWidget):
             for i in range(self.files_list.count()):
                 item = self.files_list.item(i)
                 if item is not None and item.data(Qt.UserRole) == selected_file:
-                    self.files_list.setCurrentItem(item)
+                    with QSignalBlocker(self.files_list):
+                        self.files_list.setCurrentItem(item)
                     if (
                         self._selected_file != selected_file
                         or self.diff_view._current_path != selected_file

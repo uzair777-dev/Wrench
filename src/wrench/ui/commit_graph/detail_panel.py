@@ -527,7 +527,14 @@ class CommitDetailPanel(QWidget):
         row = selected_rows[0].row()
         if 0 <= row < len(self._file_stats):
             path = self._file_stats[row].path
-            self._load_file_diff(path)
+            if hasattr(self.diff_widget, "set_commit_diff_async"):
+                self.diff_widget.set_commit_diff_async(
+                    self._current_commit.sha,
+                    path,
+                    title=f"Commit Diff: {path}",
+                )
+            else:
+                self._load_file_diff(path)
 
     def _on_full_diff_requested(self) -> None:
         if not self._repo or not self._current_commit:

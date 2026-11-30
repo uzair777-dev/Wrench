@@ -456,12 +456,18 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 | `src/wrench/ui/dialogs/settings_dialog.py` | **REWRITE (v2)** | `VP-0` (§6.11 Lazy Pages, Debounced Auto-Save, Delta Undo/Redo) |
 | `src/wrench/ui/dialogs/reset_dialog.py` | **NEW (v2)** | `VP-1` (§6.15 Visual Reset Mode Picker) |
 | `src/wrench/ui/dialogs/interactive_rebase_dialog.py` | **NEW (v2)** | `VP-2` (§6.16 Drag-and-Drop Interactive Rebase UI) |
+| `src/wrench/ui/widgets/repo_switcher_popover.py` | **NEW (v2)** | `VP-2.6a` (§6.30 Catppuccin Repo Switcher Popover & Live Missing-Repo Recovery) |
+| `src/wrench/ui/tabs/repo_launchpad_tab.py` | **NEW (v2)** | `VP-2.6b` (§6.30 Dedicated Per-Repo GitKraken-Style Overview Launchpad Tab) |
 | `src/wrench/ui/widgets/worktree_panel.py` | **NEW (v2)** | `VP-3` (§6.17 Worktree Sidebar & Bare-Repo Worktree Hub) |
 | `src/wrench/ui/widgets/submodule_panel.py` | **NEW (v2)** | `VP-4` (§6.3 Submodules Panel & Dirty Badges) |
 | `src/wrench/ui/widgets/coauthor_input.py` | **NEW (v2)** | `VP-5` (§3.1 Co-Author Pill Completer) |
 | `src/wrench/ui/widgets/pr_review_overlay.py` | **NEW (v2)** | `VP-6` (§6.18 Inline PR Diff Review & `CILogDrawer`) |
 | `src/wrench/ui/tabs/issue_list_tab.py` | **EXTEND (v2)** | `VP-7` (§2.1 Issues Tab & `issue_completer.py`) |
 | `src/wrench/ui/dialogs/account_rules_dialog.py` | **NEW (v2)** | `VP-8` (§6.19 Multi-Account Directory Routing Dialog) |
+| `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` | **NEW (v2)** | `VP-8` (§6.19, §6.30 Assisted Multi-Forge Setup & Batch Repo Linking Wizard) |
+| `src/wrench/ui/widgets/conversation_timeline.py` | **NEW (v2)** | `VP-22` (§6.30 Unified Issue/PR/Commit Conversation Timeline, Reactions & Reply Composer) |
+| `src/wrench/ui/tabs/commit_conversation_tab.py` | **NEW (v2)** | `VP-22` (§6.30 Dedicated Overflow Tab for Commit Discussions & Line Comments) |
+| `src/wrench/ui/widgets/mention_completer.py` | **NEW (v2)** | `VP-22` (§6.30 Universal `#` / `@` / `:` Completer & Cross-Reference Hover Cards) |
 | `src/wrench/ui/diff_view/diff_widget.py` | **EXTEND (v2)** | `VP-10` (§3.2 Split Diff, Minimap, Sticky Header, Intra-line, `--color-moved`) |
 | `src/wrench/ui/dialogs/reflog_dialog.py` | **EXTEND (v2)** | `VP-11` (§6.7 Orphaned Commit Filter & 1-Click Recovery) |
 | `src/wrench/ui/dialogs/lfs_locks_dialog.py` | **NEW (v2)** | `VP-12` (§6.3 LFS Locks & `.gitattributes` Pattern Editor) |
@@ -490,6 +496,7 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 - **Step 28 (`VP-1`):** Build `CliCommandPreviewBar` (§5.3), `ResetModeDialog` (§6.15), and multi-select Cherry-Pick/Revert context menus in `HistoryTab`.  
 - **Step 29 (`VP-2`):** Build `InteractiveRebaseDialog` (§6.16) with drag-and-drop row reordering and inline message editor.  
 - **Step 30 (`VP-3`):** Build `WorktreePanel` and Bare-Repo Worktree Hub (§6.17) \+ Workspace Sessions menu (§1.2).  
+- **Step 30b (`VP-2.6a` & `VP-2.6b`):** Build Catppuccin `RepoSwitcherPopover` with proactive missing-repo recovery, drag-resizable `GitTerminalDrawer` / `ActivityLogBar` console splitter, clean-state `select_all_cb` hide guard, multi-repository workspace sessions with circular-bracket `(repo-name)` tab badges, and dedicated per-repo `RepoLaunchpadTab` (§6.30).  
 - **Step 31 (`VP-4`):** Build `SubmodulePanel` (§6.3) with dirty badges and double-click-to-open-tab.  
 - **Step 32 (`VP-5`):** Build `CoAuthorInputWidget` and Commit Template selector in `ChangesTab` (§3.1).  
 - **Step 33 (`VP-6`):** Build `PRReviewOverlayWidget` and `CILogDrawer` with 5,000-line ring buffer (`OPT-5`, §6.18).  
@@ -610,6 +617,41 @@ Positioned in `MainWindow` directly below the workspace tab bar (`height: 48px`,
   * **Zero `setCellWidget()` / `setIndexWidget()` in `HistoryView`:** Every column (`BRANCH / TAG`, `GRAPH`, `COMMIT MESSAGE`, `AUTHOR`, `DATE`, `SHA`) MUST be painted via a single custom `QStyledItemDelegate` (`CommitGraphRowDelegate`). Spawning child `QWidget`s (`QLabel`, `QHBoxLayout`, custom cell widgets) inside commit rows is strictly forbidden and blocked by `test_no_shortcuts_guard.py`.
   * **Email-Keyed Avatar `QPixmap` LRU Cache (`maxsize=128`):** Author avatars and 2-letter initials badges MUST be cached in a shared LRU dictionary keyed by `(author_email.lower(), diameter_px, lane_color_hex)` so 1,000 commits by 10 authors allocate only 10 `QPixmap` objects (~16 KB total) instead of 1,000 separate buffers.
   * **`libgit2` Object & MWindow Cache Cap (`32 MB`):** On startup, `GitEngine` caps `pygit2.settings.cache_max_size(32 * 1024 * 1024)` (down from `libgit2`'s 256 MB default) and never retains open `pygit2.Repository` instances across completed read calls.
+
+---
+
+### 6.30 Multi-Repo Workspace Shell, Rich `RepoSwitcherPopover`, Adjustable Console Splitter, Clean-State Select-All Guard, Dedicated `RepoLaunchpadTab` & Overflow Conversation Tabs (`VP-2.6`, `VP-1`, `VP-8`, `VP-22` — `FR-1.19`, `FR-1.20`, `FR-2.13`, `FR-5.15`, `FR-6.11`, `FR-11.12`)
+
+#### 1. Rich Repository Switcher Popover & Live Missing-Repo Recovery (`src/wrench/ui/widgets/repo_switcher_popover.py` — `FR-1.19`)
+* Replaces the raw native `QMenu` (`action.setCheckable(True)`) in `MainWindow._on_repo_selector_menu`:
+  * **Window Flags & Dimensions:** `Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint`, `min-width: 380px`, `max-height: 520px`, `#181825` Mantle surface with `1px solid #313244` border and `8px` corner radius.
+  * **Header Instant Filter:** `QLineEdit` with `search` SVG icon (`"Filter repositories by name, branch, or path…"`), auto-focused on open.
+  * **3-Section Scrollable Repository List (`48px` row height):**
+    1. `OPEN IN WORKSPACE (N)`: Active tab's repo displays a glowing `#89b4fa` `● Active` pill; other open repos display an `#a6e3a1` `OPEN` pill + `[×]` close-workspace button.
+    2. `RECENT REPOSITORIES (M)`: Each row displays `22px` `repo`/forge SVG icon, bold `display_name` (`13px`), dimmed shortened path + branch (`~/Projects/astryx · 🌿 main`, `10px`), a **`[+ Tab]`** button to open the repo alongside the current workspace, and a hover `[×]` remove button.
+    3. `MISSING / MOVED REPOSITORIES (K)`: Synchronized immediately on popover open via `repo_registry.sync_missing_flags(conn)` and live parent-directory `RepoWatcher`. Missing repos are **never silently skipped**; they render with a `#f38ba8` `⚠️ Missing on disk` badge and inline **`[Locate…]`** and **`[Remove]`** action buttons.
+  * **Pinned Footer Strip (`#11111b` Crust):** `[📁 Open Folder…]`, `[☁️ Clone…]`, `[🔍 Discover…]`, and `[🪄 Assisted Setup…]`.
+
+#### 2. Drag-Resizable In-App Console Splitter (`GitTerminalDrawer` & `ActivityLogBar` — `FR-11.12`)
+* Removes hardcoded `setFixedHeight(180)` from `GitTerminalDrawer` and `setFixedHeight(160)` from `ActivityLogBar.scrollback`.
+* Wraps `MainWindow.tab_container` and `MainWindow.terminal_drawer` in `MainWindow.workspace_console_splitter` (`QSplitter(Qt.Orientation.Vertical)`) and adds a `5px` top `_DrawerResizeGrip` (`Qt.CursorShape.SizeVerCursor`) + `[⤢ Maximize / ⤡ Restore]` header button.
+* Persists user-adjusted heights in `SettingsRegistry` keys `ui.terminal_drawer_height_px` (default `220`, range `110..800`) and `ui.activity_log_height_px` (default `160`, range `80..600`).
+
+#### 3. Clean-State `SelectAllCheckBox` Auto-Hiding in `ChangesTab` (`FR-11.12`)
+* In `ChangesTab.refresh()`, `_show_clean_state()`, `_show_zero_repos_state()`, and `_update_select_all_state()`, `self.select_all_cb` is strictly hidden and disabled (`setVisible(False)`, `setEnabled(False)`) whenever `total_files == 0` or `self._repo is None`, eliminating the orphaned checkbox next to `0 changed files`.
+
+#### 4. Multi-Repo Concurrent Workspace, Circular-Bracket `(repo-name)` Tab Labels & Dedicated `RepoLaunchpadTab` (`FR-1.20`)
+* **Circular-Bracket `(repo-name)` Tab Labels (`src/wrench/ui/tabs/tab_bar.py`):**
+  * Every workspace tab displays its owning repository's display name in circular brackets beside the tab title (`Launchpad (wrench)`, `Changes (wrench)`, `History (wrench)`, `Issues (astryx)`, `Issue #14055 (astryx)`, `Pull Requests (astryx)`, `PR #14065 (astryx)`, `Worktrees (astryx)`, `💬 Commit c6906f5 (wrench)`), governed by `ui.tabs_show_repo_name_mode` (`"always"` default, `"when_multiple_repos_open"`, `"never"`).
+* **Dedicated Per-Repo Launchpad Tab (`src/wrench/ui/tabs/repo_launchpad_tab.py`):**
+  * Unlike `ZeroChangesLaunchpadWidget` (which only renders inside `ChangesTab`'s right pane when `total_changes == 0`), `RepoLaunchpadTab` (`tab_type="launchpad"`) is a dedicated per-repository home tab (`Launchpad (<repo>)`) featuring a Hero Repository Status Card (path, branch, sync status, working tree summary, linked forge account) and a 2×3 Action Card Grid (`Working Tree & Staging`, `Commit Graph & History`, `Pull Requests`, `Issues`, `Linked Worktrees`, `Remote Sync & Terminal`).
+* **Automatic Top Context Header Sync (`MainWindow._repo_sessions`):**
+  * Switching between any tab belonging to `wrench` and any tab belonging to `astryx` automatically updates `ContextHeaderBar` (`cell_repo`, `cell_branch`, `cell_sync`) and `MainWindow` pointers (`_current_repo`, `changes_tab`, `history_tab`, `worktree_panel`) to the focused tab's `RepoWorkspaceSession`.
+
+#### 5. Smart In-Page vs. Overflow New-Tab Conversation Routing (`src/wrench/ui/widgets/conversation_timeline.py` & `src/wrench/ui/tabs/commit_conversation_tab.py` — `FR-5.15`)
+* **Issues (`IssueDetailTab`):** Fits in-page; replaces read-only `desc_viewer` with full `ConversationTimelineWidget` + bottom `CommentComposerWidget`.
+* **Pull Requests (`PRDetailTab`):** Provides a segmented switcher between `[💬 Conversation & Timeline (N)]` and `[📝 Files Changed & Inline Diff (M)]`, plus a **`[↗ Open Conversation in Separate Tab]`** button that pops the PR conversation into its own `💬 PR #<id> (<repo>)` tab so users can view PR diffs and PR discussion side-by-side.
+* **Commits (`CommitDetailPanel` ➔ `CommitConversationTab`):** Because `HistoryTab`'s 3rd column (`CommitDetailPanel`) cannot fit a conversation stream alongside the changed files table and commit diff, clicking **`[💬 Discussion (N) ↗]`** in `CommitDetailPanel` always opens a dedicated **`CommitConversationTab`** (`💬 Commit <short_sha> (<repo>)`) with the full commit comment thread, line-anchored commit diff comments, and in-app reply composer.
 
 
 ---

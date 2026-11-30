@@ -254,6 +254,8 @@ def test_no_silent_exception_pass_in_src():
 | **VP-0** (Stage 1\) | `FR-13.1`–`13.4`, `NFR-5`, `NFR-6`, `DEC-5`, `DEC-6` · `§1.3`, `§1.4`, `§2.2`, `§5.5`, `§6.11`, `Steps 26–27` | `storage/settings_registry.py`, `core/security_sanitizer.py`, `ui/dialogs/settings_dialog.py`, `ui/widgets/undo_toast.py` | `OPT-1` (Lazy Pages/Tabs), `OPT-2` (`150ms` Auto-Save), `OPT-3` (Delta Undo Stack), `OPT-4` (`WAL`), `SEC-1`–`SEC-7` | `pytest tests/unit/test_settings_registry.py tests/ui/test_settings_dialog.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-1** (Stage 2\) | `FR-2.4`, `FR-3.4` · `§1.4`, `§5.3`, `§6.15`, `Step 28` | `core/read_ops.py`, `core/write_ops.py`, `ui/widgets/cli_preview_bar.py`, `ui/dialogs/reset_dialog.py` | Cached worktree `gitdir`, `SEC-1` `--` delimiters, `SEC-3` CLI preview redaction | `pytest tests/core/test_cherry_pick_revert.py tests/ui/test_reset_and_sequencer_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-2** (Stage 2\) | `FR-3.5`, `FR-10.1` · `§6.16`, `Step 29` | `core/rebase_sequencer.py`, `core/rebase_editor_helper.py`, `ui/dialogs/interactive_rebase_dialog.py` | Bounded `1000`\-commit walk, `SEC-4` `0o600` temp sequence files | `pytest tests/core/test_interactive_rebase.py tests/ui/test_interactive_rebase_dialog.py tests/unit/test_no_shortcuts_guard.py` |
+| **VP-2.5** (Stage 2\) | `FR-3.16`, `FR-3.17`, `FR-11.7`–`11.11` · `§6.29` | `ui/icons.py`, `ui/theme.py`, `ui/widgets/context_header_bar.py`, `ui/changes_view.py`, `ui/history_view.py` | `OPT-11` (`QStyledItemDelegate` graph painting, 128-entry avatar LRU, 32 MB `libgit2` cache cap) | `pytest tests/unit/test_vp25_graph_and_sync.py tests/ui/test_vp25_visual_identity.py tests/unit/test_no_shortcuts_guard.py` |
+| **VP-2.6** (Stage 2\) | `FR-1.19`, `FR-1.20`, `FR-11.12` · `§6.30`, `Step 30b` | `ui/widgets/repo_switcher_popover.py`, `ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py`, `ui/tabs/changes_tab.py`, `ui/widgets/context_header_bar.py`, `ui/widgets/activity_log.py`, `ui/main_window.py` | Proactive missing-repo filesystem sync, drag-resizable console `QSplitter`, clean-state `select_all_cb` hide guard, multi-repo `RepoWorkspaceSession` & `(repo-name)` tab badges | `pytest tests/ui/test_repo_switcher_and_console_ui.py tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-3** (Stage 2\) | `FR-1.13`, `FR-1.15`, `FR-1.17` · `§2.1`, `§6.17`, `Step 30` | `core/worktrees.py`, `ui/widgets/worktree_panel.py` | `OPT-6` worker tokens, shared parent ODB cache across worktrees | `pytest tests/core/test_worktrees.py tests/ui/test_worktree_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-4** (Stage 2\) | `FR-1.14` · `§6.3`, `Step 31` | `core/submodules.py`, `ui/widgets/submodule_panel.py` | `< 0.1ms` `.gitmodules` existence check before subprocess spawn | `pytest tests/unit/test_submodules.py tests/ui/test_submodule_panel.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-5** (Stage 2\) | `FR-2.5`, `FR-2.6` · `§3.1`, `Step 32` | `core/commit_helpers.py`, `ui/widgets/coauthor_input.py` | `HEAD`\-OID-cached contributor list in memory | `pytest tests/core/test_commit_helpers.py tests/ui/test_commit_templates_coauthors.py tests/unit/test_no_shortcuts_guard.py` |
@@ -286,17 +288,19 @@ def test_no_silent_exception_pass_in_src():
 | Phase | Title | SRS Scope | Primary Files Created / Modified |
 | :---- | :---- | :---- | :---- |
 | **VP-0** | Universal Settings Registry, v1 Feature Retrofits & Searchable Preferences Center | `FR-8.8`–`8.11`, `NFR-5` | `src/wrench/storage/settings_registry.py`, `src/wrench/ui/dialogs/settings_dialog.py` |
-| **VP-1** | Multi-Commit Cherry-Pick, Revert & Visual Reset Mode Picker | `FR-2.4`, `FR-3.4` | `src/wrench/core/write_ops.py`, `src/wrench/ui/dialogs/reset_dialog.py` |
+| **VP-1** | Multi-Commit Cherry-Pick, Revert, Visual Reset Mode Picker & True Undo Commit Engine | `FR-2.4`, `FR-2.13`, `FR-3.4` | `src/wrench/core/read_ops.py`, `src/wrench/core/write_ops.py`, `src/wrench/ui/dialogs/reset_dialog.py`, `src/wrench/ui/widgets/undo_toast.py` |
 | **VP-2** | Visual Interactive Rebase & Drag-to-Reorder | `FR-3.5`, `FR-10.1` | `src/wrench/core/rebase_sequencer.py`, `src/wrench/ui/dialogs/interactive_rebase_dialog.py` |
+| **VP-2.5** | Signature Visual Identity, SVG Vector Icon Engine, 4-Cell Context Bar, Launchpad & 3-Column Neon Graph IDE | `FR-3.16`, `FR-3.17`, `FR-11.7`–`11.11` | `src/wrench/ui/icons.py`, `src/wrench/ui/theme.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/changes_view.py`, `src/wrench/ui/history_view.py` |
+| **VP-2.6** | Rich Repo Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges) & Dedicated Per-Repo Launchpad Tab | `FR-1.19`, `FR-1.20`, `FR-11.12` | `src/wrench/ui/widgets/repo_switcher_popover.py`, `src/wrench/ui/tabs/repo_launchpad_tab.py`, `src/wrench/ui/tabs/tab_bar.py`, `src/wrench/ui/tabs/changes_tab.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/widgets/activity_log.py`, `src/wrench/ui/main_window.py` |
 | **VP-3** | Git Worktrees UI, Bare-Hub Mode & Cross-Worktree Operations | `FR-1.13`, `FR-1.15`, `FR-1.17` | `src/wrench/core/worktrees.py`, `src/wrench/ui/widgets/worktree_panel.py` |
 | **VP-4** | Git Submodules Lifecycle & Batch Sync Manager | `FR-1.14` | `src/wrench/core/submodules.py`, `src/wrench/ui/widgets/submodule_panel.py` |
 | **VP-5** | Commit Message Templates & Co-Authors Autocomplete UI | `FR-2.5`, `FR-2.6` | `src/wrench/core/commit_helpers.py`, `src/wrench/ui/widgets/coauthor_input.py` |
 | **VP-6** | PR Inline Code Review, Line Comments, 1-Click Checkout & CI Log Streaming | `FR-5.10`, `FR-5.13` | `src/wrench/forge/capability.py`, `src/wrench/ui/widgets/pr_review_overlay.py` |
 | **VP-7** | Issue Board / Issue Tracker View & `#` Commit Autocomplete | `FR-5.11` | `src/wrench/ui/tabs/issue_list_tab.py`, `src/wrench/ui/widgets/issue_completer.py` |
-| **VP-8** | Multi-Account Switching & Per-Repo Identity/SSH Binding | `FR-5.12` | `src/wrench/credentials/account_router.py`, `src/wrench/ui/dialogs/account_rules_dialog.py` |
+| **VP-8** | Multi-Account Switching, Per-Repo Identity/SSH Binding & Assisted Multi-Forge Setup Wizard | `FR-5.12`, `FR-6.11` | `src/wrench/credentials/account_router.py`, `src/wrench/forge/setup_assistant.py`, `src/wrench/ui/dialogs/account_rules_dialog.py`, `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` |
 | **VP-9** | Custom Forge Domain Registration UI & SourceForge Adapter | `FR-6.3`, `FR-6.4` | `src/wrench/forge/adapters/sourceforge.py`, `src/wrench/forge/registry.py` |
-| **VP-10** | Custom External Diff/Merge Tools & Intra-Line / `--color-moved` Diffing | `FR-8.3`, `FR-8.4` | `src/wrench/core/external_tools.py`, `src/wrench/ui/diff_view/diff_widget.py` |
-| **VP-11** | Advanced History Search (Pickaxe `-S`/`-G`) & Visual Reflog Inspector | `FR-9.1`–`9.3` | `src/wrench/core/reflog_ops.py`, `src/wrench/ui/dialogs/reflog_dialog.py` |
+| **VP-10** | Custom External Diff/Merge Tools & Intra-Line / `--color-moved` Diffing (+ `OPT-9` Single-Key Vim Chord Engine) | `FR-8.3`, `FR-8.4`, `FR-8.14` | `src/wrench/core/external_tools.py`, `src/wrench/ui/diff_view/diff_widget.py`, `src/wrench/ui/widgets/chord_dispatcher.py` |
+| **VP-11** | Advanced History Search (Pickaxe `-S`/`-G`), Visual Reflog Inspector & `Ctrl+Alt+Z` Op-Log Time Machine (`OPT-10`) | `FR-8.15`, `FR-9.1`–`9.3` | `src/wrench/core/reflog_ops.py`, `src/wrench/core/op_log.py`, `src/wrench/ui/dialogs/reflog_dialog.py` |
 | **VP-12** | Git LFS Lock Manager & `.gitattributes` Tracked Pattern Editor | `FR-4.5` | `src/wrench/core/lfs_ops.py`, `src/wrench/ui/dialogs/lfs_locks_dialog.py` |
 | **VP-13** | System Tray Status Indicator & XDG Global Shortcuts | `FR-12.1` | `src/wrench/ui/tray_manager.py`, `src/wrench/ui/main_window.py` |
 | **VP-14** | Scheduled Safety Stash & Background Snapshot Manager | `FR-8.5` | `src/wrench/core/snapshots.py`, `src/wrench/ui/snapshots_panel/__init__.py` |
@@ -307,7 +311,7 @@ def test_no_silent_exception_pass_in_src():
 | **VP-19** | Interactive `git bisect` Visual Wizard & Automated `bisect run` Controller | `FR-3.6` | `src/wrench/core/bisect_ops.py`, `src/wrench/ui/widgets/bisect_banner.py` |
 | **VP-20** | Stacked Branches (`--update-refs`), Hunk Routing & Stacked PR Sync | `FR-3.7`, `FR-3.8`, `FR-5.13` | `src/wrench/core/stacks.py`, `src/wrench/ui/widgets/stack_panel.py` |
 | **VP-21** | Interactive Blame Gutter, `.git-blame-ignore-revs` & Line History (`git log -L`) | `FR-9.4`, `FR-9.5` | `src/wrench/core/blame_ops.py`, `src/wrench/ui/widgets/blame_viewer.py` |
-| **VP-22** | Granular Stash Modes (`--staged`, `--keep-index`) & `--skip-worktree` Panel | `FR-10.5`, `FR-10.6` | `src/wrench/core/stash_ops.py`, `src/wrench/ui/widgets/skip_worktree_panel.py` |
+| **VP-22** | Granular Stash Modes, `--skip-worktree` Panel & Full Issue/PR/Commit Conversation Threads (with Overflow `CommitConversationTab`) | `FR-2.12`, `FR-5.11`–`5.15`, `FR-10.5`, `FR-10.6` | `src/wrench/core/stash_ops.py`, `src/wrench/ui/widgets/skip_worktree_panel.py`, `src/wrench/ui/widgets/conversation_timeline.py`, `src/wrench/ui/tabs/commit_conversation_tab.py`, `src/wrench/ui/widgets/mention_completer.py` |
 | **VP-23** | Conflict Memory (`git rerere`), Patch Mailboxes (`format-patch`/`am`) & `Ctrl+K` Custom Actions | `FR-3.9`, `FR-8.6`, `FR-8.7` | `src/wrench/core/custom_actions.py`, `src/wrench/ui/dialogs/command_palette.py` |
 | **VP-24** | 2-Tier Progressive Disclosure Help System (Beginner Hover Cards \+ Offline Help `F1`) | `FR-8.13`, `DEC-7` | `src/wrench/ui/help_topics.py`, `src/wrench/ui/widgets/rich_help_tooltip.py`, `src/wrench/ui/dialogs/help_center_dialog.py` |
 | **VP-25** | 5-Stage Mirror Resolution Engine & Combined Multi-Hosting Mirror History DAG | `FR-3.10`, `FR-4.6`, `FR-4.7`, `DEC-8` | `src/wrench/core/mirror_ops.py`, `src/wrench/forge/mirror_resolver.py`, `src/wrench/ui/dialogs/mirror_manager_dialog.py` |
@@ -375,11 +379,13 @@ run `python3 scripts/generate_repo_map.py` to keep both symbol maps 100% synced.
 | `VP-0` | **Completed** | Do not redo. Universal `SettingsRegistry` & 13-category UI live. |
 | `VP-2` | **Completed** | Do not touch `core/rebase_sequencer.py`, `core/rebase_editor_helper.py`, `ui/dialogs/interactive_rebase_dialog.py`. |
 | `VP-2.5` | **Completed** | Do not break `ui/icons.py`, `ui/theme.py`, `ui/widgets/context_header_bar.py`, `ui/changes_view.py`, `ui/history_view.py`, or 3-col `history_tab.py`. |
+| `VP-3` | **Completed** | Do not break `core/worktrees.py`, `ui/widgets/worktree_panel.py`, `storage/session_storage.py`. |
 | `VP-16` | **Completed** | Do not touch `core/sparse_checkout.py`, `ui/dialogs/sparse_checkout_dialog.py`. |
+| `VP-18` | **Completed** | Do not break `core/signing_ops.py`, `credentials/signing_askpass.py`, or signature badges in `history_tab.py`. |
 | `VP-4`, `VP-7`, `VP-11`, `VP-12`, `VP-14`, `VP-21`, `VP-22` | **Partially Built in v1** | Read that phase's `Step 0b`. REUSE existing code; never create parallel duplicates. |
-| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-1`** (Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-10` + `OPT-9`** (`Ctrl+K` Command Palette + Single-Key Chord Engine) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-18`** (GPG/SSH Commit Signing) -> **`VP-3`** (Worktrees) -> **`VP-7`** (Full Issue/PR Conversation Threads, Reactions & `#` Completer) -> **`VP-15`** (Flatpak w/ Bundled Python 3.15 + Reproducible `git/git` Benchmark). |
-| **v2.0 Remaining Polish** | **Second Wave** | `VP-4`, `VP-12`, `VP-17`, `VP-21`, `VP-22`, `VP-23`, `VP-13`, `VP-14`, `VP-5`, `VP-6`, `VP-8`, `VP-19`, `VP-20`, `VP-24`. |
-| **Post-v2.0 (`v2.5+` Ecosystem)** | **Deferred Until After v2.0 Launch** | `VP-9` (SourceForge), `VP-25` (5-Stage Multi-Mirror DAG), `VP-26` (6 Extended Forges). Four rock-solid hosts + signing + undo + Flatpak beats eleven hosts without signing. |
+| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-2.6a`** (Rich `RepoSwitcherPopover` w/ Live Missing-Repo Recovery, Adjustable Terminal/Activity Console Splitter & Clean-State `select_all_cb` Hide Guard) -> **`VP-2.6b`** (Multi-Repo Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Labels & Dedicated `RepoLaunchpadTab`) -> **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
+| **v2.0 Remaining Polish** | **Second Wave** | `VP-4`, `VP-12`, `VP-21`, `VP-19`, `VP-17`, `VP-5`, `VP-13`, `VP-14`, `VP-15`, `VP-24`. |
+| **Post-v2.0 (`v2.5+` Ecosystem)** | **Deferred Until After v2.0 Launch** | `VP-9` (SourceForge & Custom Domains), `VP-25` (5-Stage Multi-Mirror DAG), `VP-26` (6 Extended Forges). |
 
 ### 0.F.2 Real Code Conventions (Verified at `129475e` — Overrides Older Snippets)
 
@@ -569,7 +575,7 @@ Modify existing v1 modules to obey `SettingsRegistry`:
 
 - [x] Opening `Ctrl+,` displays all categories, filters settings in real time via the search bar, and clicking "Apply Minimalist Local-Only Mode" immediately hides all Forge/PR/CI widgets and stops background `inotify` and fetch timers without restarting Wrench.
 
-## VP-1 — Multi-Commit Cherry-Pick, Revert & Visual Reset Mode Picker (`FR-2.4`, `FR-3.4`)
+## VP-1 — Multi-Commit Cherry-Pick, Revert, Visual Reset Mode Picker & True Undo Commit Engine (`FR-2.4`, `FR-2.13`, `FR-3.4`)
 
 **Why this position:** Directly extends v1's commit graph context menu and conflict resolution state machine. Community grounding: [GitHub Desktop \#3579](https://github.com/desktop/desktop/issues/3579), [HN Reset UX \#45878578](https://news.ycombinator.com/item?id=45878578). **Prerequisites:** `VP-0` acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §1.4` (Action Undo Toast), `§5.3` (`CliCommandPreviewBar`), `§6.15` (`ResetModeDialog`), and `§8 Step 28`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
 
@@ -648,13 +654,89 @@ def get_sequencer_state(repo_path: str) -> SequencerState: ...
 3. Add a sequencer status bar at the top of `HistoryTab` and `ChangesTab` when `get_sequencer_state().active_op in ("cherry-pick", "revert")` with `Continue`, `Skip`, and `Abort` buttons.  
 - **Completion Gate:** `pytest tests/ui/test_reset_and_sequencer_ui.py`
 
+### Step 3 — Implement True Undo Commit Engine, Edge-Case Classifier, Draft Restoration & 1-Click Redo (`FR-2.13`)
+
+**Why `MainWindow._on_undo_last_commit` (`git reset --soft HEAD~1`) must be replaced:**
+Currently `MainWindow._on_undo_last_commit` (`src/wrench/ui/main_window.py:2349`) blindly shells out to `git reset --soft HEAD~1`. That implementation fails or misbehaves in 6 critical scenarios:
+1. **Root / Initial Commit Crash (`parent_count == 0`):** On a repository with only 1 commit, `HEAD~1` does not exist and `git reset --soft HEAD~1` exits 128 (`fatal: ambiguous argument 'HEAD~1': unknown revision`).
+2. **Amended Commit Loss (`HEAD@{0}` action starts with `commit (amend)`):** Running `reset --soft HEAD~1` after amending a commit destroys the pre-amend commit boundary instead of offering to restore `HEAD@{1}` (the pre-amend commit) while keeping only the amended delta staged.
+3. **Merge Commit Blindness (`parent_count >= 2`):** Silently resetting a merge commit to `HEAD~1` drops `MERGE_HEAD` / second-parent history without warning.
+4. **Already-Pushed Commit Danger (`ahead == 0` with upstream tracking branch):** Resetting a commit that has already been pushed to the remote rewrites published history without warning or offering a safe `git revert --no-edit HEAD` alternative.
+5. **Lost Commit Message Draft:** Undoing a commit stages its files in the index, but discards the undone commit's subject and body instead of pre-filling `ChangesTab.commit_msg_input` and `ChangesTab.commit_desc_input`.
+6. **No Redo Path:** There is no 1-click Redo button or toast to restore the undone commit OID if the user clicked Undo by mistake.
+
+**Exact Implementation Specification:**
+1. **Data Models (`src/wrench/core/models.py` — Append-Only per `FLASH-1`):**
+   ```python
+   @dataclass(slots=True, frozen=True)
+   class UndoCommitInspection:
+       head_oid: str
+       short_oid: str
+       subject: str
+       description: str
+       author_name: str
+       author_email: str
+       timestamp: int
+       parent_oids: tuple[str, ...]
+       is_root_commit: bool          # len(parent_oids) == 0
+       is_merge_commit: bool         # len(parent_oids) >= 2
+       is_pushed_to_upstream: bool   # upstream exists and ahead == 0
+       upstream_name: str | None
+       was_amended: bool             # HEAD@{0} reflog message starts with "commit (amend):"
+       pre_amend_oid: str | None     # HEAD@{1} old_oid when was_amended is True
+       has_staged_changes: bool
+       has_unstaged_changes: bool
+
+   @dataclass(slots=True, frozen=True)
+   class UndoCommitResult:
+       status: str                   # "undone_soft" | "undone_root" | "undone_amend_restored" | "reverted"
+       previous_head_oid: str
+       new_head_oid: str | None      # None when root commit is undone back to unborn HEAD
+       restored_subject: str
+       restored_description: str
+       snapshot_id: str | None = None
+   ```
+2. **Pre-Flight Inspection (`src/wrench/core/read_ops.py::inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None`):**
+   - Open `pygit2.Repository(str(repo.path))`. If `py_repo.head_is_unborn`, return `None`.
+   - Resolve `head_commit = py_repo[py_repo.head.target]`. Split `head_commit.message` into `subject` (first line) and `description` (remaining lines stripped of leading blank line).
+   - Check `parent_oids = tuple(str(p) for p in head_commit.parent_ids)`.
+   - Compute `sync = get_branch_sync_status(repo.path)`; set `is_pushed_to_upstream = bool(sync.upstream_name and sync.ahead == 0)`.
+   - Inspect `py_repo.references["HEAD"].log()` (`list_reflog(repo, "HEAD", limit=2)`): if entry `0` has message starting with `"commit (amend)"` and `entry[0].old_oid` is non-zero (`!= "0" * 40`), set `was_amended = True` and `pre_amend_oid = str(entry[0].old_oid)`.
+   - Check `status = get_status(repo)` for `has_staged_changes` and `has_unstaged_changes`.
+3. **True Undo Execution (`src/wrench/core/write_ops.py::undo_last_commit(repo_path: Path | str, *, strategy: str = "auto", pre_amend_oid: str | None = None) -> UndoCommitResult`):**
+   - Valid `strategy` values: `"auto"`, `"soft_parent"`, `"unborn_root"`, `"restore_pre_amend"`, `"revert_pushed"`.
+   - Before mutating, `GitEngine.undo_last_commit(self, *, strategy: str = "auto", pre_amend_oid: str | None = None, repo: RepoHandle | None = None) -> UndoCommitResult` (AND module-level wrapper `engine.undo_last_commit(repo: RepoHandle, *, strategy: str = "auto", pre_amend_oid: str | None = None) -> UndoCommitResult` plus `GitEngine.inspect_head_for_undo` / `engine.inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None`, re-exporting `UndoCommitInspection` and `UndoCommitResult` in `src/wrench/core/engine.py`) checks `self.is_feature_enabled("commit.undo_button.enabled", target.path)`, runs `inspect_head_for_undo(target)`, creates a safety snapshot via `snapshots.maybe_create_safety_snapshot(target, "undo-commit")`, and after execution records an `op_log_entries` record (connecting seamlessly with `VP-11` Op-Log Time Machine):
+     - **Root Commit (`is_root_commit == True` or `strategy == "unborn_root"`):**
+       - Do **NOT** call `git reset --soft HEAD~1`!
+       - If on a symbolic branch ref (e.g., `refs/heads/main`), run `write_ops.run_git(repo_path, ["update-ref", "-d", full_head_target_ref])`. This transitions the branch back to an **unborn `HEAD`** while keeping 100% of the root commit's tree staged in `.git/index`!
+     - **Amended Commit Restoration (`strategy == "restore_pre_amend"` and `pre_amend_oid`):**
+       - Run `write_ops.run_git(repo_path, ["reset", "--soft", pre_amend_oid])`. This restores the original pre-amend commit at `HEAD` and leaves only the amended changes staged in the index.
+     - **Pushed Commit Safe Revert (`strategy == "revert_pushed"`):**
+       - Run `write_ops.run_git(repo_path, ["revert", "--no-edit", "HEAD"])` (or `["-m", "1"]` if merge commit).
+     - **Standard Soft Undo (`strategy in ("auto", "soft_parent")`):**
+       - Run `write_ops.run_git(repo_path, ["reset", "--soft", "HEAD~1"])`.
+4. **Smart Undo Commit Dialog & Draft Restoration (`src/wrench/ui/main_window.py::_on_undo_last_commit` & `src/wrench/ui/tabs/changes_tab.py`):**
+   - Replace the naive `QMessageBox.question` in `MainWindow._on_undo_last_commit` with a smart contextual confirmation flow driven by `engine.inspect_head_for_undo`:
+     - If `head_is_unborn` (`inspection is None`): show non-blocking status/toast `"No commits to undo on this branch yet."`
+     - If `inspection.is_pushed_to_upstream`: warn clearly that `inspection.short_oid` (`inspection.subject`) has already been pushed to `inspection.upstream_name`, and offer three buttons: **`[Create Revert Commit (Safe)]`**, **`[Soft Undo Locally (Requires Force Push)]`**, and **`[Cancel]`**.
+     - If `inspection.was_amended`: offer **`[Undo Amend Only (Restore Pre-Amend Commit)]`**, **`[Uncommit Entire Commit to Staged]`**, and **`[Cancel]`**.
+     - If `inspection.is_merge_commit`: warn that undoing merge commit `inspection.short_oid` will reset to first parent (`HEAD~1`) and drop the merge parent link.
+     - If `inspection.is_root_commit`: inform the user that undoing the initial commit will return the branch to an unborn state with all files kept staged.
+   - **Automatic Commit Message Draft Restoration (`ChangesTab.restore_undone_commit_draft(subject: str, description: str)`):**
+     - Immediately after `undo_last_commit` succeeds (for `"undone_soft"`, `"undone_root"`, or `"undone_amend_restored"`), if `ChangesTab.commit_msg_input.text().strip()` is empty, populate `commit_msg_input.setText(result.restored_subject)` and `commit_desc_input.setPlainText(result.restored_description)` (and uncheck `amend_cb`). If a draft already exists, preserve the user's draft and append if different.
+   - **1-Click Redo via `UndoToastWidget`:**
+     - Display `self.undo_toast.show_toast(f"Undid commit {inspection.short_oid} ('{inspection.subject}')", can_undo=True)` where the action button says **`Redo Commit`** (`git reset --soft <previous_head_oid>`).
+- **Completion Gate:** `pytest tests/core/test_cherry_pick_revert.py tests/ui/test_reset_and_sequencer_ui.py tests/unit/test_no_shortcuts_guard.py`
+
 ### Forbidden Decisions for Lower-Tier Models
 
-- DO NOT check `.git/CHERRY_PICK_HEAD` by hardcoding `os.path.join(repo_path, ".git", ...)`; always use `pygit2.Repository(repo_path).path` so linked worktrees (`VP-3`) work properly.
+- DO NOT check `.git/CHERRY_PICK_HEAD` by hardcoding `os.path.join(repo_path, ".git", ...)`; always use `pygit2.Repository(repo_path).path` (or `resolve_git_dir(repo.path)`) so linked worktrees (`VP-3`) work properly.
+- DO NOT run `git reset --soft HEAD~1` on a 1-commit root repository (`len(head_commit.parent_ids) == 0`); always use `git update-ref -d <symbolic_head_ref>` so initial commits undo cleanly back to an unborn branch with all files kept staged.
+- DO NOT discard the undone commit's message; always restore `restored_subject` and `restored_description` into `ChangesTab`'s commit composer inputs.
 
 ### Acceptance Check
 
-- [ ] Multi-selecting commits and running Cherry-Pick or Revert works end-to-end; conflict states show Continue/Skip/Abort buttons; disabling `graph.cherry_pick_revert.enabled` in Settings hides the context menu items.
+- [ ] Multi-selecting commits and running Cherry-Pick or Revert works end-to-end; conflict states show Continue/Skip/Abort buttons; True Undo Commit handles root commits (1 commit in repo), amended commits (`HEAD@{1}`), merge commits, and pushed commits (offering safe Revert vs local Soft Undo), automatically restores the undone commit's subject & description into `ChangesTab`, and allows 1-click Redo from `UndoToastWidget`; disabling `graph.cherry_pick_revert.enabled` or `commit.undo_button.enabled` in Settings hides the corresponding UI immediately.
 
 ## VP-2 — Visual Interactive Rebase & Drag-to-Reorder (`FR-3.5`, `FR-10.1`)
 
@@ -784,6 +866,253 @@ class RebaseTodoEntry:
     * Verify `ContextHeaderBar` updates its repo, branch, and `Pull origin (1↓)` / `Push origin (N↑)` state and toggles `GitTerminalDrawer`.
     * Verify `ChangesView` shows `ZeroChangesLaunchpadWidget` with 4 action cards when clean, and switches to `DiffViewer` when files are modified.
     * Verify `HistoryView` instantiates the 3-column splitter (`RefsSidebarWidget`, center graph table with `BRANCH / TAG` column, `CommitInspectorDock`), populates hierarchical remote folders (`origin -> assets -> pr-10949`), renders the `// WIP` virtual row when dirty, and jumps to the target commit when a sidebar ref is clicked.
+
+---
+
+## VP-2.6 — Rich Repository Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges) & Dedicated Per-Repo Launchpad Tab (`FR-1.19`, `FR-1.20`, `FR-11.12`)
+
+**Why this position:** Directly upgrades `VP-2.5`'s top context bar, tab shell, console drawers, and launchpad based on live desktop UI inspection, turning Wrench from a single-repo window with a stock OS `QMenu` dropdown into a true multi-repository IDE shell.
+**Implements:** `FR-1.19`, `FR-1.20`, `FR-11.12`, `ui-planning.md §6.30`, `§8 Step 30b`.
+**Split into Two Atomic Sub-Phases for Fast/Lower-Tier Models (`VP-2.6a` and `VP-2.6b`):**
+- **`VP-2.6a` (Steps 1–3):** Clean-State `select_all_cb` Auto-Hide Guard (`ChangesTab`), Drag-Resizable In-App Console Splitter (`GitTerminalDrawer` + `ActivityLogBar`), and Catppuccin `RepoSwitcherPopover` with Proactive Missing-Repo Live Sync & Recovery (zero silent failures).
+- **`VP-2.6b` (Steps 4–6):** Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), Circular-Bracket `(repo-name)` Badges on Every Tab (`TabContainer` / `TabButton`), and Dedicated Per-Repo GitKraken-Style `RepoLaunchpadTab`.
+
+**Feature Toggle & Preference Keys (`SettingsRegistry` — `src/wrench/storage/settings_registry.py`):**
+* `ui.terminal_drawer_height_px` (`INT`, default `220`, min `110`, max `800`, category `"General & UI"`, label `"Embedded Git Terminal drawer height (px)"`)
+* `ui.activity_log_height_px` (`INT`, default `160`, min `80`, max `600`, category `"General & UI"`, label `"Expandable Activity Log drawer height (px)"`)
+* `ui.tabs_show_repo_name_mode` (`CHOICE`, default `"always"`, choices `["always", "when_multiple_repos_open", "never"]`, category `"General & UI"`, label `"Show repository name in circular brackets (repo) on workspace tabs"`)
+* `ui.multi_repo_workspace.enabled` (`BOOL`, default `True`, category `"General & UI"`, label `"Allow opening multiple repositories simultaneously across workspace tabs"`)
+* `ui.repo_launchpad_tab.enabled` (`BOOL`, default `True`, category `"General & UI"`, label `"Show dedicated per-repository Launchpad overview tab"`)
+
+### Step 0 — Repo-state reconciliation
+
+- Inspect `src/wrench/ui/main_window.py` (`_init_ui` at L347, `_on_repo_selector_menu` at L1777, `_switch_to_repo` at L1816, `_toggle_terminal_drawer` at L2309), `src/wrench/ui/widgets/context_header_bar.py` (`RepoContextCell` at L51, `GitTerminalDrawer` at L553), `src/wrench/ui/widgets/activity_log.py` (`ActivityLogBar` at L130), `src/wrench/ui/tabs/changes_tab.py` (`select_all_cb` at L368, `refresh` at L1056, `_update_select_all_state` at L1283), `src/wrench/ui/tabs/tab_bar.py` (`TabMetadata` at L41, `TabButton` at L54, `TabContainer`), and `src/wrench/storage/repo_registry.py`.
+
+#### Step 0b: Verified Repo Reality (read BEFORE Step 1)
+
+**Verify first (run each; compare to Expected):**
+- `grep -n "_on_repo_selector_menu" src/wrench/ui/main_window.py` -> Expected: line `~1777` using `menu = QMenu(self)` and `if rec.is_missing: continue` (silently skipping missing repos!).
+- `grep -n "setFixedHeight" src/wrench/ui/widgets/context_header_bar.py src/wrench/ui/widgets/activity_log.py` -> Expected: `GitTerminalDrawer` has `self.setFixedHeight(180)` and `ActivityLogBar.scrollback` has `self.scrollback.setFixedHeight(160)`.
+- `grep -n "select_all_cb" src/wrench/ui/tabs/changes_tab.py` -> Expected: `self.select_all_cb` is never hidden when `total_files == 0`.
+- `grep -n "repo_path: str" src/wrench/ui/tabs/tab_bar.py` -> Expected: `TabMetadata` ALREADY stores `repo_path: str` and deduplicates by `(tab_type, repo_path, entity_id)`.
+
+---
+
+### Sub-Phase `VP-2.6a` — Clean-State Select-All Guard, Drag-Resizable Console & Rich `RepoSwitcherPopover` with Live Missing-Repo Recovery
+
+#### Step 1 — Hide & Disable `select_all_cb` in `ChangesTab` When `total_files == 0` (`src/wrench/ui/tabs/changes_tab.py`)
+
+1. **Problem Observed in Live GUI:** When a repository has 0 uncommitted changes (`total_files == 0`), `ChangesTab` still renders `[ ] 0 changed files` with a visible interactive `SelectAllCheckBox` at the top-left above an empty black file list pane.
+2. **Exact Fix in `src/wrench/ui/tabs/changes_tab.py`:**
+   - In `ChangesTab._init_ui()` (around L368): initialize `self.select_all_cb.setVisible(False)` and `self.select_all_cb.setEnabled(False)` by default until files > 0 are loaded.
+   - In `ChangesTab.refresh()` (around L1056–1070):
+     - When `total_files == 0`:
+       ```python
+       self.select_all_cb.setVisible(False)
+       self.select_all_cb.setEnabled(False)
+       with QSignalBlocker(self.select_all_cb):
+           self.select_all_cb.setCheckState(Qt.CheckState.Unchecked)
+       ```
+     - When `total_files > 0`:
+       ```python
+       self.select_all_cb.setVisible(True)
+       self.select_all_cb.setEnabled(True)
+       ```
+   - In `ChangesTab._show_clean_state()`, `ChangesTab._show_zero_repos_state()`, and `ChangesTab._update_select_all_state()`: ensure `self.select_all_cb.setVisible(self.files_list.count() > 0)` and `self.select_all_cb.setEnabled(self.files_list.count() > 0)` are enforced consistently.
+
+#### Step 2 — Make In-App Console (`GitTerminalDrawer` & `ActivityLogBar`) Drag-Resizable with Height Persistence (`FR-11.12`)
+
+1. **Register Settings in `src/wrench/storage/settings_registry.py`:**
+   - Register `ui.terminal_drawer_height_px` (`INT`, default `220`, min `110`, max `800`) and `ui.activity_log_height_px` (`INT`, default `160`, min `80`, max `600`).
+2. **Upgrade `GitTerminalDrawer` (`src/wrench/ui/widgets/context_header_bar.py`):**
+   - Remove `self.setFixedHeight(180)`. Set `self.setMinimumHeight(110)` and `self.setMaximumHeight(800)`, with initial height loaded from `ui.terminal_drawer_height_px` (default `220`).
+   - Add a `5px` top drag-resize grip widget (`_DrawerResizeGrip(QFrame)` with `self.setCursor(Qt.CursorShape.SizeVerCursor)`) at the top of `GitTerminalDrawer`'s `QVBoxLayout`:
+     - On `mousePressEvent` (`Qt.MouseButton.LeftButton`), record `self._drag_start_global_y = event.globalPosition().toPoint().y()` and `self._drag_start_height = drawer.height()`.
+     - On `mouseMoveEvent`, compute `delta_y = self._drag_start_global_y - event.globalPosition().toPoint().y()`, clamp `new_h = max(110, min(max_allowed_h, self._drag_start_height + delta_y))`, resize drawer/splitter immediately, and emit `height_changed(new_h)`.
+     - On `mouseReleaseEvent`, persist `new_h` into `SettingsRegistry` key `ui.terminal_drawer_height_px` (debounced).
+   - Add a **`[⤢ Maximize / ⤡ Restore]`** `QToolButton` (`self.maximize_btn`) in `GitTerminalDrawer`'s header toolbar next to `Clear` and `×`:
+     - Clicking toggles between the user's saved height (`220px`) and `65%` of `MainWindow.height()`.
+3. **Wrap `tab_container` and `terminal_drawer` in a Vertical `QSplitter` in `MainWindow._init_ui()` (`src/wrench/ui/main_window.py`):**
+   - Create `self.workspace_console_splitter = QSplitter(Qt.Orientation.Vertical, self)` with `setChildrenCollapsible(False)` and `handleWidth = 4`.
+   - Add `self.tab_container` (stretch factor `1`) and `self.terminal_drawer` (stretch factor `0`) to `self.workspace_console_splitter`.
+   - When `self.terminal_drawer` is toggled visible, restore splitter sizes `[max(200, total_h - saved_term_h), saved_term_h]`. Connect `splitterMoved` to update `ui.terminal_drawer_height_px`.
+4. **Upgrade `ActivityLogBar` (`src/wrench/ui/widgets/activity_log.py`):**
+   - Remove `self.scrollback.setFixedHeight(160)` and replace with `self.scrollback.setMinimumHeight(80)`, `self.scrollback.setMaximumHeight(600)`, and a `_DrawerResizeGrip` above `self.scrollback` when expanded, persisting height to `ui.activity_log_height_px`.
+
+#### Step 3 — Build Catppuccin `RepoSwitcherPopover` with Proactive Missing-Repo Sync & Actionable Recovery (`src/wrench/ui/widgets/repo_switcher_popover.py` — `FR-1.19`)
+
+1. **Why `_on_repo_selector_menu` in `main_window.py` Must Be Replaced:**
+   - Currently `_on_repo_selector_menu` (`main_window.py:1777`) opens a raw Qt `QMenu` with giant OS checkboxes, zero path subtitles, zero search filter, and **silently skips missing repositories** (`if rec.is_missing: continue` / `if not Path(rec.path).exists(): repo_registry.mark_missing(...); continue`).
+   - Worse, in `_switch_to_repo` (`main_window.py:1833`), any error opening a repo is caught by `except Exception as exc: logger.debug(...)`—a silent failure!
+2. **Proactive Registry Validation Helper (`src/wrench/storage/repo_registry.py::sync_missing_flags(conn: sqlite3.Connection) -> list[RepoRecord]`):**
+   - Add `sync_missing_flags(conn: sqlite3.Connection) -> list[RepoRecord]` in `repo_registry.py`:
+     - Iterates all `list_repos(conn)`, checks `p = Path(rec.path)` and verifies `p.is_dir() and ((p / ".git").exists() or (p / "HEAD").is_file())`.
+     - If a repo directory was deleted/moved on disk and `not rec.is_missing`, calls `mark_missing(conn, rec.id)` and updates `rec.is_missing = True`.
+     - If a previously missing repo directory reappeared on disk and `rec.is_missing`, calls `clear_missing(conn, rec.id)` and updates `rec.is_missing = False`.
+     - Returns the synchronized `list[RepoRecord]`.
+3. **Create `src/wrench/ui/widgets/repo_switcher_popover.py`:**
+   - **`class RepoSwitcherRowWidget(QFrame)` (`height: 48px`, Catppuccin Mocha `#181825` / hover `#313244`, `6px` radius):**
+     - **Left Icon (`22px`):** Tintable SVG icon (`icons.get_pixmap("repo")` or `"warning"` in `#f9e2af` if `rec.is_missing`).
+     - **Center 2-Line Stack:**
+       - **Line 1:** Bold repo `display_name` (`13px`, `#cdd6f4`) + active status pill:
+         - If currently active in focused tab: glowing `#89b4fa` `● Active` dot badge.
+         - Else if open in background workspace tab (`VP-2.6b`): `#a6e3a1` `OPEN` pill badge.
+         - Else if `rec.is_missing`: `#f38ba8` `⚠️ Missing on disk` badge.
+       - **Line 2:** Dimmed home-shortened path (`~/Projects/wrench`, `10px` monospace `#a6adc8`) + `· 🌿 <last_branch>` subtitle.
+     - **Right Action Buttons (Depending on State):**
+       - **For Present Repos (`not rec.is_missing`):**
+         - `[+ Tab]` button (`QToolButton`, tooltip `"Open repository alongside current workspace in new tabs"`, visible when `ui.multi_repo_workspace.enabled` is `True` and repo is not yet open) -> emits `open_alongside_requested(rec.path)`.
+         - `[×]` button (`QToolButton`, tooltip `"Close repository tabs"` if open, or `"Remove from recent repositories"` if closed) -> emits `close_or_remove_requested(rec.path)`.
+       - **For Missing Repos (`rec.is_missing == True`):**
+         - **`[Locate…]`** button (`QPushButton`, `24px` height, `#89b4fa`) -> emits `locate_missing_requested(rec.path)`.
+         - **`[Remove]`** button (`QPushButton`, `24px` height, `#f38ba8`) -> emits `remove_missing_requested(rec.path)`.
+   - **`class RepoSwitcherPopover(QFrame)` (`windowFlags = Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint`, `minWidth = 380`, `maxHeight = 520`):**
+     - **Signals:**
+       - `repo_selected = Signal(str)` (switches active repo or focuses its tab)
+       - `repo_open_alongside_requested = Signal(str)` (opens repo in parallel tabs without closing current repo)
+       - `repo_close_workspace_requested = Signal(str)` (closes all tabs belonging to that repo)
+       - `repo_locate_requested = Signal(str)` (triggers `QFileDialog` relocation flow for a missing repo)
+       - `repo_remove_requested = Signal(str)` (removes repo from `repo_registry` and immediately refreshes popover rows in-place!)
+       - `open_folder_requested = Signal()`
+       - `clone_repo_requested = Signal()`
+       - `discover_repos_requested = Signal()`
+       - `assisted_setup_requested = Signal()`
+     - **Header Search Input:** `self.search_input = QLineEdit(self)` with `placeholderText="🔍 Filter repositories by name, branch, or path…"` and instant `< 1ms` in-memory row filtering.
+     - **Sectioned Scrollable List:**
+       - Section 1: `OPEN IN WORKSPACE (N)` (shown when `>= 1` repos are open)
+       - Section 2: `RECENT REPOSITORIES (M)`
+       - Section 3: `MISSING / MOVED REPOSITORIES (K)` (shown whenever any registered repo has `is_missing == True` — **never silently hidden!**)
+     - **Pinned Footer Toolbar (`#11111b` Crust, `1px solid #313244` top border):**
+       - `[📁 Open Folder…]`, `[☁️ Clone…]`, `[🔍 Discover…]`, and `[🪄 Assisted Setup…]`.
+4. **Live Active-Repo Disappearance Detection & Non-Silent `_switch_to_repo` in `MainWindow` (`src/wrench/ui/main_window.py`):**
+   - In `RepoWatcher` (`src/wrench/watcher/inotify_watcher.py`) and `MainWindow`: watch the parent directory of each open repository (`Path(repo_path).parent`). If the open repository directory itself is deleted or moved while Wrench is running:
+     - Call `repo_registry.mark_missing(self._conn, repo_path)`.
+     - Update `ContextHeaderBar.cell_repo.set_repo_name(f"⚠️ {repo_name} (missing)")`.
+     - Trigger `_prompt_missing_repo_recovery(repo_path)` (non-silent banner/dialog offering `Locate Moved Folder…`, `Remove from Wrench`, or `Switch to Another Open Repo`).
+   - In `MainWindow._switch_to_repo(self, path: str)`:
+     - Replace `except Exception as exc: logger.debug("Failed switching to repo %s: %s", path, exc)` with an explicit `QMessageBox.warning` (guarded in headless tests) displaying the error and offering `[Locate Folder…]` or `[Remove from Registry]`.
+- **Completion Gate (`VP-2.6a`):** `pytest tests/ui/test_repo_switcher_and_console_ui.py tests/unit/test_no_shortcuts_guard.py`
+
+---
+
+### Sub-Phase `VP-2.6b` — Multi-Repository Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Badges & Dedicated Per-Repo Launchpad Tab (`FR-1.20`)
+
+#### Step 4 — Circular Brackets `(repo-name)` on Every Workspace Tab (`src/wrench/ui/tabs/tab_bar.py`)
+
+1. **Requirement:** Every tab in `TabContainer` (`Launchpad`, `Changes`, `History`, `Issues`, `Issue #N`, `Pull Requests`, `PR #N`, `Worktrees`, `💬 Commit <sha>`) must display its owning repository's display name in circular brackets beside the tab title: e.g., `Changes (wrench)`, `History (wrench)`, `Issues (astryx)`, `Issue #14055 (astryx)`, `Pull Requests (astryx)`, `Worktrees (astryx)`, `Launchpad (wrench)`.
+2. **Exact Changes in `src/wrench/ui/tabs/tab_bar.py`:**
+   - Add `repo_display_name: str = ""` to `TabMetadata` (auto-derived from `Path(repo_path).name` if not passed explicitly).
+   - Add `base_label: str` and `repo_display_name: str` tracking on `TabButton` and `TabContainer`:
+     - Implement `TabContainer.format_tab_label(self, base_label: str, repo_path: str, repo_display_name: str = "") -> str`:
+       - Checks `SettingsRegistry` key `ui.tabs_show_repo_name_mode` (`"always"` | `"when_multiple_repos_open"` | `"never"`).
+       - Resolve `r_name = repo_display_name or (Path(repo_path).name if repo_path else "")`.
+       - When mode is `"always"` (the default) or (`mode == "when_multiple_repos_open"` and `len(self.get_open_repo_paths()) > 1`):
+         - If `r_name` is non-empty and not already suffixed with `f"({r_name})"`, return `f"{base_label} ({r_name})"`.
+       - Otherwise return `base_label`.
+   - Add `TabContainer.update_tab_repo_labels(self) -> None` and `TabContainer.set_repo_for_tab(self, widget: QWidget, repo_path: str, repo_display_name: str = "") -> None`:
+     - Whenever a tab is added, or a repo is switched/opened/closed, or `ui.tabs_show_repo_name_mode` changes in `SettingsRegistry`, recompute and update all `TabButton` labels immediately!
+   - Deduplication & Multi-Repo `+` Menu in `TabContainer`:
+     - Because `TabMetadata` already keys tabs by `(tab_type, repo_path, entity_id)`, opening `Changes (wrench)` and `Changes (astryx)` creates two distinct tabs in `TabContainer`!
+     - Update the `+` (`add_btn`) dropdown menu on `TabContainer`:
+       - When 1 repository is open, clicking `+` lists:
+         - `🚀 Launchpad (<repo>)`
+         - `📝 Changes (<repo>)`
+         - `🌿 History (<repo>)`
+         - `🎯 Issues (<repo>)`
+         - `🔀 Pull Requests (<repo>)`
+         - `🌳 Worktrees (<repo>)`
+       - When multiple repositories are open (`len(open_repos) > 1`), clicking `+` shows the active tab's repository actions at the top, plus a submenu `Open Tab for Repository ▸` listing each open repository (`wrench ▸`, `astryx ▸`) and `➕ Open Another Repository…`!
+
+#### Step 5 — Build Dedicated Per-Repo GitKraken-Style `RepoLaunchpadTab` (`src/wrench/ui/tabs/repo_launchpad_tab.py`)
+
+1. **Why a Dedicated `RepoLaunchpadTab` Is Needed alongside `ZeroChangesLaunchpadWidget`:**
+   - Currently `ZeroChangesLaunchpadWidget` (`src/wrench/ui/changes_view.py:194`) only appears inside the right diff pane of `ChangesTab` when `total_changes == 0`. As soon as a single file is modified in the working tree, the diff viewer replaces the launchpad, leaving the repository with no home/overview dashboard.
+   - In multi-repo workflows (like GitKraken's Launchpad), each opened repository needs its own dedicated **`Launchpad (<repo>)`** overview tab (`tab_type="launchpad"`) that lists everything the user can do with that repository and shows live repo health at a glance.
+2. **Create `src/wrench/ui/tabs/repo_launchpad_tab.py` (`class RepoLaunchpadTab(QWidget)`):**
+   - **Constructor & Signals:**
+     ```python
+     class RepoLaunchpadTab(QWidget):
+         open_changes_requested = Signal(str)        # repo_path
+         open_history_requested = Signal(str)        # repo_path
+         open_issues_requested = Signal(str)         # repo_path
+         open_prs_requested = Signal(str)            # repo_path
+         open_worktrees_requested = Signal(str)      # repo_path
+         sync_requested = Signal(str)                # repo_path
+         terminal_requested = Signal(str)            # repo_path
+         file_manager_requested = Signal(str)        # repo_path
+         link_forge_requested = Signal(str)          # repo_path
+         assisted_setup_requested = Signal(str)      # repo_path
+     ```
+   - **Layout (`#1e1e2e` Base canvas with centered `QScrollArea`, `max-width: 860px` container):**
+     1. **Hero Repository Banner Card (`QFrame`, `#181825` Mantle, `1px solid #313244`, `10px` radius):**
+        - Left `36px` `repo` / forge SVG icon + bold Repository Title (`20px` `#cdd6f4`, e.g., `wrench`) + full filesystem path pill (`~/Projects/wrench` with `[Copy Path]` & `[Show in Files]`).
+        - Live Status Strip:
+          - Current Branch Pill (`🌿 ui-upgrades`)
+          - Ahead/Behind Sync Pill (`✓ Up to date with origin` or `1↓ Pull needed` / `2↑ Ready to push`)
+          - Working Tree Summary Pill (`● Clean working tree` in `#a6e3a1` or `● 4 uncommitted changes (2 staged, 2 modified)` in `#f9e2af`)
+          - Linked Forge Pill (`🌐 GitHub · uzair777-dev/wrench` or `[🔗 Link Forge Account…]` button if unlinked).
+     2. **"What You Can Do in This Repository" 2×3 Action Grid (`_LaunchpadActionCard` tiles):**
+        - **Card 1 — Working Tree & Staging (`Changes`):** Shows live count of staged/modified/untracked files + `[Open Changes (repo)]` button (`Ctrl+1`).
+        - **Card 2 — Commit Graph & History (`History`):** Shows latest commit SHA, subject, and relative time + `[Open History (repo)]` button (`Ctrl+2`).
+        - **Card 3 — Pull Requests & Code Review (`Pull Requests`):** Shows linked remote PR status or prompt to link forge + `[Open Pull Requests (repo)]` button.
+        - **Card 4 — Issues & Bug Tracker (`Issues`):** Shows linked remote Issue tracker access + `[Open Issues (repo)]` button.
+        - **Card 5 — Linked Worktrees (`Worktrees`):** Shows active worktree count (`1 worktree` or `N linked worktrees`) + `[Manage Worktrees (repo)]` button.
+        - **Card 6 — Remote Sync & Embedded Terminal:** Direct `[Fetch / Pull / Push]` and `[>_ Open Git Terminal]` buttons scoped to `self.repo_path`.
+   - **Theme & Settings Integration:**
+     - Listens to `QEvent.Type.PaletteChange` / `ThemeChange` and applies Catppuccin Mocha/Latte tokens from `src/wrench/ui/theme.py`.
+     - If `ui.repo_launchpad_tab.enabled` is toggled to `False` in `SettingsRegistry`, hides open `RepoLaunchpadTab` instances cleanly (`OPT-1`).
+
+#### Step 6 — Multi-Repository Workspace Session Manager in `MainWindow` (`src/wrench/ui/main_window.py`)
+
+1. **Create `RepoWorkspaceSession` dataclass / container in `MainWindow`:**
+   ```python
+   @dataclass
+   class RepoWorkspaceSession:
+       repo_path: str
+       display_name: str
+       repo_handle: RepoHandle
+       watcher: RepoWatcher | None = None
+       launchpad_tab: RepoLaunchpadTab | None = None
+       changes_tab: ChangesTab | None = None
+       history_tab: HistoryTab | None = None
+       worktree_panel: WorktreePanel | None = None
+       sync_status: BranchSyncStatus | None = None
+   ```
+2. **Manage Multiple Open Repositories (`self._repo_sessions: dict[str, RepoWorkspaceSession]`):**
+   - Maintain backwards compatibility with every existing test and method on `MainWindow`:
+     - `self._current_repo`, `self.changes_tab`, `self.history_tab`, and `self.worktree_panel` always point to the **currently focused repository session's** handle and primary widgets!
+   - **Opening a Repository Alongside (`open_repo_in_workspace(path: str, *, replace_current: bool = False)`):**
+     - When `replace_current=False` (triggered by clicking `[+ Tab]` in `RepoSwitcherPopover` or choosing `"Open Repository AlongsideCurrent Workspace"`):
+       - Opens `RepoHandle` via `engine.open_repo(path)`, creates a `RepoWorkspaceSession`, starts a `RepoWatcher` for `path`, and adds `Launchpad (<repo>)`, `Changes (<repo>)`, and `History (<repo>)` tabs (lazy-loaded via `TabContainer` factories for inactive tabs!) to `self.tab_container`.
+     - When `replace_current=True` (single-repo switch mode or when `ui.multi_repo_workspace.enabled` is `False`):
+       - If `path` is already open in `self._repo_sessions`, simply switches focus to `path`'s active tab!
+       - Otherwise replaces the current session's tabs (or updates in-place when only 1 repo is open).
+   - **Automatic Context Synchronization on Tab Switch (`_on_active_tab_changed(index: int)`):**
+     - Connect `self.tab_container.currentChanged` (or tab activation signal) to `MainWindow._on_workspace_tab_activated(index: int)`.
+     - Look up `meta = self.tab_container.get_tab_metadata(index)`.
+     - If `meta.repo_path` differs from `str(self._current_repo.path)`:
+       - Switch `self._current_repo`, `self.changes_tab`, `self.history_tab`, and `self.worktree_panel` pointers to `self._repo_sessions[meta.repo_path]`.
+       - Immediately update `self.context_header_bar` (`cell_repo`, `cell_branch`, `cell_sync`) and `self.windowTitle()` (`f"Wrench — {session.display_name} ({branch})"`) to match the focused tab's repository!
+       - If `len(self._repo_sessions) > 1`, `RepoContextCell` displays `f"{session.display_name} (+{len(self._repo_sessions) - 1}) ▾"`.
+   - **Closing a Repository from Workspace (`close_repo_from_workspace(repo_path: str)`):**
+     - Stops and disposes `session.watcher`, closes all tabs in `self.tab_container` with `meta.repo_path == repo_path`, removes `repo_path` from `self._repo_sessions`, and activates the next remaining open repository session.
+- **Completion Gate (`VP-2.6b`):** `pytest tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_no_shortcuts_guard.py`
+
+### Forbidden Decisions for Lower-Tier Models
+
+- DO NOT use a native `QMenu` with `action.setCheckable(True)` for the repository selector; always use `RepoSwitcherPopover`.
+- DO NOT `import sqlite3`, `import pygit2`, `import subprocess`, `import httpx`, `from wrench.storage.db import ...`, `from wrench.core import read_ops`, or `from wrench.core import write_ops` in any file under `src/wrench/ui/` (`repo_switcher_popover.py`, `repo_launchpad_tab.py`, `main_window.py`, `changes_tab.py`, `tab_bar.py`) — doing so immediately fails `tests/unit/test_no_shortcuts_guard.py`! In UI files, type-annotate DB connections as `conn: Any` and import `from wrench.storage import repo_registry, get_connection`.
+- DO NOT silently skip (`if rec.is_missing: continue`) missing repositories in the dropdown or silently catch `except Exception: logger.debug(...)` when opening a missing/corrupt repository path.
+- DO NOT keep `self.select_all_cb` visible when `self.files_list.count() == 0` in `ChangesTab`.
+- DO NOT use `setFixedHeight(180)` on `GitTerminalDrawer` or `setFixedHeight(160)` on `ActivityLogBar.scrollback`; both must be user-resizable via drag handle / `QSplitter` and persist their height in `SettingsRegistry`.
+- DO NOT break `MainWindow.changes_tab` or `MainWindow.history_tab` attribute access in existing unit/UI tests; they must always resolve to the currently active `RepoWorkspaceSession`'s `ChangesTab` and `HistoryTab`.
+
+### Acceptance Check
+
+- [ ] Clicking `Current repository` in `ContextHeaderBar` opens the Catppuccin-styled `RepoSwitcherPopover` with instant search, branch/path subtitles, `[+ Tab]` multi-repo open button, and a `MISSING / MOVED REPOSITORIES` section with `[Locate…]` and `[Remove]` buttons whenever a repo folder is deleted or moved on disk.
+- [ ] Dragging the top border / splitter handle of `GitTerminalDrawer` (`Ctrl+``) or `ActivityLogBar` smoothly resizes the console height and persists it across restarts.
+- [ ] In `ChangesTab`, when `0 changed files` are present, the `SelectAllCheckBox` is completely hidden.
+- [ ] Multiple repositories can be opened simultaneously, every tab displays `(repo-name)` in circular brackets (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), each repository has its own `Launchpad (<repo>)` tab, and clicking any tab automatically switches `ContextHeaderBar` (Repo, Branch, Sync status) to that tab's repository.
 
 ---
 
@@ -1051,20 +1380,21 @@ class SupportsCILogs(Protocol):
 
 - [ ] `IssuesTab` lists, filters, and creates issues; typing `#` in the commit box autocompletes issue numbers; turning `forge.issues_tab.enabled` off removes the `Issues` tab immediately.
 
-## VP-8 — Multi-Account Switching & Per-Repo Identity/SSH Binding (`FR-5.12`)
+## VP-8 — Multi-Account Switching, Per-Repo Identity/SSH Binding & Assisted Multi-Forge Setup Wizard (`FR-5.12`, `FR-6.11`)
 
-**Why this position:** Allows users with separate Work and Personal accounts on the same forge (e.g. two GitHub accounts) to bind credentials, SSH keys, and Git author identities per repository or parent folder. **Prerequisites:** `VP-7` acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §6.19` (`AccountRulesDialog`) and `§8 Step 35`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
+**Why this position:** Allows users with separate Work and Personal accounts on the same forge (e.g. two GitHub accounts) to bind credentials, SSH keys, and Git author identities per repository or parent folder, AND provides a 1-click Assisted Setup Wizard (`AssistedForgeSetupWizard`) that detects unlinked remotes across all opened/discovered repositories, launches pre-scoped token creation pages or OAuth Device Flows across all supported forges, uploads SSH public keys, and batch-links matching repositories automatically. **Prerequisites:** `VP-7` acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §6.19` (`AccountRulesDialog` & `AssistedForgeSetupWizard`) and `§8 Step 35`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
 
 - Cache `account_routing_rules` sorted by descending `len(path_prefix)` in memory in `AccountRouter` and rebuild the list only when `account_routing_rules` is modified in `AccountRulesDialog`.
 
 ### Step 0 — Repo-state reconciliation
 
-- Inspect `src/wrench/credentials/` and `src/wrench/forge/registry.py`.
+- Inspect `src/wrench/credentials/`, `src/wrench/forge/registry.py`, `src/wrench/ui/dialogs/accounts_dialog.py`, and `src/wrench/ui/dialogs/link_dialog.py`.
 
 ### Step 1 — Register `VP-8` settings & create `src/wrench/credentials/account_router.py`
 
 1. In `src/wrench/storage/settings_registry.py`, register:  
    - `credentials.multi_account_rules.enabled` (`BOOL`, default `True`, category `"Forges & CI"`, label `"Enable per-repository / directory multi-account & SSH key routing"`)  
+   - `forge.assisted_setup.enabled` (`BOOL`, default `True`, category `"Forges & CI"`, label `"Enable Assisted Multi-Forge Setup & Auto-Link Wizard for unlinked repositories"`, parent `"forge.enabled"`)  
 2. Create SQLite table `account_routing_rules` in `wrench.db`:
 
 ```sql
@@ -1087,13 +1417,79 @@ CREATE TABLE IF NOT EXISTS account_routing_rules (
 - Create `AccountRulesDialog(QDialog)` accessible from Preferences and the top-right Account Switcher pill in `MainWindow`, allowing users to map directory prefixes (e.g. `~/work/` vs `~/personal/`) to specific forge accounts, SSH keys, and `user.name`/`user.email`.  
 - **Completion Gate:** `pytest tests/ui/test_account_rules_dialog.py`
 
+### Step 3 — Build Assisted Multi-Forge Setup & Batch Repository Linking Wizard (`src/wrench/forge/setup_assistant.py` & `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` — `FR-6.11`)
+
+1. **Create `src/wrench/forge/setup_assistant.py`:**
+   - **Data Models (`src/wrench/core/models.py` — Append-Only per `FLASH-1`):**
+     ```python
+     @dataclass(slots=True, frozen=True)
+     class UnlinkedRepoRemoteCandidate:
+         repo_id: int
+         repo_path: str
+         repo_display_name: str
+         remote_name: str
+         remote_url: str
+         detected_provider: str       # "github" | "gitlab" | "forgejo" | "gitea" | "codeberg" | "bitbucket" | "sourceforge" | "azure_repos" | "sourcehut" | "radicle" | "gerrit" | "tangled"
+         host_domain: str
+         owner_slug: str
+         repo_slug: str
+         is_ssh_remote: bool
+         matching_account_ids: tuple[int, ...] = ()
+
+     @dataclass(slots=True, frozen=True)
+     class ForgeProviderSetupGuide:
+         provider: str
+         display_name: str
+         supports_oauth_device_flow: bool
+         token_creation_url_template: str  # e.g. "https://{host}/settings/tokens/new?description=Wrench+Git+Client&scopes=repo,read:org,workflow"
+         required_scopes_summary: str
+         supports_ssh_key_upload_api: bool
+     ```
+   - **Provider Pre-Filled Token URL Templates (`PROVIDER_SETUP_GUIDES`):**
+     - `github`: `https://{host}/settings/tokens/new?description=Wrench+Git+Client&scopes=repo,read:org,workflow` (plus RFC 8628 OAuth Device Flow support).
+     - `gitlab`: `https://{host}/-/user_settings/personal_access_tokens?name=Wrench+Git+Client&scopes=api,read_user,write_repository`.
+     - `codeberg` / `forgejo` / `gitea`: `https://{host}/user/settings/applications` (scopes: `repo`, `issue`, `user`, `organization`).
+     - `bitbucket`: `https://bitbucket.org/account/settings/app-passwords/new` (scopes: `Repositories: Read/Write`, `Pull requests: Read/Write`, `Issues: Read/Write`, `Account: Read`).
+     - `sourceforge`: `https://sourceforge.net/auth/oauth/` (Bearer token generation guide).
+     - `azure_repos`: `https://dev.azure.com/{org}/_usersSettings/tokens` (scopes: `Code (Read & Write)`, `Work Items (Read & Write)`).
+     - `sourcehut`: `https://meta.sr.ht/oauth2/personal-token` (API 2.0 Personal Access Token).
+   - **Core Assistant Functions:**
+     - `scan_unlinked_repo_remotes(conn: sqlite3.Connection, *, repo_paths: list[str] | None = None) -> list[UnlinkedRepoRemoteCandidate]`:
+       - Scans all registered repositories in `repo_registry` (or the specified `repo_paths`), parses all configured Git remotes (`origin`, `upstream`, etc.) via `parse_remote_url`, checks `forge_accounts.list_links_for_repo(conn, repo_id)`, and groups every unlinked remote by `(detected_provider, host_domain)`.
+       - Also probes self-hosted domains (`https://{host}/api/v1/version` for Forgejo/Gitea, `https://{host}/api/v4/version` for GitLab) when the hostname is custom.
+     - `batch_link_candidates_to_account(conn: sqlite3.Connection, account_id: int, candidates: list[UnlinkedRepoRemoteCandidate]) -> int`:
+       - Links all checked `UnlinkedRepoRemoteCandidate` rows matching the authenticated account's host in one atomic SQLite transaction and returns the linked count.
+     - `discover_local_ssh_public_keys() -> list[tuple[str, str]]`:
+       - Scans `~/.ssh/id_ed25519.pub`, `~/.ssh/id_ecdsa.pub`, `~/.ssh/id_rsa.pub` and returns `(key_path, pubkey_content)` without ever reading private key files.
+2. **Create `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` (`class AssistedForgeSetupWizard(QDialog)`):**
+   - Accessible from:
+     - `RepoSwitcherPopover` footer (`[🪄 Assisted Setup…]`)
+     - `RepoLaunchpadTab` (`[🔗 Link Forge Account…]`)
+     - `ChangesTab` forge link banner (`[Link account…]`)
+     - `File -> Discover Local Repositories…` post-scan completion step
+   - **3-Step Guided UI inside `AssistedForgeSetupWizard`:**
+     - **Panel 1 — Detected Unlinked Repositories & Forges Grouped by Host:**
+       - Shows a grouped checklist tree: e.g., `🌐 GitHub (github.com) — 4 unlinked repositories`, `🦊 GitLab (gitlab.com) — 2 unlinked repositories`, `🏔️ Codeberg (codeberg.org) — 1 unlinked repository`.
+       - If an existing saved account in `forge_accounts` already matches `host_domain`, displays a 1-click **`[⚡ Auto-Link All N Repos to @<username>]`** button!
+     - **Panel 2 — 1-Click Guided Account Authentication:**
+       - For the selected Forge group without an account:
+         - Button A (when supported): **`[🔑 Sign in with Browser (OAuth Device Flow)]`**
+         - Button B (all forges): **`[↗ Open Pre-Filled Token Page on <Host>]`** (opens `token_creation_url_template` with scopes already pre-checked in the browser) + **`[📋 Paste & Verify Token from Clipboard]`** input row (`QLineEdit(EchoMode.Password)`).
+         - Clicking **`[Verify & Connect]`** runs `adapter.verify_credentials()` in background (`run_in_background`), stores the token in `SecretServiceBackend` (D-Bus Keyring), creates the `forge_accounts` record, and **immediately batch-links all checked repositories for that host**!
+     - **Panel 3 — Optional SSH Key & Author Identity Check:**
+       - If any linked repo uses an SSH remote (`git@<host>:...`) and `discover_local_ssh_public_keys()` finds `~/.ssh/id_ed25519.pub`, offers a 1-clickcheckbox `[ ] Bind ~/.ssh/id_ed25519 to these repositories in AccountRouter`.
+- **Completion Gate:** `pytest tests/unit/forge/test_assisted_forge_setup.py tests/ui/test_assisted_forge_setup_dialog.py tests/unit/test_no_shortcuts_guard.py`
+
 ### Forbidden Decisions for Lower-Tier Models
 
 - DO NOT store API tokens in `account_routing_rules`; store only the `forge_account_id` pointer and fetch the actual secret from `secretstorage` (`NFR-3`).
+- DO NOT read private SSH key files (`~/.ssh/id_ed25519`); `discover_local_ssh_public_keys()` may ONLY read `.pub` public key files.
+- DO NOT `import sqlite3`, `import httpx`, `import subprocess`, or `from wrench.storage.db import ...` inside `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` or `account_rules_dialog.py` (`test_no_shortcuts_guard.py` forbids backend imports in `src/wrench/ui/`); use `conn: Any` and call helpers in `src/wrench/forge/setup_assistant.py`, `src/wrench/credentials/account_router.py`, and `src/wrench/storage/forge_accounts.py`.
 
 ### Acceptance Check
 
 - [ ] Repositories under `~/work/` automatically authenticate with the Work forge token and Work SSH key, and apply the Work author identity on commit.
+- [ ] Opening `AssistedForgeSetupWizard` detects all unlinked repositories across GitHub, GitLab, Codeberg/Forgejo/Gitea, Bitbucket, SourceForge, etc., opens pre-scoped token creation URLs in 1 click, verifies and saves the token to the system keyring, and batch-links all matching local repositories in one action.
 
 ## VP-9 — Custom Forge Domain Registration UI & SourceForge Adapter (`FR-6.3`, `FR-6.4`)
 
@@ -1127,15 +1523,21 @@ CREATE TABLE IF NOT EXISTS account_routing_rules (
 
 - [ ] Self-hosted domains map cleanly to their chosen adapter; `sourceforge.py` loads MRs and tickets when `forge.sourceforge.enabled` is `True` and is completely bypassed when `False`.
 
-## VP-10 — Custom External Diff/Merge Tools & Intra-Line / `--color-moved` Diffing (`FR-8.3`, `FR-8.4`)
+## VP-10 — Custom External Diff/Merge Tools, Intra-Line / `--color-moved` Diffing & Single-Key Vim Chord Engine (`OPT-8`, `OPT-9`, `FR-2.11`, `FR-8.3`, `FR-8.4`, `FR-8.14`)
 
-**Why this position:** Upgrades Wrench's diff viewer and 3-way merge tool with word-level diffs, moved-block detection, and external tool launching. **Prerequisites:** `VP-9` acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §3.2` (Split/Unified Diff Toggle `Ctrl+D`, Interactive Diff Minimap Scrubber, Sticky Function Header, `Alt+W` Whitespace Peek, Intra-line & `--color-moved`), `§3.3`, and `§8 Step 37`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
+**Why this position:** Upgrades Wrench's diff viewer and 3-way merge tool with word-level diffs, moved-block detection, external tool launching, and the single-key modal Vim/Lazygit chord engine (`OPT-9`). **Prerequisites:** `VP-9` (or Wave 1) acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §3.2` (Split/Unified Diff Toggle `Ctrl+D`, Interactive Diff Minimap Scrubber, Sticky Function Header, `Alt+W` Whitespace Peek, Intra-line & `--color-moved`), `§3.3`, and `§8 Step 37`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
 
 - **Viewport-Only Highlighting & Hunk Cap:** Skip `difflib.SequenceMatcher` intra-line diffing on hunks \> 500 lines; highlight only visible viewport blocks; and down-sample the Diff Minimap scrubber to at most `200` vertical pixel buckets so painting the minimap takes `< 0.5ms`.
 
 ### Step 0 — Repo-state reconciliation
 
-- Inspect diff and merge widgets in `src/wrench/ui/` and diff generation in `src/wrench/core/read_ops.py`.
+- Inspect `src/wrench/ui/diff_view/diff_widget.py`, `src/wrench/ui/merge_tool/merge_dialog.py`, and diff generation in `src/wrench/core/read_ops.py`.
+
+#### Step 0b: Verified Repo Reality (read BEFORE Step 1)
+
+**Verify first:**
+- `src/wrench/ui/diff_view/diff_widget.py` (`class DiffView`) ALREADY exists and is wired into `ChangesTab` and `HistoryTab`. **NEVER overwrite or delete existing `DiffView` methods/signals (`FLASH-1`)**; extend `diff_widget.py` in-place.
+- Check `grep -n "diff\." src/wrench/storage/settings_registry.py` and `grep -n "shortcuts\.vim_mode_enabled" src/wrench/storage/settings_registry.py` before adding `SettingSpec` entries so you do not duplicate already-registered keys.
 
 ### Step 1 — Register `VP-10` settings & create `src/wrench/core/external_tools.py`
 
@@ -1176,13 +1578,37 @@ class PatchByteIndex:
    - Implement Split/Unified toggle (`Ctrl+D`), `DiffMinimapWidget` (`12px` right gutter downsampled to `<= 200` buckets), `StickyFunctionHeaderWidget` (`24px` top banner), `Alt+W` whitespace peek, and a `35ms` single-shot `QTimer` coalescing rapid file-selection changes (`ui-planning.md §3.2–§3.3`).  
 - **Completion Gate:** `pytest tests/ui/test_diff_enhancements.py tests/unit/test_no_shortcuts_guard.py`
 
+### Step 3 — Build Modal Single-Key Vim/Lazygit Chord Engine (`src/wrench/ui/widgets/chord_dispatcher.py` — `OPT-9`, `FR-2.11`)
+
+1. **Settings Registry Key (`src/wrench/storage/settings_registry.py`):**
+   - Ensure `shortcuts.vim_mode_enabled` (`BOOL`, default `True`, category `"Custom Actions & Shortcuts"`, label `"Enable single-key Vim/Lazygit chord navigation (j/k/s/u/d/c/a)"`) is registered.
+2. **Create `src/wrench/ui/widgets/chord_dispatcher.py` (`class ChordDispatcher(QObject)`):**
+   - Installed as an application/window event filter on `MainWindow`.
+   - **Zero-Overhead Input Focus Guard (`OPT-9`):**
+     - On `QEvent.Type.KeyPress`:
+       1. If `not self._settings_registry.is_enabled("shortcuts.vim_mode_enabled")`: return `False` immediately (`< 0.01 ms`).
+       2. If `event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier)`: return `False`.
+       3. Inspect `fw = QApplication.focusWidget()`. If `isinstance(fw, (QLineEdit, QTextEdit, QPlainTextEdit))` or (`isinstance(fw, QComboBox)` and `fw.isEditable()`): return `False` immediately so typing in commit boxes, search bars, or terminal input is never intercepted!
+   - **Single-Key Chord Table (`< 1 ms` dispatch):**
+     - `j` / `k`: Move selection down / up in the active tab's primary list (`ChangesTab.files_list` or `HistoryTab.graph_widget`).
+     - `[` / `]`: Jump to previous / next diff hunk in the active `DiffView`.
+     - `s`: Stage currently selected file or focused diff hunk in `ChangesTab`.
+     - `u`: Unstage currently selected file or focused diff hunk in `ChangesTab`.
+     - `Space`: Toggle staged/checked state of selected file in `ChangesTab`.
+     - `d`: Trigger discard changes flow for selected file/hunk (guarded by pre-op snapshot + confirmation).
+     - `c`: Focus `ChangesTab.commit_msg_input`.
+     - `a`: Toggle `ChangesTab.amend_cb`.
+     - `/`: Focus the active tab's search/filter input (`HistoryTab.search_input`, `IssueListTab`, `PRListTab`).
+- **Completion Gate:** `pytest tests/ui/test_diff_enhancements.py tests/unit/test_no_shortcuts_guard.py`
+
 ### Forbidden Decisions for Lower-Tier Models
 
 - DO NOT run `difflib.SequenceMatcher` on hunks exceeding 500 lines (`diff.max_intraline_hunk_lines = 500`) to prevent UI frame drops on minified files.
+- DO NOT intercept single-key chords (`j`, `k`, `s`, `u`, `c`, `a`, `/`) when a `QLineEdit`, `QTextEdit`, or `QPlainTextEdit` has keyboard focus!
 
 ### Acceptance Check
 
-- [ ] Intra-line word diffs and `--color-moved` blocks render accurately and toggle off with zero overhead; external diff/merge tools launch with the right temporary files.
+- [ ] Intra-line word diffs and `--color-moved` blocks render accurately and toggle off with zero overhead; external diff/merge tools launch with the right temporary files; pressing `j`/`k`/`s`/`u`/`c`/`a`/`/` in `ChangesTab` and `HistoryTab` navigates and stages in `< 1 ms` while typing inside `commit_msg_input` or `search_input` works normally; disabling `shortcuts.vim_mode_enabled` disables all single-key chords immediately.
 
 ## VP-11 — Advanced History Search (Pickaxe `-S`/`-G`) & Visual Reflog Inspector (`FR-9.1`–`9.3`)
 
@@ -1233,13 +1659,78 @@ class ReflogRecord:
 - Hide the Reflog toolbar button when `reflog.inspector_ui.enabled` is `False`.  
 - **Completion Gate:** `pytest tests/ui/test_reflog_and_search_ui.py`
 
+### Step 3 — Implement Op-Log Time Machine (`src/wrench/core/op_log.py`, `op_log_entries` SQLite Table & `Ctrl+Alt+Z` / `Ctrl+Alt+Y`) and `< 15 ms` `git merge-tree --write-tree` Conflict Prediction (`OPT-10`, `FR-3.11`, `FR-8.15`)
+
+1. **Settings Registry Keys (`src/wrench/storage/settings_registry.py`):**
+   - Ensure `safety.op_log_undo_enabled` (`BOOL`, default `True`, category `"Safety & Backups"`, label `"Enable deterministic Git Operation Undo/Redo Time Machine (Ctrl+Alt+Z)"`) and `rebase.conflict_prediction_enabled` (`BOOL`, default `True`, category `"Branches & Stacks"`, label `"Enable live <15ms pre-merge/pre-rebase conflict prediction (git merge-tree)"`) are registered.
+2. **Data Models (`src/wrench/core/models.py` — Append-Only per `FLASH-1`, re-exported in `engine.py`):**
+   ```python
+   @dataclass(slots=True, frozen=True)
+   class OpLogEntry:
+       op_id: int
+       repo_path: str
+       op_type: str              # "commit" | "amend" | "reset" | "rebase" | "merge" | "cherry-pick" | "revert" | "checkout" | "branch_delete"
+       description: str
+       timestamp: str
+       before_head_oid: str | None
+       after_head_oid: str | None
+       branch_ref: str | None    # e.g. "refs/heads/main"
+       ref_deltas_json: str = "{}"
+       snapshot_oid: str | None = None
+       is_undone: bool = False
+
+   @dataclass(slots=True, frozen=True)
+   class ConflictPredictionResult:
+       base_ref: str
+       target_ref: str
+       clean_merge: bool
+       tree_oid: str | None
+       conflicting_files: tuple[str, ...] = ()
+   ```
+3. **SQLite Schema & Migration (`src/wrench/storage/schema.sql` & `src/wrench/storage/db.py`):**
+   - Add table `op_log_entries`:
+     ```sql
+     CREATE TABLE IF NOT EXISTS op_log_entries (
+         op_id INTEGER PRIMARY KEY AUTOINCREMENT,
+         repo_path TEXT NOT NULL,
+         op_type TEXT NOT NULL,
+         description TEXT NOT NULL,
+         timestamp TEXT NOT NULL,
+         before_head_oid TEXT,
+         after_head_oid TEXT,
+         branch_ref TEXT,
+         ref_deltas_json TEXT NOT NULL DEFAULT '{}',
+         snapshot_oid TEXT,
+         is_undone INTEGER NOT NULL DEFAULT 0
+     );
+     CREATE INDEX IF NOT EXISTS idx_op_log_repo_time ON op_log_entries(repo_path, op_id DESC);
+     ```
+4. **Create `src/wrench/core/op_log.py` & Expose on `GitEngine` (`src/wrench/core/engine.py`):**
+   - `record_op_log_entry(conn: sqlite3.Connection, *, repo_path: str, op_type: str, description: str, before_head_oid: str | None, after_head_oid: str | None, branch_ref: str | None = None, ref_deltas: dict[str, tuple[str | None, str | None]] | None = None, snapshot_oid: str | None = None) -> int`:
+     - Inserts a new row into `op_log_entries` (and clears any previously `is_undone = 1` redo tail for `repo_path` when a fresh mutation occurs, capped at 200 entries per repo).
+   - `list_op_log_entries(conn: sqlite3.Connection, repo_path: str, limit: int = 50) -> list[OpLogEntry]`
+   - `undo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection) -> OpLogEntry | None`:
+     - Finds the latest row for `str(repo.path)` with `is_undone = 0`.
+     - Restores `branch_ref` / `HEAD` to `before_head_oid` using plain Git commands (`write_ops.run_git(repo.path, ["reset", "--soft" if op_type in ("commit", "amend") else "--keep", before_head_oid])`, or `["update-ref", "-d", branch_ref]` if `before_head_oid is None`), applies any `ref_deltas_json` reversals via `git update-ref`, marks `is_undone = 1`, and returns the undone `OpLogEntry`.
+   - `redo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection) -> OpLogEntry | None`:
+     - Finds the earliest row for `str(repo.path)` with `is_undone = 1`, restores `after_head_oid` and forward `ref_deltas_json`, marks `is_undone = 0`, and returns the redone `OpLogEntry`.
+   - `predict_merge_conflicts(repo: RepoHandle, base_ref: str, target_ref: str) -> ConflictPredictionResult`:
+     - Resolves `(base_oid, target_oid)` via `pygit2` and checks a 128-entry in-memory LRU cache `_CONFLICT_PREDICTION_CACHE`.
+     - On cache miss, runs `write_ops.run_git(repo.path, ["merge-tree", "--write-tree", "--name-only", base_ref, target_ref], check=False)` (`< 15 ms`, zero index or worktree mutation!).
+     - If `returncode == 0`, returns `ConflictPredictionResult(base_ref, target_ref, clean_merge=True, tree_oid=first_line, conflicting_files=())`; otherwise parses the conflicting file paths after the tree OID line and returns `clean_merge=False`.
+5. **UI Wiring (`src/wrench/ui/main_window.py` & `src/wrench/ui/dialogs/reflog_dialog.py`):**
+   - Bind `Ctrl+Alt+Z` (`Edit -> Undo Last Git Operation`) and `Ctrl+Alt+Y` (`Edit -> Redo Last Git Operation`) in `MainWindow` to execute `engine.undo_last_git_operation` / `engine.redo_last_git_operation` and display `UndoToastWidget`.
+   - Add an `"Operation Log (Time Machine)"` tab inside `ReflogDrawer` (`src/wrench/ui/dialogs/reflog_dialog.py`) allowing 1-click Undo/Redo of any recorded operation.
+- **Completion Gate:** `pytest tests/core/test_reflog_and_search.py tests/ui/test_reflog_and_search_ui.py tests/unit/test_no_shortcuts_guard.py`
+
 ### Forbidden Decisions for Lower-Tier Models
 
 - DO NOT shell out to `git reflog` for reading `HEAD` reflog entries; use `pygit2`'s native `Reference.log()` iterator so parsing is immune to custom user `log.date` or `format.pretty` gitconfigs.
+- DO NOT mutate the working tree or `.git/index` when predicting conflicts; ALWAYS use `git merge-tree --write-tree` (`check=False`) so conflict prediction is 100% read-only and thread-safe.
 
 ### Acceptance Check
 
-- [ ] Searching history by message, author, file path, and `-S` pickaxe filters `CommitGraphWidget`; opening `ReflogDrawer` recovers a hard-reset commit in one click.
+- [ ] Searching history by message, author, file path, and `-S` pickaxe filters `CommitGraphWidget`; opening `ReflogDrawer` recovers a hard-reset commit in one click; pressing `Ctrl+Alt+Z` and `Ctrl+Alt+Y` deterministically undoes and redoes Git operations via `op_log_entries`; `predict_merge_conflicts` accurately detects clean vs conflicting branch pairs in `< 15 ms` without touching `.git/index`.
 
 ## VP-12 — Git LFS Lock Manager & `.gitattributes` Tracked Pattern Editor (`FR-4.5`)
 
@@ -1712,13 +2203,23 @@ class BlameLine:
 
 - [ ] Right-clicking selected lines in a diff opens `git log -L` history; `BlameViewerDialog` respects `.git-blame-ignore-revs`; disabling `blame.ui.enabled` or `line_history.ui.enabled` removes their context-menu items immediately.
 
-## VP-22 — Granular Stash Modes (`--staged`, `--keep-index`) & `--skip-worktree` Panel (`FR-10.5`, `FR-10.6`)
+## VP-22 — Full Issue/PR/Commit Conversation Threads (`VP-22a` & `VP-22b`), Granular Stash Modes & `--skip-worktree` Panel (`VP-22c`) (`FR-2.12`, `FR-5.11`–`5.15`, `FR-10.5`, `FR-10.6`)
 
-**Why this position:** Gives users fine-grained stash controls and local config file ignore tracking ([Lazygit \#458](https://github.com/jesseduffield/lazygit/issues/458), [\#3380](https://github.com/jesseduffield/lazygit/issues/3380), [Sublime Merge \#90](https://github.com/sublimehq/sublime_merge/issues/90), [\#945](https://github.com/sublimehq/sublime_merge/issues/945)). **Prerequisites:** `VP-21` acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §3.1` (Granular Stash Split-Button & `SkipWorktreePanel`) and `§8 Step 49`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
+**Why this position:** Delivers full in-app Issue, PR, and Commit conversation threads (with dedicated overflow `CommitConversationTab` and PR pop-out tabs), reactions, universal `#`/`@` mention autocomplete, plus fine-grained stash controls and local config file ignore tracking ([Lazygit \#458](https://github.com/jesseduffield/lazygit/issues/458), [\#3380](https://github.com/jesseduffield/lazygit/issues/3380), [Sublime Merge \#90](https://github.com/sublimehq/sublime_merge/issues/90), [\#945](https://github.com/sublimehq/sublime_merge/issues/945)).
+**Split into Three Atomic Sub-Phases for Fast/Lower-Tier Models (`VP-22a`, `VP-22b`, `VP-22c`):**
+- **`VP-22a` (Backend & Forge Adapters — Steps A, B, C below):** Data models (`ReactionSummary`, `ForgeComment`, `ForgeTimelineEvent`, `ConversationThread`, `MentionCandidate`), SQLite SWR tables (`forge_conversation_cache`, `forge_mention_index`), and `ForgeAdapter` conversation/reply/reaction/commit-comment endpoints + offline `git notes` commit comments.
+- **`VP-22b` (UI Conversation Timeline, Reply Composer & Overflow Tabs — Steps D, E, F below):** `conversation_timeline.py`, `mention_completer.py`, and `commit_conversation_tab.py` wired into `IssueDetailTab` (in-page), `PRDetailTab` (segmented switcher + `[↗ Open Conversation in Separate Tab]`), and `HistoryTab` (`CommitDetailPanel` `[💬 Discussion (N) ↗]` opening `CommitConversationTab`).
+- **`VP-22c` (Granular Stash & `--skip-worktree` — Steps 1 & 2 below):** `stash_ops.py` (`--staged`, `--keep-index`, explicit `refs/stash@{n}`) and `skip_worktree_panel.py`.
+
+**Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §3.1` (Granular Stash Split-Button & `SkipWorktreePanel`), `§6.30` (`ConversationTimelineWidget` & `CommitConversationTab`), and `§8 Step 49`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
 
 - Run `git ls-files -v -z` to populate `SkipWorktreePanel` ONLY when `.git/index` mtime changes and `staging.skip_worktree_ui.enabled` is `True`.
 
-### Step 0 — Repo-state reconciliation
+---
+
+### Sub-Phase `VP-22c` — Granular Stash Modes (`--staged`, `--keep-index`, `refs/stash@{n}`) & `--skip-worktree` Panel (`FR-10.5`, `FR-10.6`)
+
+### Step 0 — Repo-state reconciliation (`VP-22c`)
 
 - Inspect stash functions in `src/wrench/core/write_ops.py` and `src/wrench/ui/tabs/changes_tab.py`.
 
@@ -1727,7 +2228,7 @@ class BlameLine:
 
 **Verify first:** `write_ops.py` ALREADY has `stash_push`, `stash_pop`, `stash_apply`, `stash_drop`, and `stash.ui.enabled` / `stash.confirm_before_drop` are already registered. Make `stash_push` return the real top ref via `git rev-parse --verify refs/stash` and keep existing callers green.
 
-### Step 1 — Register `VP-22` settings & create `src/wrench/core/stash_ops.py`
+### Step 1 — Register `VP-22c` settings & create `src/wrench/core/stash_ops.py`
 
 1. In `src/wrench/storage/settings_registry.py`, register:  
    - `stash.granular_modes.enabled` (`BOOL`, default `True`, category `"Staging & Commits"`, label `"Show granular Stash split-button options (--staged, --keep-index, -u)"`, parent `"stash.ui.enabled"`)  
@@ -1756,53 +2257,88 @@ class BlameLine:
 
 - [ ] `Stash Staged Only (--staged)` stashes only indexed changes; `stash_action_by_index` succeeds even when a branch named `stash` exists; marking a tracked file `--skip-worktree` moves it to `SkipWorktreePanel`, and disabling `staging.skip_worktree_ui.enabled` hides the panel and skips `git ls-files -v`.
 
-#### Deep Engineering Specification for `VP-22` — Full Issue & PR Conversation Threads, Nested Replies, Reactions & Universal `#` Mentions (`FR-2.12`, `FR-5.11`, `FR-5.12`, `FR-5.13`, `FR-5.14`)
+---
+
+### Sub-Phase `VP-22a` & Sub-Phase `VP-22b` — Full Issue, PR & Commit Conversation Threads, In-App Replies, Overflow Tab Routing (`CommitConversationTab`), Reactions & Universal `#` Mentions (`FR-2.12`, `FR-5.11`–`5.15`)
+
+> **Sub-Phase Execution Split for Weaker Models:**
+> - **When executing `<PHASE_ID>` = `VP-22a`:** Implement **Steps A, B, and C** below + unit tests in `tests/unit/test_conversation_threads.py`.
+> - **When executing `<PHASE_ID>` = `VP-22b`:** Implement **Steps D, E, and F** below + headless UI tests in `tests/ui/test_conversation_timeline_ui.py`.
+> - **CRITICAL AST GUARD RULE (`test_no_shortcuts_guard.py`):** In `VP-22b`, UI files under `src/wrench/ui/` (`conversation_timeline.py`, `commit_conversation_tab.py`, `mention_completer.py`, `issue_detail_tab.py`, `pr_detail_tab.py`) MUST NEVER `import sqlite3`, `import httpx`, `import pygit2`, `import subprocess`, or `from wrench.storage.db import ...`! Use `from wrench.storage import get_connection, forge_accounts` and `from wrench.forge.registry import get_adapter_for_account`, and run all network/DB calls via `run_in_background`.
 
 * **Feature Toggle Keys (`SettingsRegistry`):**
-  * `forge.review_comments_enabled` (`True`, category `"Forges & Code Review"`)
-  * `forge.conversation_threads_enabled` (`True`, category `"Forges & Code Review"`)
-  * `forge.reactions_enabled` (`True`, category `"Forges & Code Review"`)
-  * `forge.commit_mention_autocomplete` (`True`, category `"Forges & Code Review"`)
-  * `forge.cross_reference_links_enabled` (`True`, category `"Forges & Code Review"`)
+  * `forge.review_comments_enabled` (`True`, category `"Forges & CI"`)
+  * `forge.conversation_threads_enabled` (`True`, category `"Forges & CI"`)
+  * `forge.commit_conversations_enabled` (`True`, category `"Forges & CI"`, label `"Enable Commit Discussion threads and dedicated Commit Conversation tabs"`, parent `"forge.conversation_threads_enabled"`)
+  * `forge.reactions_enabled` (`True`, category `"Forges & CI"`)
+  * `forge.commit_mention_autocomplete` (`True`, category `"Forges & CI"`)
+  * `forge.cross_reference_links_enabled` (`True`, category `"Forges & CI"`)
 
 * **Step A: Data Models (`src/wrench/core/models.py` — Append-Only per `FLASH-1`)**
   * `ReactionSummary(reaction_code: str, emoji: str, count: int, users: tuple[str, ...] = (), viewer_has_reacted: bool = False, viewer_reaction_id: str | None = None)`
     * Canonical `reaction_code` values: `("+1", "-1", "laugh", "hooray", "confused", "heart", "rocket", "eyes")`.
-  * `ForgeComment(id: str, target_type: str, target_number: int, author: str, author_avatar_url: str, author_role: str, body: str, created_at: str, updated_at: str, in_reply_to_id: str | None = None, thread_id: str | None = None, is_resolved: bool = False, is_outdated: bool = False, file_path: str | None = None, diff_line: int | None = None, diff_side: str = "RIGHT", diff_hunk: str = "", review_state: str | None = None, reactions: tuple[ReactionSummary, ...] = (), viewer_can_edit: bool = False, html_url: str = "")`
+  * `ForgeComment(id: str, target_type: str, target_number: int | str, author: str, author_avatar_url: str, author_role: str, body: str, created_at: str, updated_at: str, in_reply_to_id: str | None = None, thread_id: str | None = None, is_resolved: bool = False, is_outdated: bool = False, file_path: str | None = None, diff_line: int | None = None, diff_side: str = "RIGHT", diff_hunk: str = "", review_state: str | None = None, reactions: tuple[ReactionSummary, ...] = (), viewer_can_edit: bool = False, html_url: str = "", commit_sha: str | None = None)`
+    * `target_type` in `("issue", "pr", "commit")`. When `target_type == "commit"`, `target_number` / `commit_sha` holds the commit SHA string.
   * `ForgeTimelineEvent(id: str, event_type: str, actor: str, created_at: str, summary_text: str, linked_sha: str | None = None, linked_number: int | None = None, label_name: str | None = None, label_color: str | None = None)`
     * `event_type` in `("committed", "merged", "closed", "reopened", "labeled", "unlabeled", "assigned", "review_requested", "cross_referenced", "renamed")`.
-  * `ConversationThread(repo_slug: str, target_type: str, target_number: int, op_comment: ForgeComment, comments: tuple[ForgeComment, ...], timeline_events: tuple[ForgeTimelineEvent, ...], participants: tuple[str, ...], fetched_at: str)`
+  * `ConversationThread(repo_slug: str, target_type: str, target_number: int | str, op_comment: ForgeComment, comments: tuple[ForgeComment, ...], timeline_events: tuple[ForgeTimelineEvent, ...], participants: tuple[str, ...], fetched_at: str)`
   * `MentionCandidate(kind: str, key: str, title: str, subtitle: str, state: str = "")` (`kind` in `("issue", "pr", "user", "emoji")`).
 
 * **Step B: SQLite SWR Schema & Cache (`src/wrench/storage/schema.sql` & `src/wrench/storage/cache.py`)**
-  * Create table `forge_conversation_cache`:
-    `CREATE TABLE IF NOT EXISTS forge_conversation_cache (repo_path TEXT NOT NULL, forge_type TEXT NOT NULL, target_type TEXT NOT NULL, target_number INTEGER NOT NULL, thread_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (repo_path, forge_type, target_type, target_number));`
+  * Create table `forge_conversation_cache` (where `target_id TEXT NOT NULL` stores the issue number, PR number, or commit SHA):
+    `CREATE TABLE IF NOT EXISTS forge_conversation_cache (repo_path TEXT NOT NULL, forge_type TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, thread_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (repo_path, forge_type, target_type, target_id));`
   * Create table `forge_mention_index` (fast local lookup for `#` and `@` autocomplete & hover cards):
     `CREATE TABLE IF NOT EXISTS forge_mention_index (repo_path TEXT NOT NULL, kind TEXT NOT NULL, item_key TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, author TEXT NOT NULL, labels_json TEXT NOT NULL, body_preview TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (repo_path, kind, item_key));`
   * Automatically populate `forge_mention_index` whenever `list_prs()`, `list_issues()`, or `get_commit_log()` runs so `#` and `@` autocomplete and hover cards respond in `< 2 ms` with zero network blocking.
 
-* **Step C: ForgeAdapter Contract & Implementations (`src/wrench/forge/base.py`, `github.py`, and active adapters)**
-  * Extend `ForgeAdapter` with complete thread, reply, edit, reaction, and review methods:
-    1. `get_conversation_thread(repo_slug: str, target_type: str, number: int) -> ConversationThread`
-       * Fetches issue/PR comments, review summaries, inline diff comments, timeline events, and reaction summaries; merges and sorts chronologically while grouping sub-threads by `in_reply_to_id` / `thread_id`.
-    2. `post_comment(repo_slug: str, target_type: str, number: int, body: str, in_reply_to_id: str | None = None) -> ForgeComment`
-    3. `edit_comment(repo_slug: str, target_type: str, comment_id: str, new_body: str, is_op: bool = False, number: int | None = None) -> ForgeComment`
+* **Step C: ForgeAdapter Contract & Implementations for Issues, PRs & Commits (`src/wrench/forge/capability.py`, `github.py`, `gitlab.py`, `forgejo.py`, `bitbucket.py`)**
+  * Extend `ForgeAdapter` with complete thread, reply, edit, reaction, review, and commit-comment methods:
+    1. `get_conversation_thread(repo_slug: str, target_type: str, target_id: int | str) -> ConversationThread`
+       * For `target_type in ("issue", "pr")`: fetches issue/PR comments, review summaries, inline diff comments, timeline events, and reaction summaries; merges and sorts chronologically while grouping sub-threads by `in_reply_to_id` / `thread_id`.
+       * For `target_type == "commit"` (`target_id = commit_sha`):
+         - On GitHub: `GET /repos/{owner}/{repo}/commits/{sha}/comments`
+         - On GitLab: `GET /api/v4/projects/{id}/repository/commits/{sha}/discussions` (or `/comments`)
+         - On Forgejo/Gitea/Codeberg: `GET /api/v1/repos/{owner}/{repo}/commits/{sha}/comments`
+         - On Bitbucket Cloud: `GET /2.0/repositories/{workspace}/{repo_slug}/commit/{sha}/comments`
+         - Offline / Unlinked Repo Fallback: reads local `git notes --ref=refs/notes/comments show <sha>` (parsed as JSON lines or plain text notes) so users can annotate and discuss commits even on local-only repositories!
+    2. `post_comment(repo_slug: str, target_type: str, target_id: int | str, body: str, in_reply_to_id: str | None = None, *, file_path: str | None = None, diff_line: int | None = None) -> ForgeComment`
+       * Supports posting top-level and reply comments on **Issues**, **PRs**, and **Commits** (`POST /repos/{owner}/{repo}/commits/{sha}/comments` with optional `path` and `position`/`line`).
+    3. `edit_comment(repo_slug: str, target_type: str, comment_id: str, new_body: str, is_op: bool = False, number: int | str | None = None) -> ForgeComment`
        * Used both for manual comment editing AND for in-place `- [ ]` ➔ `- [x]` task list checkbox toggling!
     4. `delete_comment(repo_slug: str, target_type: str, comment_id: str) -> bool`
     5. `toggle_reaction(repo_slug: str, subject_type: str, subject_id: str, reaction_code: str, currently_reacted: bool, reaction_id: str | None = None) -> tuple[ReactionSummary, ...]`
-       * On GitHub: `POST /repos/{owner}/{repo}/issues/comments/{id}/reactions` (`{"content": reaction_code}`) or `DELETE .../reactions/{reaction_id}` (and equivalent endpoints for Issue OP `/issues/{number}/reactions` and PR review comments `/pulls/comments/{id}/reactions`).
+       * On GitHub: `POST /repos/{owner}/{repo}/issues/comments/{id}/reactions` (`{"content": reaction_code}`) or `DELETE .../reactions/{reaction_id}` (and equivalent endpoints for Issue OP `/issues/{number}/reactions`, PR review comments `/pulls/comments/{id}/reactions`, and Commit comments `/comments/{id}/reactions`).
        * On GitLab: Award Emoji API (`/award_emoji`). On Forgejo/Gitea/Codeberg: `/reactions` endpoint.
     6. `set_thread_resolved(repo_slug: str, pr_number: int, thread_id: str, resolved: bool) -> bool`
     7. `submit_pr_review(repo_slug: str, pr_number: int, event: str, body: str, comments: list[dict] | None = None) -> ForgeComment` (`event` in `("COMMENT", "APPROVE", "REQUEST_CHANGES")`).
 
-* **Step D: Conversation Timeline, Reaction Bar & Reply Composer Widgets (`src/wrench/ui/widgets/conversation_timeline.py`)**
-  * Implement:
+* **Step D: Conversation Timeline, Reply Composer & Smart In-Page vs. New-Tab Overflow Routing (`src/wrench/ui/widgets/conversation_timeline.py` & `src/wrench/ui/tabs/commit_conversation_tab.py` — `FR-5.15`)**
+  * **1. Core Conversation Widgets (`src/wrench/ui/widgets/conversation_timeline.py`):**
     1. `ReactionBarWidget(QWidget)`: Renders reaction pills + `[😊 +]` picker button; emits `reaction_toggled(subject_type, subject_id, reaction_code)` with immediate optimistic UI counter update.
-    2. `CommentCardWidget(QFrame)`: Renders author, role badge, timestamp, rendered Markdown body with clickable links & interactive `- [ ]` checkboxes, `[Quote Reply]`, `[Reply]`, `[Edit]`, `[Delete]`, and `ReactionBarWidget`. If the comment contains a `suggestion` block on a PR, renders `[Apply Suggestion]`.
-    3. `ReviewThreadGroupWidget(QFrame)`: Collapsible container for inline diff comment + nested `in_reply_to_id` replies + `[Resolve / Unresolve]` button + inline sub-thread reply input.
+    2. `CommentCardWidget(QFrame)`: Renders author avatar (`AvatarWidget`), author name, role badge (`OWNER`, `MEMBER`, `CONTRIBUTOR`, `AUTHOR`), timestamp, rendered Markdown body with clickable links & interactive `- [ ]` checkboxes, `[Quote Reply]`, `[Reply]`, `[Edit]`, `[Delete]`, and `ReactionBarWidget`. If the comment contains a `suggestion` block on a PR, renders `[Apply Suggestion]`.
+    3. `ReviewThreadGroupWidget(QFrame)`: Collapsible container for inline diff comment (showing file path + diff hunk context header) + nested `in_reply_to_id` replies + `[Resolve / Unresolve]` button + inline sub-thread reply input.
     4. `TimelineEventRow(QWidget)`: Compact row for commit/merge/close/label/cross-reference events with clickable commit SHAs and `#number` links.
-    5. `CommentComposerWidget(QFrame)`: `[Write]` / `[Preview]` tabs, formatting toolbar, `RefMentionCompleter` integration, `Ctrl+Return` shortcut, `[Comment]`, `[Close/Reopen with Comment]`, and (on PRs) `[Submit Review ▾]` (`Comment`, `Approve`, `Request Changes`).
-    6. `ConversationTimelineWidget(QWidget)`: Orchestrates the scrollable stream + bottom composer inside both `src/wrench/ui/issues_view.py` and `src/wrench/ui/prs_view.py`.
+    5. `CommentComposerWidget(QFrame)`: `[Write]` / `[Preview]` tabs, Markdown formatting toolbar, `RefMentionCompleter` integration, `Ctrl+Return` shortcut, `[Comment]` primary button, `[Close/Reopen with Comment]` (on Issues/PRs), and (on PRs) `[Submit Review ▾]` (`Comment`, `Approve`, `Request Changes`).
+    6. `ConversationTimelineWidget(QWidget)`: Orchestrates the scrollable stream (OP Card + chronological comments/review threads/timeline events) + sticky bottom `CommentComposerWidget`.
+  * **2. Smart Tab Routing Rule (In-Page vs. Dedicated New Tab for Overflowing Conversations):**
+    * **Case 1 — Issues (`src/wrench/ui/tabs/issue_detail_tab.py` — Fits In-Page):**
+      - Replace the static `self.desc_viewer` (`QTextEdit`) in `IssueDetailTab` with `self.conversation_timeline = ConversationTimelineWidget(target_type="issue", parent=self)`.
+      - Renders the OP issue description card at the top, followed by all comments, nested replies, timeline events, and the sticky bottom `CommentComposerWidget` so users read the entire issue thread and reply in-app on the `Issue #<id> (<repo>)` tab.
+    * **Case 2 — Pull Requests (`src/wrench/ui/tabs/pr_detail_tab.py` — Dual Sub-View + Pop-Out Conversation Tab):**
+      - Because a Pull Request has both a heavy multi-comment review conversation AND a multi-file diff + CI status matrix that cannot fit comfortably in a single cramped vertical box:
+      - Add a segmented mode bar inside `PRDetailTab`:
+        - **`[💬 Conversation & Timeline (N)]`** — Full-height `ConversationTimelineWidget(target_type="pr")` showing OP description, general comments, inline review thread cards (with diff hunk previews and inline reply boxes), timeline events, and bottom `CommentComposerWidget` with `[Submit Review ▾]`.
+        - **`[📝 Files Changed & Inline Diff (M)]`** — Split pane with changed PR files list + `DiffView` overlaid with `PRReviewOverlayWidget` inline threads at `(file_path, diff_line)`.
+        - **`[↗ Open Conversation in Separate Tab]`** button — Opens a dedicated `PRConversationTab` (`tab_type="pr_conversation"`, label `💬 PR #14065 (<repo>)`) in `TabContainer` so the user can keep the PR Diff open in one tab and the full PR Conversation open in its own tab!
+    * **Case 3 — Commits (`src/wrench/ui/commit_graph/detail_panel.py` ➔ New `src/wrench/ui/tabs/commit_conversation_tab.py` — Always Opens a New Tab):**
+      - In `HistoryTab` (`CommitDetailPanel`), the right column (`380px` width) is already tightly packed with the Commit Header, Changed Files table, and Commit Diff preview—a commit conversation thread **does not fit** inside `CommitDetailPanel`.
+      - Add a **`[💬 Discussion (N) ↗]`** button in `CommitDetailPanel`'s header bar (right next to `SHA: <short_sha> [Copy SHA]` and `SignatureBadge`).
+      - Clicking `[💬 Discussion (N) ↗]` (or right-clicking a commit row in `CommitGraphWidget` and choosing `"Open Commit Discussion in New Tab…"`) emits `open_commit_conversation_requested(repo_path, commit_sha)`.
+      - `MainWindow` opens (or focuses, via `TabContainer` deduplication `(tab_type="commit_conversation", repo_path, entity_id=commit_sha)`) a new **`CommitConversationTab`** (`src/wrench/ui/tabs/commit_conversation_tab.py`) labeled **`💬 Commit c6906f5 (<repo>)`**:
+        - **Top Commit Context Banner:** Author avatar, commit subject & expandable full message, `SHA: c6906f54`, author/date metadata, `[🌿 Reveal in Commit Graph]` button, and `[Open on Forge ↗]` button.
+        - **2-Column Horizontal Splitter inside `CommitConversationTab`:**
+          - **Left Pane (Stretch 5):** Full `ConversationTimelineWidget(target_type="commit", target_id=commit_sha)` displaying all general commit comments and line-specific commit diff comments + bottom `CommentComposerWidget` for replying directly to the commit conversation in-app!
+          - **Right Pane (Stretch 5, collapsible):** Commit Changed Files & Diff viewer allowing the user to click any diff line to attach a line-anchored commit comment (`post_comment(..., file_path=path, diff_line=line)`).
 
 * **Step E: Universal `#` / `@` / `:` Autocomplete & Cross-Reference Hover Cards (`src/wrench/ui/widgets/mention_completer.py`)**
   * Implement `RefMentionCompleter(QObject)`:
@@ -1810,20 +2346,22 @@ class BlameLine:
     * Detects trigger token (`#`, `!`, `@`, `:`) before the cursor and displays a non-blocking frameless `QListView` popup populated from `forge_mention_index` (`< 2 ms`).
     * Implements `parse_closing_issue_refs(commit_message: str) -> list[int]` so `ChangesView` displays the live `🔗 Will close Issue #N on push` badge whenever `Fixes #N` / `Closes #N` / `Resolves #N` is typed.
   * Implement `CrossRefLinkHandler` & `IssuePrHoverCard(QFrame)`:
-    * Linkifies `#<num>`, `!<num>`, `GH-<num>`, and 7–40 hex commit SHAs across `HistoryView`, `IssuesView`, `PRsView`, and `BlameView`.
+    * Linkifies `#<num>`, `!<num>`, `GH-<num>`, and 7–40 hex commit SHAs across `HistoryView`, `IssueDetailTab`, `PRDetailTab`, `CommitConversationTab`, and `BlameView`.
     * Hovering (`250 ms` `QTimer`) shows `IssuePrHoverCard` populated from `forge_mention_index`.
     * Clicking `#<num>` emits `MainWindow.navigate_to_issue_or_pr(number)` which switches tabs and opens that thread; clicking a commit SHA emits `MainWindow.navigate_to_commit(sha)` which switches to `HistoryView` and selects the commit.
 
 * **Step F: Automated Verification (`tests/unit/test_conversation_threads.py` & `tests/ui/test_conversation_timeline_ui.py`)**
   * Unit tests (`httpx.MockTransport` + temporary SQLite DB):
-    * Test `get_conversation_thread` merging comments, nested `in_reply_to_id` replies, review states, and timeline events in chronological order.
-    * Test `post_comment`, `edit_comment` (including `- [ ]` ➔ `- [x]` checkbox toggle), `delete_comment`, `toggle_reaction` (`+1`, `rocket`, etc.), and `submit_pr_review`.
+    * Test `get_conversation_thread` for `"issue"`, `"pr"`, and `"commit"` targets—merging comments, nested `in_reply_to_id` replies, review states, commit line comments, and timeline events in chronological order.
+    * Test `post_comment` (on Issue, PR, and Commit SHA), `edit_comment` (including `- [ ]` ➔ `- [x]` checkbox toggle), `delete_comment`, `toggle_reaction` (`+1`, `rocket`, etc.), and `submit_pr_review`.
     * Test `parse_closing_issue_refs("Fixes #42 and resolves #19")` ➔ `[42, 19]` and `forge_mention_index` fuzzy queries for `#`, `@`, and `:`.
-    * Test SWR SQLite caching in `forge_conversation_cache` (offline instant load + background update).
+    * Test SWR SQLite caching in `forge_conversation_cache` (offline instant load + background update + local `git notes` commit comment fallback).
   * Headless UI tests (`QT_QPA_PLATFORM=offscreen`, zero blocking `.exec()` calls per `FLASH-4`):
-    * Test `ConversationTimelineWidget` rendering OP card, comments, nested replies, timeline events, and optimistic reaction pill toggling in both `IssuesView` and `PRsView`.
+    * Test `ConversationTimelineWidget` rendering OP card, comments, nested replies, timeline events, and optimistic reaction pill toggling in `IssueDetailTab`, `PRDetailTab`, and `CommitConversationTab`.
+    * Test clicking `[💬 Discussion (N) ↗]` in `CommitDetailPanel` opening `CommitConversationTab` (`💬 Commit <sha> (<repo>)`) in `TabContainer` and posting a reply.
+    * Test clicking `[↗ Open Conversation in Separate Tab]` in `PRDetailTab` opening a dedicated PR conversation tab alongside the PR diff tab.
     * Test `[Quote Reply]` pre-filling `CommentComposerWidget`, `Ctrl+Return` submitting a comment, and `#` / `@` trigger in `RefMentionCompleter` inside `ChangesView` commit box.
-    * Test clicking `#42` link in a commit message navigating to `IssuesView`/`PRsView` thread `#42`, and disabling `forge.conversation_threads_enabled` in `SettingsRegistry` hiding thread extensions cleanly (`OPT-1`).
+    * Test clicking `#42` link in a commit message navigating to `IssueDetailTab`/`PRDetailTab` thread `#42`, and disabling `forge.conversation_threads_enabled` or `forge.commit_conversations_enabled` in `SettingsRegistry` hiding thread extensions cleanly (`OPT-1`).
 
 
 ## VP-23 — Conflict Memory (`git rerere`), Patch Mailboxes (`format-patch`/`am`) & `Ctrl+K` Custom Actions (`FR-3.9`, `FR-8.6`, `FR-8.7`)
@@ -2416,11 +2954,17 @@ class TangledAdapter:
 - [x] **VP-0.3:** Build searchable, dynamic `SettingsDialog` (`Ctrl+,`) with per-repo overrides, `Minimalist Local-Only Mode` preset, and JSON import/export.  
 - [x] **VP-0.4:** Implement Intent-Preserving Staging Resolver & Pre-Commit Hook Lifecycle Engine (`PartialStagingDialog`, `[MM]` composite badges, virtualenv binary discovery, and 1-click auto-stage formatter recovery).  
 - [ ] **VP-1.1:** Register `VP-1` settings and implement `cherry_pick_commits`, `revert_commits`, `sequencer_action`, and `reset_branch` in `core`.  
-- [ ] **VP-1.2:** Build `reset_dialog.py` visual file-impact preview and wire Cherry-Pick/Revert/Reset into `HistoryTab`.  
+- [ ] **VP-1.2:** Build `reset_dialog.py` visual file-impact preview, `UndoToastWidget`, and wire Cherry-Pick/Revert/Reset into `HistoryTab`.  
+- [ ] **VP-1.3:** Implement True Undo Commit Engine (`inspect_head_for_undo` & `undo_last_commit` handling root commits via `git update-ref -d`, amended commits via `HEAD@{1}` restore, merge commits, and pushed commits safe-revert warning, plus automatic commit subject/description draft restoration into `ChangesTab` and 1-click Redo).  
 - [x] **VP-2.1:** Register `VP-2` settings and implement `rebase_sequencer.py` and `rebase_editor_helper.py`.  
 - [x] **VP-2.2:** Build drag-and-drop `interactive_rebase_dialog.py` and wire into `HistoryTab`.  
-- [ ] **VP-3.1:** Register `VP-3` settings and implement `worktrees.py`, path templates, cross-worktree cherry-pick, and Bare-Repo Worktree Hub mode.  
-- [ ] **VP-3.2:** Build `worktree_panel.py`, full-path hover tooltips, and named workspace sessions in `wrench.db`.  
+- [x] **VP-2.5.1:** Build tintable SVG Vector Icon Registry (`ui/icons.py`), 4-tier Catppuccin `QPalette` (`ui/theme.py`), 4-cell `ContextHeaderBar` + `GitTerminalDrawer`, `ZeroChangesLaunchpadWidget`, and 3-column neon `HistoryView` (`OPT-11`).  
+- [ ] **VP-2.6.1 (`VP-2.6a`):** Hide and disable `ChangesTab.select_all_cb` whenever `total_files == 0` or no repository is open (`FR-11.12`).  
+- [ ] **VP-2.6.2 (`VP-2.6a`):** Make `GitTerminalDrawer` and `ActivityLogBar.scrollback` drag-resizable via `QSplitter` (`workspace_console_splitter`), top `_DrawerResizeGrip`, and `[⤢ Maximize / ⤡ Restore]` button, persisting heights in `ui.terminal_drawer_height_px` and `ui.activity_log_height_px` (`FR-11.12`).  
+- [ ] **VP-2.6.3 (`VP-2.6a`):** Build Catppuccin `RepoSwitcherPopover` (`ui/widgets/repo_switcher_popover.py`) with instant filter, path/branch subtitles, proactive `repo_registry.sync_missing_flags` validation, live parent-directory missing-repo detection, and inline `[Locate…]` / `[Remove]` actions instead of silent skipping (`FR-1.19`).  
+- [ ] **VP-2.6.4 (`VP-2.6b`):** Implement Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), circular-bracket `(repo-name)` badges on every workspace tab (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), and dedicated per-repo GitKraken-style `RepoLaunchpadTab` (`ui/tabs/repo_launchpad_tab.py`, `FR-1.20`).  
+- [x] **VP-3.1:** Register `VP-3` settings and implement `worktrees.py`, path templates, cross-worktree cherry-pick, and Bare-Repo Worktree Hub mode.  
+- [x] **VP-3.2:** Build `worktree_panel.py`, full-path hover tooltips, and named workspace sessions in `wrench.db`.  
 - [ ] **VP-4.1:** Register `VP-4` settings and implement `submodules.py` (`list`, `init`, `sync`, `add`).  
 - [ ] **VP-4.2:** Build `submodule_panel.py` with dirty badges and double-click-to-open-tab.  
 - [ ] **VP-5.1:** Register `VP-5` settings and implement `commit_helpers.py` (`commit.template` loader and contributor scanner).  
@@ -2431,12 +2975,13 @@ class TangledAdapter:
 - [ ] **VP-7.2:** Extend the EXISTING `ui/tabs/issue_list_tab.py` (`IssueListTab`) and add `#` `issue_completer.py` in `ChangesTab`.  
 - [ ] **VP-8.1:** Register `VP-8` settings and implement `account_router.py` and `GIT_SSH_COMMAND` per-repo routing.  
 - [ ] **VP-8.2:** Build `account_rules_dialog.py` directory-prefix routing UI.  
+- [ ] **VP-8.3:** Build `setup_assistant.py` and `assisted_forge_setup_dialog.py` (`AssistedForgeSetupWizard`) for bulk unlinked remote detection, 1-click pre-scoped browser token-page launching across all forges, token verification, and batch repository linking (`FR-6.11`).  
 - [ ] **VP-9.1:** Register `VP-9` settings and implement `sourceforge.py` adapter and `custom_forge_domains` routing.  
 - [ ] **VP-9.2:** Add Custom Forge Domains & Plugin Inspector section to `SettingsDialog`.  
 - [ ] **VP-10.1:** Register `VP-10` settings and implement `external_tools.py` and `diff_highlighter.py` (intra-line \+ `--color-moved`).  
-- [ ] **VP-10.2:** Wire external diff/merge buttons and live diff highlighter toggles into `ChangesTab` and `HistoryTab`.  
-- [ ] **VP-11.1:** Register `VP-11` settings and implement `reflog_ops.py` and pickaxe (`-S`/`-G`) commit search.  
-- [ ] **VP-11.2:** Build `reflog_dialog.py` (class `ReflogDrawer`) and expandable search filters in `HistoryTab`.  
+- [ ] **VP-10.2:** Wire external diff/merge buttons, live diff highlighter toggles, and `ChordDispatcher` (`OPT-9`) into `ChangesTab`, `HistoryTab`, and `MainWindow`.  
+- [ ] **VP-11.1:** Register `VP-11` settings and implement `reflog_ops.py`, pickaxe (`-S`/`-G`) commit search, and `op_log_entries` (`OPT-10` Op-Log Time Machine + `< 15 ms` `git merge-tree --write-tree` conflict prediction).  
+- [ ] **VP-11.2:** Build `reflog_dialog.py` (class `ReflogDrawer`), `Ctrl+Alt+Z` / `Ctrl+Alt+Y` Op-Log undo/redo bindings, and expandable search filters in `HistoryTab`.  
 - [ ] **VP-12.1:** Register `VP-12` settings and implement `lfs_ops.py` (`locks`, `lock`, `unlock`, `track`, `prune`).  
 - [ ] **VP-12.2:** Build `lfs_locks_dialog.py` and LFS file lock badges in `ChangesTab`.  
 - [ ] **VP-13.1:** Register `VP-13` settings and implement `tray_manager.py` (`QSystemTrayIcon` \+ close-to-tray toggle).  
@@ -2448,8 +2993,8 @@ class TangledAdapter:
 - [x] **VP-16.2:** Implement adaptive `inotify` fallback, `CommitGraphWidget` lazy pagination, and `sparse_checkout_dialog.py`.  
 - [ ] **VP-17.1:** Register `VP-17` settings and implement `hook_env.py` (login-shell `PATH` hydration \+ `core.hooksPath` discovery).  
 - [ ] **VP-17.2:** Build `hook_output_drawer.py` and `--no-verify` bypass controls in `ChangesTab`.  
-- [ ] **VP-18.1:** Register `VP-18` settings and implement `signing_ops.py` (batch signature verification \+ GPG/SSH signing) and `signing_askpass.py`.  
-- [ ] **VP-18.2:** Render signature verification badges in `CommitGraphWidget` and Signing key picker in `SettingsDialog`.  
+- [x] **VP-18.1:** Register `VP-18` settings and implement `signing_ops.py` (batch signature verification \+ GPG/SSH signing) and `signing_askpass.py`.  
+- [x] **VP-18.2:** Render signature verification badges in `CommitGraphWidget` and Signing key picker in `SettingsDialog`.  
 - [ ] **VP-19.1:** Register `VP-19` settings and implement `bisect_ops.py` (`start`, `mark`, `reset`, `run_script`).  
 - [ ] **VP-19.2:** Build `bisect_banner.py` and `[GOOD]`/`[BAD]`/`[SKIP]` graph overlays.  
 - [ ] **VP-20.1:** Register `VP-20` settings and implement `stacks.py` (`--update-refs`, squash-merge `--onto` recovery, hunk-to-commit fixup routing).  
@@ -2458,6 +3003,8 @@ class TangledAdapter:
 - [ ] **VP-21.2:** Build `blame_viewer.py` and context-menu `"View Line History"` drawer.  
 - [ ] **VP-22.1:** Register `VP-22` settings and implement `stash_ops.py` (`--staged`, `--keep-index`, explicit `refs/stash@{n}`, `--skip-worktree`).  
 - [ ] **VP-22.2:** Build Stash split-button and `skip_worktree_panel.py` in `ChangesTab`.  
+- [ ] **VP-22.3:** Implement `forge_conversation_cache`, `forge_mention_index`, and `ForgeAdapter` thread/comment/reply/reaction/commit-comment endpoints (`get_conversation_thread`, `post_comment`, `edit_comment`, `delete_comment`, `toggle_reaction`, `set_thread_resolved`, `submit_pr_review` + offline `git notes` commit comments).  
+- [ ] **VP-22.4:** Build `conversation_timeline.py`, `mention_completer.py`, and `commit_conversation_tab.py`; wire in-page conversation thread into `IssueDetailTab`, dual Conversation/Diff modes + `[↗ Open Conversation in Separate Tab]` into `PRDetailTab`, and `[💬 Discussion (N) ↗]` new-tab launcher into `HistoryTab` (`CommitDetailPanel`, `FR-5.15`).  
 - [ ] **VP-23.1:** Register `VP-23` settings and implement `git rerere` helpers, `format-patch`/`am`, and `custom_actions.py`.  
 - [ ] **VP-23.2:** Build `command_palette.py` (`Ctrl+K`) and Custom Actions editor in `SettingsDialog`.  
 - [ ] **VP-24.1:** Implement `help_topics.py` (25 offline topics) and singleton `rich_help_tooltip.py` (`§5.6`) with `150ms` hover grace timer and `UIWidgetHighlighter`.  

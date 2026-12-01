@@ -63,6 +63,33 @@ class TestActivityLogBar:
         assert not bar.scrollback.isVisible()
         bar.close()
 
+    def test_empty_header_placeholder_filters_blank_and_clear(self, qapp):
+        log = ActivityLogModel(maxlen=200)
+        bar = ActivityLogBar(log)
+        bar.show()
+        # Blank messages are ignored so Ready/count stay clean
+        log.post("   ")
+        assert len(log.entries) == 0
+        assert not bar.maximize_btn.isVisible()
+        assert not bar.clear_btn.isEnabled()
+
+        bar._toggle_expanded()
+        assert bar.drawer_header.isVisible()
+        assert bar.drawer_title.text() == "Activity Log"
+        assert "No background tasks" in bar.count_label.text()
+        assert "No background tasks" in bar.scrollback.placeholderText()
+        assert bar.maximize_btn.isVisible()
+
+        log.post("Started: Fetch", level="info")
+        assert bar.clear_btn.isEnabled()
+        assert "1 task event" in bar.count_label.text()
+
+        bar.clear_log()
+        assert bar.latest_label.text() == "Ready"
+        assert not bar.clear_btn.isEnabled()
+        assert "No background tasks" in bar.count_label.text()
+        bar.close()
+
     def test_worker_auto_posts_to_activity_log(self, qapp, qtbot):
         log = ActivityLogModel(maxlen=200)
         set_activity_log(log)

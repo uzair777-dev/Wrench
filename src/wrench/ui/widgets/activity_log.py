@@ -69,6 +69,8 @@ class ActivityLogModel(QObject):
         self._entries = deque(self._entries, maxlen=clamped)
 
     def post(self, text: str, level: str = "info") -> None:
+        if not (text or "").strip():
+            return
         entry = LogEntry(text=text, level=level)
         self._entries.append(entry)
         self.entry_added.emit(entry)
@@ -108,6 +110,7 @@ class ActivityLogBar(QWidget):
         self._last_level = "info"
         self._applied_level: str | None = None
         self._refreshing_theme = False
+        self._entry_count = 0
         self._pending_lines: deque[str] = deque(maxlen=5000)
 
         reg = peek_settings_registry()
@@ -146,6 +149,33 @@ class ActivityLogBar(QWidget):
         main_layout.setSpacing(0)
 
         # ── Expandable drag-resizable scrollback pane (above compact status strip) ──
+        self.drawer_header = QWidget(self)
+        self.drawer_header.setObjectName("ActivityLogDrawerHeader")
+        self.drawer_header.setVisible(False)
+        drawer_hdr_layout = QHBoxLayout(self.drawer_header)
+        drawer_hdr_layout.setContentsMargins(8, 3, 8, 3)
+        drawer_hdr_layout.setSpacing(8)
+
+        self.drawer_title = QLabel(self.tr("Activity Log"), self.drawer_header)
+        self.drawer_title.setStyleSheet("font-size: 11px; font-weight: bold;")
+        drawer_hdr_layout.addWidget(self.drawer_title)
+
+        self.count_label = QLabel(self.tr("No background tasks run yet"), self.drawer_header)
+        self.count_label.setStyleSheet("font-size: 11px; color: palette(placeholder-text);")
+        drawer_hdr_layout.addWidget(self.count_label)
+        drawer_hdr_layout.addStretch(1)
+
+        self.clear_btn = QToolButton(self.drawer_header)
+        self.clear_btn.setText(self.tr("Clear"))
+        self.clear_btn.setFixedHeight(UI_CONTROL_METRICS["status_btn"])
+        self.clear_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.setToolTip(self.tr("Clear activity log"))
+        self.clear_btn.setAccessibleName(self.tr("Clear activity log"))
+        self.clear_btn.setEnabled(False)
+        self.clear_btn.clicked.connect(lambda _checked=False: self.clear_log())
+        drawer_hdr_layout.addWidget(self.clear_btn)
+
         self.scrollback = _ResizableLogScrollback(self._saved_height, self)
         self.scrollback.setReadOnly(True)
         self.scrollback.setMaximumBlockCount(200)
@@ -154,6 +184,12 @@ class ActivityLogBar(QWidget):
         self.scrollback.setVisible(False)
         self.scrollback.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.scrollback.setAccessibleName(self.tr("Activity log history"))
+        self.scrollback.setPlaceholderText(
+            self.tr(
+                "No background tasks run yet — fetch, pull, push, clone, and repo "
+                "discovery tasks appear here."
+            )
+        )
         font = self.scrollback.font()
         font.setFamily("monospace")
         self.scrollback.setFont(font)
@@ -220,11 +256,13 @@ class ActivityLogBar(QWidget):
         self.chevron_btn.clicked.connect(self._toggle_expanded)
         top_row.addWidget(self.chevron_btn)
 
-        # Upward drawer stack: resize_grip -> scrollback -> pinned bottom header_bar
+        # Upward drawer: resize_grip -> drawer_header -> scrollback -> pinned header_bar
         main_layout.addWidget(self.resize_grip)
+        main_layout.addWidget(self.drawer_header)
         main_layout.addWidget(self.scrollback)
         main_layout.addWidget(self.header_bar)
 
+        self._sync_controls_visibility()
         self._sync_action_icons()
 
         # Standalone Ctrl+` shortcut (disabled when MainWindow owns act_toggle_activity_dock)
@@ -288,12 +326,42 @@ class ActivityLogBar(QWidget):
         if persist:
             self._save_timer.start()
 
+    def _sync_controls_visibility(self) -> None:
+        has_entries = self._entry_count > 0
+        self.maximize_btn.setVisible(self._expanded or has_entries)
+        self.maximize_btn.setEnabled(self._expanded or has_entries)
+        self.clear_btn.setEnabled(has_entries)
+        if has_entries:
+            suffix = "task event" if self._entry_count == 1 else "task events"
+            self.count_label.setText(self.tr(f"{self._entry_count} {suffix}"))
+        else:
+            self.count_label.setText(self.tr("No background tasks run yet"))
+
+    @Slot()
+    def clear_log(self) -> None:
+        """Clear activity log display and pending batches."""
+        self._flush_timer.stop()
+        self._pending_lines.clear()
+        self.scrollback.clear()
+        self._entry_count = 0
+        self._last_level = "info"
+        self._apply_level_style("info")
+        self.latest_label.setText(self.tr("Ready"))
+        self.time_label.setText("")
+        self._sync_controls_visibility()
+
     def _sync_action_icons(self) -> None:
         is_dark = is_dark_theme(self)
         t = get_repo_switcher_tokens(is_dark)
         border = CONTEXT_BAR_BORDER_DARK if is_dark else CONTEXT_BAR_BORDER_LIGHT
         btn_qss = get_toolbar_button_qss(is_dark, icon_only=True)
+        txt_btn_qss = get_toolbar_button_qss(is_dark, icon_only=False)
         self.header_bar.setStyleSheet(f"#ActivityLogHeader {{ border-top: 1px solid {border}; }}")
+        self.drawer_header.setStyleSheet(
+            f"#ActivityLogDrawerHeader {{ border-bottom: 1px solid {border}; "
+            f"background-color: {t['crust']}; }}"
+        )
+        self.clear_btn.setStyleSheet(txt_btn_qss)
         self.maximize_btn.setIcon(
             get_icon("minimize" if self._is_maximized else "maximize", color=t["text"], size=12)
         )
@@ -361,14 +429,19 @@ class ActivityLogBar(QWidget):
 
     @Slot(object)
     def _on_entry_added(self, entry: LogEntry) -> None:
+        text = (entry.text or "").strip()
+        if not text:
+            return
         self._last_level = entry.level
         if self._applied_level != entry.level:
             self._apply_level_style(entry.level)
 
-        self.latest_label.setText(entry.text)
+        self._entry_count += 1
+        self.latest_label.setText(text)
         self.time_label.setText(entry.time_str)
+        self._sync_controls_visibility()
 
-        line = f"[{entry.time_str}] {entry.text}"
+        line = f"[{entry.time_str}] {text}"
         if self._is_batch_flush_enabled():
             self._pending_lines.append(line)
             if not self._flush_timer.isActive():
@@ -425,7 +498,9 @@ class ActivityLogBar(QWidget):
                 clamped = min(self._saved_height, self._max_drag_height())
                 self.scrollback.set_preferred_height(clamped)
         self.resize_grip.setVisible(self._expanded)
+        self.drawer_header.setVisible(self._expanded)
         self.scrollback.setVisible(self._expanded)
+        self._sync_controls_visibility()
         self._sync_action_icons()
         self.updateGeometry()
         self.toggled.emit(self._expanded)

@@ -370,6 +370,7 @@ class ChangesTab(QWidget):
         self.select_all_cb.setToolTip(self.tr("Select all / Deselect all"))
         self.select_all_cb.stateChanged.connect(self._on_select_all_toggled)
         files_header.addWidget(self.select_all_cb)
+        self._sync_select_all_visibility()
 
         self.files_count_label = QLabel(self.tr("0 changed files"), self)
         self.files_count_label.setStyleSheet("font-size: 11px; color: palette(placeholder-text);")
@@ -1068,6 +1069,8 @@ class ChangesTab(QWidget):
             self.launchpad_widget.setVisible(False)
         self.clean_state_widget.setVisible(False)
         self.diff_view.setVisible(True)
+        self.select_all_cb.setVisible(True)
+        self.select_all_cb.setEnabled(True)
 
         use_compact = total_files > _HIGH_FILE_COUNT_THRESHOLD
         if use_compact:
@@ -1158,6 +1161,7 @@ class ChangesTab(QWidget):
             self._show_clean_state()
 
     def _show_clean_state(self) -> None:
+        self._sync_select_all_visibility()
         self.diff_view.setVisible(False)
         reg = (
             get_settings_registry(self._conn)
@@ -1207,6 +1211,7 @@ class ChangesTab(QWidget):
 
     def _show_zero_repos_state(self) -> None:
         self._clear_files_list()
+        self._sync_select_all_visibility()
         self.large_list_notice_label.setVisible(False)
         self.files_count_label.setText(self.tr("No repository open"))
         self.diff_view.setVisible(False)
@@ -1280,12 +1285,23 @@ class ChangesTab(QWidget):
         self._update_commit_button()
         self.state_changed.emit()
 
+    def _sync_select_all_visibility(self) -> None:
+        """Hide and disable select_all_cb when no repo is open or 0 changed files exist."""
+        has_files = self._repo is not None and self.files_list.count() > 0
+        self.select_all_cb.setVisible(has_files)
+        self.select_all_cb.setEnabled(has_files)
+        if not has_files:
+            with QSignalBlocker(self.select_all_cb):
+                self.select_all_cb.setCheckState(Qt.CheckState.Unchecked)
+
     def _update_select_all_state(self) -> None:
         total = self.files_list.count()
-        if total == 0:
-            with QSignalBlocker(self.select_all_cb):
-                self.select_all_cb.setCheckState(Qt.Unchecked)
+        if self._repo is None or total == 0:
+            self._sync_select_all_visibility()
             return
+
+        self.select_all_cb.setVisible(True)
+        self.select_all_cb.setEnabled(True)
 
         checked_count = sum(
             1 for i in range(total) if self._is_item_checked(self.files_list.item(i))
@@ -1293,11 +1309,11 @@ class ChangesTab(QWidget):
 
         with QSignalBlocker(self.select_all_cb):
             if checked_count == total:
-                self.select_all_cb.setCheckState(Qt.Checked)
+                self.select_all_cb.setCheckState(Qt.CheckState.Checked)
             elif checked_count == 0:
-                self.select_all_cb.setCheckState(Qt.Unchecked)
+                self.select_all_cb.setCheckState(Qt.CheckState.Unchecked)
             else:
-                self.select_all_cb.setCheckState(Qt.PartiallyChecked)
+                self.select_all_cb.setCheckState(Qt.CheckState.PartiallyChecked)
 
     def _on_select_all_toggled(self, state: int) -> None:
         target_checked = state == Qt.Checked or state == 2 or self.select_all_cb.isChecked()

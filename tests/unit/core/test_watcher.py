@@ -2,6 +2,7 @@
 
 import errno
 import os
+import shutil
 import sqlite3
 import subprocess
 import time
@@ -337,3 +338,58 @@ class TestRepoWatcher:
             str(common_dir / "objects" / "info" / "commit-graphs" / "graph-xyz.graph")
         )
         assert tier2_handler._is_relevant(str(git_dir / "HEAD"))
+
+    def test_watcher_emits_repo_missing_when_active_repo_deleted(self, tmp_path, qapp):
+        repo_dir = tmp_path / "vanish-repo"
+        repo_dir.mkdir()
+        (repo_dir / ".git").mkdir()
+
+        reg = _make_registry()
+        watcher = RepoWatcher(repo_dir, debounce_ms=50, settings_registry=reg)
+        missing_paths: list[str] = []
+        watcher.repo_missing.connect(missing_paths.append)
+
+        watcher.start()
+        assert watcher.wait_until_ready(timeout=2.0)
+        time.sleep(0.05)
+
+        shutil.rmtree(repo_dir)
+        start = time.time()
+        while not missing_paths and time.time() - start < 4.0:
+            QCoreApplication.processEvents()
+            time.sleep(0.03)
+
+        watcher.stop()
+        assert missing_paths == [str(repo_dir)]
+
+    def test_watcher_emits_repo_missing_when_started_on_missing_path(self, tmp_path, qapp):
+        missing_dir = tmp_path / "never-existed"
+        reg = _make_registry()
+        watcher = RepoWatcher(missing_dir, debounce_ms=50, settings_registry=reg)
+        missing_paths: list[str] = []
+        watcher.repo_missing.connect(missing_paths.append)
+
+        watcher.start()
+        assert watcher.wait_until_ready(timeout=2.0)
+        QCoreApplication.processEvents()
+        watcher.stop()
+        assert missing_paths == [str(missing_dir)]
+
+    def test_polling_fallback_emits_on_missing_when_repo_deleted(self, tmp_path, qapp):
+        repo_dir = tmp_path / "poll-vanish"
+        repo_dir.mkdir()
+        (repo_dir / ".git").mkdir()
+
+        sig_obj = _DummySignalObj()
+        missing_calls: list[bool] = []
+        fb = PollingFallback(
+            repo_dir,
+            sig_obj.changed,
+            interval_ms=50,
+            on_missing=lambda: missing_calls.append(True),
+        )
+        fb.start()
+        shutil.rmtree(repo_dir)
+        fb._check_changes()
+        assert missing_calls == [True]
+        assert not fb._timer.isActive()

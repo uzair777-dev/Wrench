@@ -356,20 +356,15 @@ def test_main_window_marks_deleted_worktree_missing_on_switch(
     assert rec is not None
     assert rec.is_missing is True
 
-    # Also verify _on_repo_selector_menu auto-marks any unflagged missing path
+    # Verify _on_repo_selector_menu auto-marks any unflagged missing path via sync_missing_flags
     deleted_wt2 = tmp_path / "second-deleted-worktree"
     deleted_wt2.mkdir(parents=True, exist_ok=True)
     repo_registry.add_repo(conn, str(deleted_wt2), "second-deleted-worktree")
     shutil.rmtree(deleted_wt2)
 
-    from PySide6.QtWidgets import QMenu
-
-    class _NonBlockingMenu(QMenu):
-        def exec(self, *args, **kwargs):
-            return None
-
-    monkeypatch.setattr("wrench.ui.main_window.QMenu", _NonBlockingMenu)
     win._on_repo_selector_menu()
+    assert win._repo_switcher_popover is not None
+    assert win._repo_switcher_popover.isVisible()
     rec2 = repo_registry.get_repo_by_path(conn, str(deleted_wt2))
     assert rec2 is not None
     assert rec2.is_missing is True

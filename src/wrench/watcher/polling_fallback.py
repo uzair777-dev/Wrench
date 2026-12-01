@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -25,10 +26,12 @@ class PollingFallback(QObject):
         parent=None,
         interval_ms: int = 2000,
         git_dir: Path | None = None,
+        on_missing: Callable[[], None] | None = None,
     ):
         super().__init__(parent)
         self._repo_path = Path(repo_path)
         self._signal = signal
+        self._on_missing = on_missing
         if git_dir is not None:
             self._git_dir = Path(git_dir)
         else:
@@ -74,6 +77,12 @@ class PollingFallback(QObject):
         return files
 
     def _check_changes(self) -> None:
+        if not self._repo_path.exists():
+            self._timer.stop()
+            if self._on_missing is not None:
+                self._on_missing()
+            return
+
         changed = False
         head_path = self._git_dir / "HEAD"
         index_path = self._git_dir / "index"

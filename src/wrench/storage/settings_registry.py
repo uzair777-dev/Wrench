@@ -1124,6 +1124,28 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         setting_type=SettingType.BOOL,
         default=True,
     ),
+    "ui.terminal_drawer_height_px": SettingSpec(
+        key="ui.terminal_drawer_height_px",
+        category="General & UI",
+        label="Embedded Git Terminal drawer height (px)",
+        description="Saved pixel height of the drag-resizable embedded Git terminal drawer.",
+        setting_type=SettingType.INT,
+        default=220,
+        min_value=110,
+        max_value=800,
+        scope=SettingScope.GLOBAL_ONLY,
+    ),
+    "ui.activity_log_height_px": SettingSpec(
+        key="ui.activity_log_height_px",
+        category="General & UI",
+        label="Expandable Activity Log drawer height (px)",
+        description="Saved pixel height of the expanded bottom activity log scrollback drawer.",
+        setting_type=SettingType.INT,
+        default=160,
+        min_value=80,
+        max_value=600,
+        scope=SettingScope.GLOBAL_ONLY,
+    ),
 }
 
 CATEGORIES_ORDER = (

@@ -12,7 +12,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
    - **Read Operations** (`status`, `diff`, `log`, `blame`, `lfs_status`, `list_submodules`, `list_reflog`) are executed in-process using `pygit2` (libgit2 C bindings) for millisecond latency and structured in-memory traversal without process-spawning overhead.
    - **Write & Risky Operations** (`commit`, `branch`, `switch`, `merge`, `rebase`, `push`, `pull`, `fetch`, `credential negotiation`, `lfs_track`, `submodule_update`, `bundle`) are delegated to the system `git` CLI via subprocess. This guarantees 100% fidelity with git's battle-tested merge/rebase conflict handling, index updates, and credential protocols.
 2. **Strict Layering & One-Directional Data Flow**:
-   ```
+
+   ```text
    UI Layer (PySide6)
          │
          ▼
@@ -22,6 +23,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
    ▼                             ▼                        ▼                        ▼
    Read Engine (pygit2)     Write Engine (git CLI)   Forge Adapters (httpx)   Storage Engine (SQLite WAL)
    ```
+
    - **Rule**: UI code *never* directly imports `pygit2`, calls `subprocess`, invokes `httpx`, or touches raw storage database connections. All interactions pass through the public `core.engine`, `forge.registry`, and `storage.settings_registry` façades.
 3. **Thread Safety & Non-Blocking UI**:
    - Heavy write operations, network calls, and repository clones run in dedicated background threads (`ui.workers.run_in_background`).
@@ -212,6 +214,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ## 3. Component Breakdown
 
 ### 3.1 UI Layer (`src/wrench/ui/`)
+
 - **`MainWindow` (`ui/main_window.py`)**: Root `QMainWindow` and lifecycle coordinator.
   - Native `QMenuBar` with **File**, **Edit**, **View**, **Repository**, and **Help** menus.
   - **Repository Menu**: Exposes `Fetch` (`Ctrl+Shift+F`), `Pull` (`Ctrl+Shift+L`), `Push` (`Ctrl+Shift+U`), and `Remotes…` actions wired through `run_in_background` with `BusyOperationDialog` tracking.
@@ -431,8 +434,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - **Design Tokens & Normalization**: Centralized maps and helpers including `normalize_theme_mode`, `DIFF_STYLES`, `BADGE_STYLES`, `CONFLICT_BANNER_STYLES`, `SECONDARY_TEXT`, `ACCENT_COLORS`, `COMMIT_STAT_COLORS`, `STATUS_PILL_STYLES`/`get_status_pill_style`, `TREE_WIDGET_STYLES`/`get_tree_widget_qss`, `SETTINGS_BADGE_STYLES`/`get_settings_badge_qss`, `TOAST_TEXT_COLOR`, `CLI_PREVIEW_STYLES`, and `READONLY_FIELD_STYLES`/`get_readonly_field_qss`.
 - **`workers.py`**: Concurrency execution engine using Python daemon `WorkerThread` workers and a thread-safe `_Dispatcher(QObject)` singleton on the Qt main thread. Delivers non-blocking background operations, progress streaming (`progress_cb(pct, stage)`), cooperative cancellation (`threading.Event`), and error recovery without deadlocks between Python GIL and Qt's `signalSlotLock`.
 
-
 ### 3.2 Core Git Engine (`src/wrench/core/`)
+
 - **`engine.py`**: Public façade exposing unified, typed functions. Converts internal errors into typed `WrenchGitError` derivatives.
   - Remote & Clone operations: `push(repo, remote, branch, force=False)` (enforces `--force-with-lease`), `pull(repo, remote, branch)` (enforces `--ff-only`), `fetch(repo, remote)` (with `--prune` and timestamp storage), and `clone_repo` / `clone_repository` (atomic staging via tempdir with automated rollback, `--filter=blob:none`/`tree:0`, `--sparse`).
   - Remotes façade: `list_remotes(repo)`, `add_remote(repo, name, url)`, `remove_remote(repo, name)`, `set_remote_url(repo, name, url)`, and `_probe_reachability(repo_path, remote_name)`.
@@ -525,6 +528,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - `transaction.py`: Transactional rollback guard for complex multi-step git operations.
 
 ### 3.3 Multi-Forge Subsystem (`src/wrench/forge/`)
+
 - **`models.py`**: Normalized cross-provider data models:
   - `PullRequest`: Standardized entity with `state` normalized to `{"open", "merged", "closed"}` and trailing `author_avatar_url: str | None = None` preserving constructor backward compatibility.
   - `Issue`: Standardized entity with `state` normalized to `{"open", "closed"}` and trailing `author_avatar_url: str | None = None` preserving constructor backward compatibility.
@@ -546,6 +550,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - `ForgeError`, `ForgeAuthenticationError`, `ForgeInsufficientScopeError` (with `scope_hint`), `ForgeRateLimitedError` (with `retry_after_seconds`), `ForgeUnreachableError`, and `ForgeNotFoundError`.
 
 ### 3.4 File Watcher (`src/wrench/watcher/`)
+
 - **`inotify_watcher.py` (`RepoWatcher`)**:
   - **Tier 1 (`full_inotify`)**: Uses `watchdog.observers.Observer` + `_WatchdogHandler` excluding internal `.git/` paths, capturing `on_modified`, `on_created`, `on_deleted`, and `on_moved` / `IN_MOVED_TO` events (including atomic tempfile renames) behind a configurable single-shot `QTimer` (`watcher.debounce_ms`, default 300ms). Both `_WatchdogHandler` and `_GitDirMetadataHandler` filter out internal `objects/info/commit-graph*` and `commit-graph.lock` writes so background commit-graph maintenance never triggers redundant self-reloads.
   - **Tier 2 (`git_dir_inotify` adaptive fallback)**: When `ENOSPC` / `EMFILE` watch limits are hit and `watcher.monorepo_adaptive_fallback.enabled` is active, switches to `_GitDirMetadataHandler` watching only `<gitdir>/{HEAD,index,packed-refs,config,config.worktree}`, `info/sparse-checkout`, and `refs/` via `core.paths.resolve_git_dir`.
@@ -554,6 +559,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
 - **`polling_fallback.py`**: Qt-thread polling fallback loop emitting status refreshes when inotify handles are exhausted or disabled.
 
 ### 3.5 Local Data Storage (`src/wrench/storage/`)
+
 - **`db.py`**: Manages SQLite connection (`wrench.db`) located in `$XDG_DATA_HOME/wrench/`.
   - Configured with `check_same_thread=False` and SQLite WAL mode (`PRAGMA journal_mode = WAL`).
   - Serialized through a single process-wide `threading.Lock()` to prevent SQLite concurrency deadlocks.
@@ -582,6 +588,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
 - **`schema.sql`**: Normalized relational schema (Schema Version 4) defining `global_settings`, `repo_settings_overrides`, `settings_undo_log`, `repos`, `repo_identity_overrides`, `snapshots`, `repo_forge_links`, `forge_accounts`, and `workspace_sessions`.
 
 ### 3.6 Credentials & Platform Layer (`src/wrench/credentials/`)
+
 - **`backend.py`**: Abstract base class `CredentialBackend` defining `get_secret(key)`, `store_secret(key, secret)`, and `delete_secret(key)`.
 - **`secret_service.py`**: `SecretServiceBackend` implementing the Freedesktop Secret Service D-Bus specification via `secretstorage`.
   - Automatically handles collection unlocking via `collection.unlock()`.
@@ -593,6 +600,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
 - **`__init__.py`**: Caching factory function `get_backend()` and packaging context detection `detect_packaging_context()` (`flatpak`, `snap`, `appimage`, `system`).
 
 ### 3.7 Automated AST Security & Anti-Hallucination Guard (`tests/unit/test_no_shortcuts_guard.py`)
+
 - **Continuous Architectural Integrity Assurance**:
   - Automatically scans every Python source file in `src/wrench/` using Python's native `ast` module before test execution or CI completion.
 - **Enforced Security & Cleanliness Gates**:
@@ -614,7 +622,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ## 4. Key Workflows & Data Flows
 
 ### 4.1 Granular Staging Workflow
-```
+
+```text
 [User clicks 'Stage Hunk']
         │
         ▼
@@ -642,7 +651,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ```
 
 ### 4.2 Safe Branch Switching Workflow
-```
+
+```text
 [User selects branch in BranchSwitcherWidget]
         │
         ▼
@@ -673,7 +683,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ```
 
 ### 4.3 Non-Blocking Background Operations
-```
+
+```text
 [UI Trigger: Clone / Push / Fetch]
         │
         ▼
@@ -695,7 +706,8 @@ ui.workers.run_in_background(fn, *args, on_finished=cb, on_failed=err_cb)
 ```
 
 ### 4.4 Continuous Session State & Draft Persistence Workflow
-```
+
+```text
 [UI Events: Typing Draft, Checking Files, Reordering Tabs, Switching Repos, Resizing Splitter]
         │
         ▼
@@ -723,7 +735,8 @@ ui.workers.run_in_background(fn, *args, on_finished=cb, on_failed=err_cb)
 ```
 
 ### 4.5 Deadlock-Free Streaming & Remote Operations Workflow
-```
+
+```text
 [User triggers Fetch / Pull / Push / Clone]
         │
         ▼
@@ -756,7 +769,8 @@ ui.workers.run_in_background(fn, *args, on_finished=cb, on_failed=err_cb)
 ```
 
 ### 4.6 Git Credential Helper Protocol & Disambiguation Workflow
-```
+
+```text
 [git CLI triggers remote transport (e.g., https://github.com/...)]
         │
         ▼
@@ -785,7 +799,8 @@ ui.workers.run_in_background(fn, *args, on_finished=cb, on_failed=err_cb)
 ```
 
 ### 4.7 Theme System & Instant Theme Switching Architecture
-```
+
+```text
 [Desktop Theme Change] OR [View -> Theme Menu] OR [SettingsDialog: ui.theme_mode]
                             │
                             ▼
@@ -820,17 +835,21 @@ ui.workers.run_in_background(fn, *args, on_finished=cb, on_failed=err_cb)
 ```
 
 #### 4.7.1 Palette Isolation & Recursive Descendant Propagation
+
 In Qt's widget engine, applying an inline stylesheet (`setStyleSheet`) to a container widget (such as `QSplitter` in `ChangesTab` or `QGroupBox` in the commit section) assigns that widget a dedicated `QStyleSheetStyle` instance with a snapshot of the palette at construction time. Consequently, subsequent calls to `QApplication.setPalette()` do **not** automatically update the palette of already-instantiated child widgets inside that styled container (such as `QListWidget` or `QTextEdit`).
 
 To ensure 100% theme fidelity when switching themes:
+
 1. `apply_theme(app, mode)` normalizes modes (`normalize_theme_mode`) and applies the selected `QPalette` to `QApplication`.
 2. It traverses every top-level window via `QApplication.topLevelWidgets()` and sets the palette on each window and every descendant widget found via `top_widget.findChildren(QWidget)`.
 3. `MainWindow._propagate_theme_refresh()` directly invokes `refresh_theme()` on child workspaces (`TabContainer`, `ChangesTab`, `HistoryTab`), refreshes status bar pills (`_apply_status_bar_theme()`), and calls `_apply_theme()` + `_repolish_widget()` on open dialogs (`_active_settings_dialog`, `_sparse_dialog`, and child `QDialog`s) so open Preferences and modal sheets repaint immediately.
 
 #### 4.7.2 Event Recursion Protection
+
 In Qt's style sheet architecture, calling `QWidget.setStyleSheet()` dispatches an internal `QEvent.PaletteChange` event to the widget. If a widget re-applies its stylesheet directly inside its `changeEvent(event)` handler when observing `PaletteChange`, an unbounded recursive loop (`maximum recursion depth exceeded`) occurs.
 
 Wrench implements recursion guards across all theme-responsive components:
+
 - `TabButton`: Guarded by `_updating_style` flag in both `changeEvent` and `_update_style()`.
 - `ChangesTab`: Guarded by `_refreshing_theme` flag in `changeEvent`.
 - `HistoryTab`: Guarded by `_refreshing_theme` flag in `changeEvent`.
@@ -838,6 +857,7 @@ Wrench implements recursion guards across all theme-responsive components:
 - `BranchSwitcherWidget`: Guarded by `_updating_display_active` in `changeEvent`.
 
 #### 4.7.3 Luminance-Based Theme Detection
+
 `QGuiApplication.styleHints().colorScheme()` queries the host desktop environment (e.g., KDE Plasma or GNOME). On systems where the desktop runs in Dark Mode but the user selects "Pastel Light" in Wrench (or vice versa), `colorScheme()` returns the desktop setting rather than the application's active palette.
 
 `is_dark_theme(widget)` resolves this by calculating the actual luminance of the palette:
@@ -845,8 +865,9 @@ $$\text{Luminance} = \frac{\text{lightnessF}(Window) + \text{lightnessF}(Base)}{
 If $\text{Luminance} < 0.5$, the widget/app is dark; otherwise it is light. This guarantees flawless theme detection across all platforms and desktop environments.
 
 #### 4.7.4 Design Tokens & Contrast System
+
 | Component | Catppuccin Latte Pastel (Light) | Catppuccin Mocha Velvet Pastel (Dark) |
-|---|---|---|
+| --- | --- | --- |
 | **Window Canvas** | `#eff1f5` (Warm pastel mist) | `#181825` (Velvety midnight slate) |
 | **Card / Editor Base** | `#ffffff` (Crisp card white) | `#11111b` (Deep crust base) |
 | **Primary Text** | `#4c4f69` (Charcoal slate) | `#cdd6f4` (Frosted mist white) |
@@ -865,13 +886,16 @@ If $\text{Luminance} < 0.5$, the widget/app is dark; otherwise it is light. This
 | **Avatar Backgrounds** | 6 accessible Latte tones (`#1e66f5`, `#8839ef`, `#40a02b`, `#d20f39`, `#179299`, `#7287fd`) | 6 accessible Mocha tones (`#89b4fa`, `#cba6f7`, `#a6e3a1`, `#fab387`, `#94e2d5`, `#b4befe`) |
 
 #### 4.7.5 Accessible Deterministic Avatar Color Generation
+
 Avatar fallback badges derive their background colors using `get_avatar_bg_color(username: str, mode: str = "dark")`:
+
 1. **Deterministic Hashing**: The username string is hashed (`abs(hash(username)) % len(tokens)`) ensuring persistent color assignment across sessions.
 2. **WCAG 2.1 AA/AAA Contrast**: White text (`#ffffff`) against all 12 `AVATAR_BG_COLORS` tokens achieves $\ge 4.5:1$ contrast ratio, verified by automated CI gates (`tests/unit/ui/test_theme_contrast.py`).
 3. **Zero Hardcoded Colors**: Strictly centralized in `ui/theme.py`; hardcoded color checks forbid raw hex codes outside the theme engine.
 
 ### 4.8 Commit Graph Rendering & Synchronized Pixel Scrolling Architecture
-```
+
+```text
 [Main Horizontal Scroll Event / Mouse Drag / Trackpad Pan]
                              │
                              ▼
@@ -902,9 +926,11 @@ Avatar fallback badges derive their background colors using `get_avatar_bg_color
 ```
 
 #### 4.8.1 Two-Tier Horizontal Scrolling Coordination
+
 The `CommitGraphWidget` visualizes Git commit histories with an interactive topological DAG rendered in Column 0 (`"Graph"`) alongside standard textual metadata columns (`"SHA"`, `"Author"`, `"Date"`, `"Message"`). Because the number of concurrent branches can expand the DAG lane width beyond Column 0's allocated width, the DAG column requires independent horizontal panning (`_graph_scroll_x`).
 
 To prevent UI conflicts between table-level scrolling and column-level scrolling:
+
 1. **Fluid Pixel Scrolling**: The table is configured with `setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)` and `setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)`, eliminating stepped column snapping and providing fluid scrolling across high-resolution displays and touchpads.
 2. **Synchronized Overlay Scrollbar**: A dedicated `QScrollBar` is placed as an overlay pinned to the bottom of the table viewport. Instead of remaining static at $x=0$, its horizontal geometry is dynamically bound to Column 0's position:
 $$x_{\text{scrollbar}} = \text{viewport}().x() + \text{header}.\text{sectionViewportPosition}(0)$$
@@ -912,7 +938,8 @@ $$w_{\text{scrollbar}} = \min(\text{header}.\text{sectionSize}(0), \text{viewpor
 3. **Synchronous Viewport Updates**: Overriding `scrollContentsBy(dx, dy)` guarantees that the overlay scrollbar updates synchronously with the table's native scrolling pipeline, eliminating visual latency or detachment during continuous scrolling.
 
 ### 4.9 Multi-Forge API Execution & SWR Caching Workflow
-```
+
+```text
 [User Selects PRs/Issues Tab OR Triggers Refresh]
                     │
                     ▼
@@ -962,14 +989,17 @@ $$w_{\text{scrollbar}} = \min(\text{header}.\text{sectionSize}(0), \text{viewpor
 ```
 
 #### 4.9.1 Out-of-Order Request Race Protection
+
 When switching between repositories, remotes, or filters in rapid succession, background worker threads may complete out of order (e.g., an older slow request resolves after a newer fast request).
 To prevent UI desynchronization, `PRListTab` and `IssueListTab` maintain an integer monotonic `_load_generation` counter:
+
 1. Every new fetch request increments `_load_generation` and captures the current generation ID `gen_id`.
 2. When the background worker emits `on_finished` or `on_failed` back to the main GUI thread, the handler compares `gen_id == self._load_generation`.
 3. If the IDs do not match, the response is discarded immediately as stale.
 
 ### 4.10 GitHub Device Authorization Flow (OAuth RFC 8628) & Re-authorization Workflow
-```
+
+```text
 [User clicks "Sign in with GitHub" in AccountsDialog OR "Re-authenticate" on ErrorBanner]
                                       │
                                       ▼
@@ -1018,7 +1048,8 @@ To prevent UI desynchronization, `PRListTab` and `IssueListTab` maintain an inte
 ```
 
 ### 4.11 Workflow Scope Error Classification & Push Protection Workflow
-```
+
+```text
 [User triggers Push in ChangesTab / MainWindow]
                       │
                       ▼
@@ -1050,11 +1081,13 @@ To prevent UI desynchronization, `PRListTab` and `IssueListTab` maintain an inte
 ```
 
 #### 4.11.1 Prevention of Infinite Fetch-Retry Loops
+
 GitHub returns HTTP 403 with `refusing to allow an OAuth App to create or update workflow... without \`workflow\` scope` whenever a commit modifies files in `.github/workflows/` and the pushing credential helper or OAuth token lacks the `workflow` scope.
 If treated as a generic `PushRejectedError`, GUI clients mistakenly suggest "Fetch and Retry" or "Force Push". Neither action succeeds because the rejection is authorization-based rather than reference non-fast-forward.
-By raising `WorkflowScopeRequiredError` before generic rejection classification, Wrench intercepts the failure at the core engine level and directs the user straight to in-place OAuth token re-authorization with the required `"repo workflow"` scopes.
+By raising`WorkflowScopeRequiredError` before generic rejection classification, Wrench intercepts the failure at the core engine level and directs the user straight to in-place OAuth token re-authorization with the required `"repo workflow"` scopes.
 
 ### 4.12 Multi-Repository Directory Discovery Workflow (FR-1.12)
+
 ```text
 [User clicks "Open Repository" (Ctrl+O) in MainWindow]
                           │
@@ -1121,6 +1154,7 @@ By raising `WorkflowScopeRequiredError` before generic rejection classification,
 ```
 
 ### 4.13 Asynchronous Non-Blocking Avatar Loading & Gravatar Privacy Workflow (FR-5.14)
+
 ```text
 [UI Surface Requests Avatar: PRList, PRDetail, ChangesTab, CommitDetailPanel]
                                │
@@ -1176,13 +1210,16 @@ By raising `WorkflowScopeRequiredError` before generic rejection classification,
 ```
 
 #### 4.13.1 Gravatar Privacy Opt-In Enforcement
+
 For commit authors, avatar URLs are synthesized by hashing the author's normalized email address (`https://www.gravatar.com/avatar/{hash}`).
 To eliminate telemetry leakage and strictly protect developer privacy:
+
 1. **Default-OFF Setting**: The setting `ui.avatars_gravatar` defaults to `False`.
 2. **Privacy Gate**: `CommitDetailPanel` checks `settings.get_setting("ui.avatars_gravatar", "false")`. When disabled, zero external network requests are initiated; the widget exclusively displays the author's deterministic initials badge.
 3. **Explicit Opt-In**: Users can explicitly enable Gravatar avatar fetching via the "Enable Gravatar avatars for commit authors" checkbox on `SettingsDialog`'s `Appearance` category.
 
 ### 4.14 Universal Settings Registry Resolution & Delta Undo Workflow (VP-0, OPT-1..3)
+
 ```text
 [Component Queries Setting: engine.is_feature_enabled(key, repo_path)]
                               │
@@ -1227,6 +1264,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.15 Git LFS Inspection, Attribute Binding & Pointer File Workflow
+
 ```text
 [Repository Opened / ChangesTab Loaded]
                   │
@@ -1260,6 +1298,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.16 Submodule Lifecycle Management Workflow
+
 ```text
 [User Opens SubmoduleDialog from Repository Menu]
                         │
@@ -1289,6 +1328,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.17 Git Bundle Creation, Verification & Restore Workflow
+
 ```text
 [Backup / Bundle Triggered]
              │
@@ -1311,6 +1351,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.18 Reflog Inspection, Safe Branching & Reset Workflow
+
 ```text
 [User Triggers Reflog Inspection in Recovery / History]
                         │
@@ -1335,6 +1376,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.19 Monorepo Scalability, Partial Clone & Sparse-Checkout Workflow (`VP-16`)
+
 ```text
 [User Opens CloneDialog OR Large Monorepo (100k+ commits)]
          │
@@ -1352,6 +1394,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.20 Visual Interactive Rebase & `GIT_SEQUENCE_EDITOR` Workflow (`VP-2`)
+
 ```text
 [User Right-Clicks Commit in CommitGraphWidget -> "Interactive Rebase from Here..."]
          │
@@ -1380,6 +1423,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.21 Git Worktree Lifecycle & Cross-Worktree Operations (`VP-3`)
+
 ```text
 [User Opens Worktrees Workspace Tab / MainWindow Menu]
          │
@@ -1406,6 +1450,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.22 Cryptographic Commit & Tag Signature Verification (`VP-18`)
+
 ```text
 [CommitGraphWidget / CommitDetailPanel Renders Viewport Commits]
          │
@@ -1430,6 +1475,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 ```
 
 ### 4.23 Dynamic Viewport Rebalancing & High-DPI Splitter Scaling
+
 ```text
 [User Resizes Window / Uses Wide Display]
          │
@@ -1535,7 +1581,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 
 ## 6. Directory Structure
 
-```
+```text
 wrench/
 ├── .github/
 │   ├── actions/
@@ -1729,11 +1775,14 @@ wrench/
 ## 10. Python 3.15 Runtime & PEP 810 Native Lazy Imports
 
 ### 10.1 Execution Model & Runtime Requirements
+
 Wrench requires:
+
 - **Runtime & Compilation Target**: CPython 3.15.0+ with PySide6 6.12.0 (Stable ABI `abi3`), pygit2 1.20+ (compiled C-extension against libgit2), and `uv` 0.13+.
 - **Package Constraint**: `requires-python = ">=3.15"` in `pyproject.toml`, enforcing native PEP 810 language syntax across local development, downstream distribution, and automated CI pipelines.
 
 ### 10.2 PEP 810 Native Explicit Lazy Imports
+
 Python 3.15 introduces native `lazy import <module>` syntax. Rather than eagerly executing a module's bytecode and registering its symbols into `sys.modules` at startup, Python 3.15 instantiates a lightweight deferred stub. Bytecode execution is suspended until first attribute access.
 
 ```text
@@ -1752,7 +1801,9 @@ On User Interaction / Background Action:
 ```
 
 ### 10.3 Native C-Extension Build System & Linker Guard
+
 For compiled extensions on Python 3.15 (where prebuilt PyPI wheels are not yet available):
+
 1. **User-Space Development Prefix (`.build/`)**: Official `libgit2-devel` and `libffi-devel` headers are vendored inside the workspace, eliminating `sudo` requirements.
 2. **Environment Exports**: `init-dev.sh` exports `C_INCLUDE_PATH`, `LIBRARY_PATH`, and `PKG_CONFIG_PATH` to enable seamless `uv pip install -e ".[dev]"`.
 3. **Runtime Linker Path**: All developer binaries (`bin/wrench-*`) prepend `.build/libgit2/usr/lib64` to `LD_LIBRARY_PATH` ensuring `libgit2.so.1.9` is resolved dynamically at runtime.
@@ -1762,7 +1813,9 @@ For compiled extensions on Python 3.15 (where prebuilt PyPI wheels are not yet a
 ## 11. Modern Developer Tooling & UV Workflow Architecture
 
 ### 11.1 Fast Standardized Developer Scripts (`bin/wrench-*`)
+
 All development and CI operations are unified under the `bin/wrench-*` executable suite:
+
 - `bin/wrench-run`: Launches the desktop application (`python -m wrench.app`).
 - `bin/wrench-debug`: Runs Wrench with full `--debug` logging flags enabled.
 - `bin/wrench-test`: Executes the pytest suite under `uv run --no-sync pytest -v "$@"`.
@@ -1771,15 +1824,18 @@ All development and CI operations are unified under the `bin/wrench-*` executabl
 - `bin/wrench-ci-check`: Orchestrates linting, formatting, and the complete test suite.
 
 ### 11.2 Zero-Sync Execution (`--no-sync`)
+
 By utilizing `uv run --no-sync`, developer scripts avoid re-resolving dependencies and checking network indexes on every command invocation. This reduces test startup latency from hundreds of milliseconds to under 20ms, providing near-instantaneous test and lint cycles.
 
 ### 11.3 Automated Runtime Linker Management
+
 All scripts verify the presence of the vendored native prefix (`.build/libgit2/usr/lib64`) and automatically prepend it to `LD_LIBRARY_PATH`. This ensures `libgit2.so` and related system dynamic dependencies load correctly without requiring manual environment export in user shell profiles.
 
 ### 11.4 Continuous Integration Pipeline Architecture
+
 GitHub Actions workflows (`.github/workflows/ci.yml`) mirror the local developer environment:
+
 - **Standardized Runtime**: Configured with `actions/checkout@v7` and `actions/setup-python@v7` (Node.js 24 native) targeting Python `3.15` across all pipeline stages (`lint`, `unit-tests`, `integration-tests`, and `ui-tests`).
 - **Platform Abstraction Guard**: Enforces architectural boundaries (FR-11.1–FR-11.3) by verifying no platform-specific primitives (`secretstorage`, `SSH_AUTH_SOCK`, `XDG_`) leak outside `src/wrench/credentials/`, `src/wrench/core/paths.py`, or `src/wrench/core/ssh_agent.py`.
 - **Composite Setup Action (`.github/actions/setup-test-env/action.yml`)**: Installs minimal Ubuntu Qt runtime libraries (`libgl1`, `libegl1`, `libxkbcommon-x11-0`, `libdbus-1-3`, `libfontconfig1`) with GPG-strict APT retry/mirror fallback (`azure.archive.ubuntu.com` -> `archive.ubuntu.com`) and pre-built Python wheels (`--prefer-binary --only-binary=pygit2,PySide6,cffi`) under headless `QT_QPA_PLATFORM: offscreen` execution.
 - **Deterministic Git Identity Isolation**: Because `.github/workflows/ci.yml` sets `GIT_AUTHOR_NAME` / `GIT_COMMITTER_NAME` (`CI Runner`) globally while `tests/conftest.py` uses `os.environ.setdefault("GIT_AUTHOR_NAME", "Test Runner")`, tests that verify repo-configured `user.name` (e.g., `tests/core/test_interactive_rebase.py`) strip `GIT_AUTHOR_*`/`GIT_COMMITTER_*` in their local `_git()` subprocess helper so test outcomes remain identical locally and on CI.
-

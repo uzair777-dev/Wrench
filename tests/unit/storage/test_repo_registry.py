@@ -1,7 +1,9 @@
 """Unit tests for storage/repo_registry.py and storage/settings.py."""
 
 import sqlite3
+from pathlib import Path
 
+import pygit2
 import pytest
 
 from wrench.storage import repo_registry, settings
@@ -68,6 +70,59 @@ class TestRepoRegistry:
 
         repo_registry.clear_missing(db_conn, path)
         assert repo_registry.get_repo_by_path(db_conn, path).is_missing is False
+
+    def test_sync_missing_flags_tracks_missing_restored_bare_and_worktree(
+        self, db_conn, tmp_path: Path
+    ):
+        import shutil
+
+        # 1. Standard repo (valid)
+        std_repo = tmp_path / "std_repo"
+        pygit2.init_repository(str(std_repo))
+        repo_registry.add_repo(db_conn, str(std_repo), "std_repo")
+
+        # 2. Bare repo (valid)
+        bare_repo = tmp_path / "bare_repo.git"
+        pygit2.init_repository(str(bare_repo), bare=True)
+        repo_registry.add_repo(db_conn, str(bare_repo), "bare_repo")
+
+        # 3. Vanished repo -> should be flagged missing
+        vanished = tmp_path / "vanished_repo"
+        pygit2.init_repository(str(vanished))
+        repo_registry.add_repo(db_conn, str(vanished), "vanished_repo")
+        shutil.rmtree(vanished)
+
+        # 4. Non-git folder -> should be flagged missing
+        plain_dir = tmp_path / "plain_dir"
+        plain_dir.mkdir()
+        repo_registry.add_repo(db_conn, str(plain_dir), "plain_dir")
+
+        # 5. Linked worktree with valid gitdir vs broken gitdir
+        valid_wt = tmp_path / "valid_wt"
+        valid_wt.mkdir()
+        (valid_wt / ".git").write_text(f"gitdir: {std_repo / '.git'}\n", encoding="utf-8")
+        repo_registry.add_repo(db_conn, str(valid_wt), "valid_wt")
+
+        broken_wt = tmp_path / "broken_wt"
+        broken_wt.mkdir()
+        (broken_wt / ".git").write_text(
+            f"gitdir: {tmp_path / 'does_not_exist'}\n", encoding="utf-8"
+        )
+        repo_registry.add_repo(db_conn, str(broken_wt), "broken_wt")
+
+        synced = {r.display_name: r for r in repo_registry.sync_missing_flags(db_conn)}
+        assert synced["std_repo"].is_missing is False
+        assert synced["bare_repo"].is_missing is False
+        assert synced["valid_wt"].is_missing is False
+        assert synced["vanished_repo"].is_missing is True
+        assert synced["plain_dir"].is_missing is True
+        assert synced["broken_wt"].is_missing is True
+
+        # Restore vanished_repo on disk -> sync_missing_flags clears flag
+        pygit2.init_repository(str(vanished))
+        synced_after = {r.display_name: r for r in repo_registry.sync_missing_flags(db_conn)}
+        assert synced_after["vanished_repo"].is_missing is False
+        assert repo_registry.get_repo_by_path(db_conn, str(vanished)).is_missing is False
 
 
 class TestSettings:

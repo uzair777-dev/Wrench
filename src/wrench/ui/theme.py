@@ -1149,3 +1149,55 @@ REBASE_ACTION_COLORS = {
         "drop": "#f38ba8",
     },
 }
+
+DRAWER_GRIP_ACCENT = {
+    "light": "#1e66f5",
+    "dark": "#89b4fa",
+}
+
+
+def get_drawer_grip_qss(is_dark: bool) -> str:
+    """Return theme-aware QSS for DrawerResizeGrip handles."""
+    border = CONTEXT_BAR_BORDER_DARK if is_dark else CONTEXT_BAR_BORDER_LIGHT
+    accent = DRAWER_GRIP_ACCENT["dark" if is_dark else "light"]
+    return (
+        f"#DrawerResizeGrip {{ background-color: {border}; border: none; }} "
+        f"#DrawerResizeGrip:hover {{ background-color: {accent}; }}"
+    )
+
+
+REPO_SWITCHER_TOKENS: dict[str, dict[str, str]] = {
+    "dark": {
+        "mantle": "#181825",
+        "crust": "#11111b",
+        "base": "#1e1e2e",
+        "surface0": "#313244",
+        "surface1": "#45475a",
+        "text": "#cdd6f4",
+        "subtext0": "#a6adc8",
+        "blue": "#89b4fa",
+        "green": "#a6e3a1",
+        "red": "#f38ba8",
+        "yellow": "#f9e2af",
+        "pill_fg_dark": "#11111b",
+    },
+    "light": {
+        "mantle": "#e6e9ef",
+        "crust": "#dce0e8",
+        "base": "#eff1f5",
+        "surface0": "#ccd0da",
+        "surface1": "#bcc0cc",
+        "text": "#4c4f69",
+        "subtext0": "#5c5f77",
+        "blue": "#1e66f5",
+        "green": "#40a02b",
+        "red": "#d20f39",
+        "yellow": "#df8e1d",
+        "pill_fg_dark": "#ffffff",
+    },
+}
+
+
+def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]:
+    """Return Catppuccin color token dict for RepoSwitcherPopover."""
+    return REPO_SWITCHER_TOKENS["dark" if is_dark else "light"]

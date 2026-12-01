@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from wrench.core.exceptions import WrenchRepoNotFoundError
+from wrench.core.paths import resolve_git_dir
+
 from .db import _db_lock
 
 
@@ -157,3 +160,26 @@ def relocate_repo(conn: sqlite3.Connection, old_path_or_id: str | int, new_path:
                 (str(new_path), str(old_path_or_id)),
             )
         conn.commit()
+
+
+def _is_valid_repo_dir(path: Path) -> bool:
+    """Return True if path resolves to a valid standard, worktree, or bare Git repository."""
+    try:
+        resolve_git_dir(path)
+        return True
+    except (WrenchRepoNotFoundError, OSError):
+        return False
+
+
+def sync_missing_flags(conn: sqlite3.Connection) -> list[RepoRecord]:
+    """Synchronize is_missing flags against live filesystem state and return all records."""
+    records = list_repos(conn)
+    for rec in records:
+        exists_now = _is_valid_repo_dir(Path(rec.path))
+        if not exists_now and not rec.is_missing:
+            mark_missing(conn, rec.id)
+            rec.is_missing = True
+        elif exists_now and rec.is_missing:
+            clear_missing(conn, rec.id)
+            rec.is_missing = False
+    return records

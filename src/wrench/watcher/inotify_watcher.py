@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import errno
 import logging
+import os
 import threading
 from pathlib import Path
 
@@ -199,6 +200,36 @@ class _GitDirMetadataHandler(FileSystemEventHandler):
             self._callback()
 
 
+class _ParentDirPresenceHandler(FileSystemEventHandler):
+    """Watches parent directory for deletion or relocation of the active repository folder."""
+
+    def __init__(self, repo_path: Path, callback) -> None:
+        super().__init__()
+        self._repo_path = repo_path
+        self._callback = callback
+        abs_norm = os.path.normpath(os.path.abspath(str(repo_path)))
+        norms = {abs_norm}
+        try:
+            norms.add(os.path.normpath(str(repo_path.resolve())))
+        except OSError:
+            pass
+        self._target_norms = frozenset(norms)
+
+    def _matches_target(self, raw_path: str) -> bool:
+        if not raw_path:
+            return False
+        norm = os.path.normpath(os.path.abspath(raw_path))
+        return norm in self._target_norms
+
+    def on_deleted(self, event) -> None:
+        if self._matches_target(getattr(event, "src_path", "")) and not self._repo_path.exists():
+            self._callback()
+
+    def on_moved(self, event) -> None:
+        if self._matches_target(getattr(event, "src_path", "")) and not self._repo_path.exists():
+            self._callback()
+
+
 def _is_watch_limit_error(exc: BaseException) -> bool:
     if isinstance(exc, OSError):
         if getattr(exc, "errno", None) in _WATCH_LIMIT_ERRNOS:
@@ -226,9 +257,11 @@ class RepoWatcher(QObject):
 
     status_changed = Signal()
     adaptive_fallback_activated = Signal(str, str)
+    repo_missing = Signal(str)
     _raw_event_signal = Signal()
     _adaptive_signal = Signal(str, str)
     _start_polling_signal = Signal(str)
+    _missing_signal = Signal(str)
 
     def __init__(
         self,
@@ -246,6 +279,7 @@ class RepoWatcher(QObject):
         self._observer: Observer | None = None
         self._fallback: PollingFallback | None = None
         self._is_stopped = False
+        self._missing_emitted = False
         self._event_pending = False
         self._suppress_depth = 0
         self._pending_resumes = 0
@@ -288,6 +322,10 @@ class RepoWatcher(QObject):
         )
         self._start_polling_signal.connect(
             self._on_start_polling_queued,
+            Qt.ConnectionType.QueuedConnection,
+        )
+        self._missing_signal.connect(
+            self._on_repo_missing_queued,
             Qt.ConnectionType.QueuedConnection,
         )
 
@@ -384,6 +422,17 @@ class RepoWatcher(QObject):
             self.adaptive_fallback_activated.emit(mode, reason)
 
     @Slot(str)
+    def _on_repo_missing_queued(self, repo_path_str: str) -> None:
+        if not qt_is_valid(self):
+            return
+        with self._lock:
+            if self._is_stopped or self._missing_emitted:
+                return
+            self._missing_emitted = True
+        self._stop_active_backends()
+        self.repo_missing.emit(repo_path_str)
+
+    @Slot(str)
     def _on_start_polling_queued(self, reason: str) -> None:
         if not qt_is_valid(self):
             return
@@ -400,6 +449,7 @@ class RepoWatcher(QObject):
                 self.status_changed,
                 parent=self,
                 git_dir=git_dir,
+                on_missing=self._on_watchdog_missing,
             )
             self._fallback = fallback
             self._status_info = WatcherStatusInfo(
@@ -461,6 +511,9 @@ class RepoWatcher(QObject):
             self._event_pending = False
             if self._is_stopped or self._suppress_depth > 0:
                 return
+        if not self._repo_path.exists():
+            self._on_repo_missing_queued(str(self._repo_path))
+            return
         if qt_is_valid(self):
             self._debounce_timer.start()
 
@@ -471,11 +524,37 @@ class RepoWatcher(QObject):
         with self._lock:
             if self._is_stopped or self._suppress_depth > 0:
                 return
+        if not self._repo_path.exists():
+            self._on_repo_missing_queued(str(self._repo_path))
+            return
         logger.debug(
             "[watcher] Debounce timer expired, emitting status_changed for %s",
             self._repo_path,
         )
         self.status_changed.emit()
+
+    def _on_watchdog_missing(self) -> None:
+        with self._lock:
+            if self._is_stopped or self._missing_emitted:
+                return
+        self._missing_signal.emit(str(self._repo_path))
+
+    def _schedule_parent_presence_watch(self, observer: Observer) -> None:
+        parent_dir = Path(os.path.abspath(str(self._repo_path))).parent
+        if not parent_dir.is_dir():
+            return
+        try:
+            parent_handler = _ParentDirPresenceHandler(
+                self._repo_path,
+                self._on_watchdog_missing,
+            )
+            observer.schedule(parent_handler, str(parent_dir), recursive=False)
+        except OSError as exc:
+            logger.debug(
+                "Parent directory disappearance watch unavailable for %s: %s",
+                parent_dir,
+                exc,
+            )
 
     def _on_watchdog_event(self):
         with self._lock:
@@ -501,6 +580,8 @@ class RepoWatcher(QObject):
         if info_dir.is_dir():
             observer.schedule(handler, str(info_dir), recursive=False)
             watched_paths.append(str(info_dir))
+
+        self._schedule_parent_presence_watch(observer)
 
         try:
             observer.start()
@@ -535,8 +616,14 @@ class RepoWatcher(QObject):
         self._connect_settings_registry()
         with self._lock:
             self._is_stopped = False
+            self._missing_emitted = False
             self._event_pending = False
             self._ready_event.clear()
+
+        if not self._repo_path.exists():
+            self._ready_event.set()
+            self._missing_signal.emit(str(self._repo_path))
+            return
 
         if not self._inotify_enabled():
             with self._lock:
@@ -564,6 +651,7 @@ class RepoWatcher(QObject):
                 )
                 try:
                     observer.schedule(handler, str(self._repo_path), recursive=True)
+                    self._schedule_parent_presence_watch(observer)
                     observer.start()
                 except Exception:
                     try:
@@ -596,6 +684,9 @@ class RepoWatcher(QObject):
                 with self._lock:
                     if self._is_stopped:
                         return
+                if not self._repo_path.exists():
+                    self._missing_signal.emit(str(self._repo_path))
+                    return
                 reason = str(exc) or exc.__class__.__name__
                 if _is_watch_limit_error(exc) and self._adaptive_fallback_enabled():
                     logger.warning(

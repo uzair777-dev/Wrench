@@ -17,7 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal, Slot
+import shiboken6
+from PySide6.QtCore import QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QFrame,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from wrench.core.models import BranchSyncStatus
+from wrench.storage.settings_registry import peek_settings_registry
 from wrench.ui.icons import get_icon, get_pixmap
 from wrench.ui.theme import (
     CONTEXT_BAR_BG_DARK,
@@ -46,6 +48,7 @@ from wrench.ui.theme import (
     CONTEXT_BTN_BG_LIGHT,
     ICON_COLOR_LATTE,
     ICON_COLOR_MOCHA,
+    get_drawer_grip_qss,
     is_dark_theme,
 )
 
@@ -564,39 +567,151 @@ class ContextHeaderBar(QFrame):
         self.cell_actions._refresh_styles()
 
 
+class DrawerResizeGrip(QFrame):
+    """5px vertical drag handle at the top edge of bottom console drawers."""
+
+    dragged_to_height = Signal(int)
+    drag_released = Signal(int)
+
+    def __init__(
+        self,
+        target_widget: QWidget,
+        *,
+        min_height: int,
+        max_height: int | Callable[[], int],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._target_widget = target_widget
+        self._min_height = min_height
+        self._max_height = max_height
+        self._dragging = False
+        self._drag_start_global_y = 0
+        self._drag_start_height = min_height
+        self._last_height = min_height
+
+        self.setObjectName("DrawerResizeGrip")
+        self.setFixedHeight(5)
+        self.setCursor(Qt.CursorShape.SizeVerCursor)
+        self.refresh_theme()
+
+    def _resolve_max_height(self) -> int:
+        if callable(self._max_height):
+            return max(self._min_height, int(self._max_height()))
+        return max(self._min_height, int(self._max_height))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = True
+            self._drag_start_global_y = event.globalPosition().toPoint().y()
+            self._drag_start_height = self._target_widget.height()
+            self._last_height = self._drag_start_height
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._dragging:
+            delta_y = self._drag_start_global_y - event.globalPosition().toPoint().y()
+            max_h = self._resolve_max_height()
+            new_h = max(self._min_height, min(max_h, self._drag_start_height + delta_y))
+            self._last_height = new_h
+            self.dragged_to_height.emit(new_h)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._dragging and event.button() == Qt.MouseButton.LeftButton:
+            self._dragging = False
+            self.drag_released.emit(self._last_height)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def refresh_theme(self) -> None:
+        self.setStyleSheet(get_drawer_grip_qss(is_dark_theme(self)))
+
+
+_DrawerResizeGrip = DrawerResizeGrip
+
+
 class GitTerminalDrawer(QFrame):
-    """Collapsible 180px bottom panel showing executed git CLI logs and quick input."""
+    """Collapsible drag-resizable bottom panel showing git CLI logs and quick input."""
 
     closed = Signal()
+    height_changed = Signal(int)
+    height_committed = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedHeight(180)
         self.setObjectName("GitTerminalDrawer")
+        self.setMinimumHeight(110)
+        self.setMaximumHeight(800)
+
+        reg = peek_settings_registry()
+        initial_h = (
+            reg.get_int("ui.terminal_drawer_height_px")
+            if reg is not None and reg.get_spec("ui.terminal_drawer_height_px") is not None
+            else 220
+        )
+        self._saved_height = max(110, min(800, initial_h))
+        self._current_height = self._saved_height
+        self._pre_maximize_height = self._saved_height
+        self._is_maximized = False
+        self._settings_connected = False
+
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(150)
+        self._save_timer.timeout.connect(self._persist_saved_height)
+
         self.closed.connect(lambda: self.setVisible(False))
         self._command_runner: Callable[[list[str]], tuple[int, str, str, float]] | None = None
 
-        layout = QVBoxLayout(self)
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.setSpacing(0)
+
+        self.resize_grip = DrawerResizeGrip(
+            self,
+            min_height=110,
+            max_height=self._max_drag_height,
+            parent=self,
+        )
+        self.resize_grip.dragged_to_height.connect(self._on_grip_dragged)
+        self.resize_grip.drag_released.connect(self._on_grip_released)
+        outer_layout.addWidget(self.resize_grip)
+
+        body = QWidget(self)
+        layout = QVBoxLayout(body)
         layout.setContentsMargins(10, 6, 10, 8)
         layout.setSpacing(6)
+        outer_layout.addWidget(body, 1)
 
         # Header toolbar
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(8)
 
-        self.title_lbl = QLabel(self.tr("Git Terminal & Command Log"), self)
+        self.title_lbl = QLabel(self.tr("Git Terminal & Command Log"), body)
         self.title_lbl.setStyleSheet("font-size: 11px; font-weight: bold;")
         header.addWidget(self.title_lbl)
         header.addStretch(1)
 
-        self.clear_btn = QToolButton(self)
+        self.maximize_btn = QToolButton(body)
+        self.maximize_btn.setText(self.tr("⤢ Maximize"))
+        self.maximize_btn.setToolTip(self.tr("Maximize / restore terminal drawer"))
+        self.maximize_btn.clicked.connect(self.toggle_maximize)
+        header.addWidget(self.maximize_btn)
+
+        self.clear_btn = QToolButton(body)
         self.clear_btn.setText(self.tr("Clear"))
         self.clear_btn.setToolTip(self.tr("Clear log output"))
         self.clear_btn.clicked.connect(lambda _=False: self.clear_log())
         header.addWidget(self.clear_btn)
 
-        self.close_btn = QToolButton(self)
+        self.close_btn = QToolButton(body)
         self.close_btn.setText("×")
         self.close_btn.setIcon(get_icon("close", size=14))
         self.close_btn.setFixedSize(24, 24)
@@ -607,7 +722,7 @@ class GitTerminalDrawer(QFrame):
         layout.addLayout(header)
 
         # Read-only output log
-        self.log_view = QPlainTextEdit(self)
+        self.log_view = QPlainTextEdit(body)
         self.log_view.setReadOnly(True)
         self.log_view.setStyleSheet("font-family: monospace; font-size: 11px;")
         layout.addWidget(self.log_view, 1)
@@ -617,11 +732,11 @@ class GitTerminalDrawer(QFrame):
         input_box.setContentsMargins(0, 0, 0, 0)
         input_box.setSpacing(6)
 
-        self.prompt_lbl = QLabel("$ git", self)
+        self.prompt_lbl = QLabel("$ git", body)
         self.prompt_lbl.setStyleSheet("font-family: monospace; font-weight: bold; font-size: 12px;")
         input_box.addWidget(self.prompt_lbl)
 
-        self.cmd_input = QLineEdit(self)
+        self.cmd_input = QLineEdit(body)
         self.cmd_input.setPlaceholderText(
             self.tr("status, diff, branch, log, fetch… (Enter to run)")
         )
@@ -629,7 +744,125 @@ class GitTerminalDrawer(QFrame):
         input_box.addWidget(self.cmd_input, 1)
 
         layout.addLayout(input_box)
+        self.resize(self.width() or 600, self._current_height)
+        self._connect_settings_registry()
         self._refresh_styles()
+
+    def _connect_settings_registry(self) -> None:
+        reg = peek_settings_registry()
+        if reg is not None and not self._settings_connected:
+            try:
+                reg.setting_changed.connect(
+                    self._on_setting_changed,
+                    type=Qt.ConnectionType.UniqueConnection,
+                )
+                self._settings_connected = True
+            except (RuntimeError, TypeError):
+                self._settings_connected = False
+
+    def _max_drag_height(self) -> int:
+        win = self.window()
+        if win is not None and win is not self and win.height() > 220:
+            return max(220, min(800, int(win.height() * 0.80)))
+        return 800
+
+    def sizeHint(self) -> QSize:
+        base = super().sizeHint()
+        return QSize(base.width(), self._current_height)
+
+    @property
+    def saved_height(self) -> int:
+        return self._saved_height
+
+    def set_preferred_height(
+        self,
+        height_px: int,
+        *,
+        persist: bool = False,
+        emit_signal: bool = False,
+    ) -> None:
+        clamped = max(110, min(800, int(height_px)))
+        if persist and self._is_maximized:
+            self._is_maximized = False
+            self.maximize_btn.setText(self.tr("⤢ Maximize"))
+        self._current_height = clamped
+        if not self._is_maximized:
+            self._saved_height = clamped
+        self.setMaximumHeight(800)
+        self.resize(self.width(), clamped)
+        self.updateGeometry()
+        if persist:
+            self._save_timer.start()
+        if emit_signal:
+            self.height_changed.emit(clamped)
+
+    @Slot(int)
+    def _on_grip_dragged(self, new_h: int) -> None:
+        self._is_maximized = False
+        self.maximize_btn.setText(self.tr("⤢ Maximize"))
+        self.set_preferred_height(new_h, persist=False, emit_signal=True)
+
+    @Slot(int)
+    def _on_grip_released(self, final_h: int) -> None:
+        clamped = max(110, min(800, int(final_h)))
+        self._is_maximized = False
+        self._saved_height = clamped
+        self._current_height = clamped
+        self._save_timer.start()
+        self.height_committed.emit(clamped)
+
+    @Slot()
+    def _persist_saved_height(self) -> None:
+        if not shiboken6.isValid(self):
+            return
+        reg = peek_settings_registry()
+        if reg is not None and shiboken6.isValid(reg):
+            reg.set("ui.terminal_drawer_height_px", self._saved_height)
+
+    @Slot(str, object, object)
+    def _on_setting_changed(self, key: str, value: object, _repo_path: object) -> None:
+        if key != "ui.terminal_drawer_height_px" or not shiboken6.isValid(self):
+            return
+        try:
+            new_h = max(110, min(800, int(value)))
+        except (TypeError, ValueError):
+            return
+        self._saved_height = new_h
+        if not self._is_maximized:
+            self._current_height = new_h
+            self.resize(self.width(), new_h)
+            self.updateGeometry()
+            self.height_changed.emit(new_h)
+
+    @Slot()
+    def toggle_maximize(self) -> None:
+        if not self._is_maximized:
+            self._pre_maximize_height = self._saved_height
+            win = self.window()
+            win_h = (
+                win.height() if (win is not None and win is not self and win.height() > 0) else 700
+            )
+            target_h = max(220, int(win_h * 0.65))
+            self._is_maximized = True
+            self.setMaximumHeight(max(800, target_h))
+            self._current_height = target_h
+            self.maximize_btn.setText(self.tr("⤡ Restore"))
+            self.resize(self.width(), target_h)
+            self.updateGeometry()
+            self.height_changed.emit(target_h)
+        else:
+            self._is_maximized = False
+            restored = self._saved_height or self._pre_maximize_height
+            self.setMaximumHeight(800)
+            self._current_height = restored
+            self.maximize_btn.setText(self.tr("⤢ Maximize"))
+            self.resize(self.width(), restored)
+            self.updateGeometry()
+            self.height_changed.emit(restored)
+
+    def closeEvent(self, event) -> None:
+        self._save_timer.stop()
+        super().closeEvent(event)
 
     @property
     def is_expanded(self) -> bool:
@@ -715,3 +948,5 @@ class GitTerminalDrawer(QFrame):
         self.setStyleSheet(
             f"#GitTerminalDrawer {{ background-color: {bg}; border-top: 1px solid {border}; }}"
         )
+        if hasattr(self, "resize_grip"):
+            self.resize_grip.refresh_theme()

@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Core API Symbol Map (`dev/REPO_MAP_CORE.md`)
 
-> Generated from `src/wrench/` at git HEAD `e06620d` by
+> Generated from `src/wrench/` at git HEAD `623f423` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -14,7 +14,7 @@
 - **Custom Actions & Shortcuts:** `shortcuts.vim_mode_enabled` (`False`), `custom_actions.enabled` (`True`)
 - **Diff & Merge:** `diff.context_lines` (`3`), `diff.ignore_whitespace_mode` (`'none'`), `merge.default_strategy` (`'merge'`), `merge.builtin_3way_tool.enabled` (`True`)
 - **Forges & CI:** `forge.enabled` (`True`), `forge.github.enabled` (`True`), `forge.gitlab.enabled` (`True`), `forge.forgejo.enabled` (`True`), `forge.bitbucket.enabled` (`True`), `forge.ci_badges.enabled` (`True`), `forge.poll_interval_seconds` (`120`), `forge.allow_third_party_entrypoint_plugins` (`True`)
-- **General & UI:** `ui.theme_mode` (`'system'`), `ui.font_size_pt` (`10`), `ui.confirm_destructive_actions` (`True`), `ui.avatars_gravatar` (`False`), `ui.session_state` (`True`), `ui.humor_lines` (`True`), `ui.activity_dock.max_lines` (`500`), `ui.show_cli_preview_in_dialogs` (`True`), `workspace.restore_session_on_startup` (`True`), `ui.settings_view_mode` (`'normal'`), `repo.recent_max_count` (`20`), `repo.auto_discovery.enabled` (`True`), `help.tooltip_mode` (`'beginner_rich'`), `help.tooltip_delay_ms` (`500`), `workspace.named_sessions.enabled` (`True`), `ui.history_three_column_layout` (`True`), `ui.show_context_header_bar` (`True`), `ui.show_empty_state_launchpad` (`True`)
+- **General & UI:** `ui.theme_mode` (`'system'`), `ui.font_size_pt` (`10`), `ui.confirm_destructive_actions` (`True`), `ui.avatars_gravatar` (`False`), `ui.session_state` (`True`), `ui.humor_lines` (`True`), `ui.activity_dock.max_lines` (`500`), `ui.show_cli_preview_in_dialogs` (`True`), `workspace.restore_session_on_startup` (`True`), `ui.settings_view_mode` (`'normal'`), `repo.recent_max_count` (`20`), `repo.auto_discovery.enabled` (`True`), `help.tooltip_mode` (`'beginner_rich'`), `help.tooltip_delay_ms` (`500`), `workspace.named_sessions.enabled` (`True`), `ui.history_three_column_layout` (`True`), `ui.show_context_header_bar` (`True`), `ui.show_empty_state_launchpad` (`True`), `ui.terminal_drawer_height_px` (`220`), `ui.activity_log_height_px` (`160`)
 - **Hooks & Signing:** `hooks.enabled` (`True`), `signing.enabled` (`False`), `signing.format` (`'auto'`), `signing.key_id_or_path` (`''`), `signing.sign_commits_by_default` (`True`), `signing.sign_tags_by_default` (`True`), `signing.gui_askpass_fallback.enabled` (`True`), `signing.verify_badges_in_graph.enabled` (`True`)
 - **Remotes & LFS:** `remote.auto_fetch.enabled` (`True`), `remote.auto_fetch.interval_seconds` (`180`), `remote.pull_default_mode` (`'ff-only'`), `remote.force_push_mode` (`'force-with-lease'`), `remote.prune_on_fetch` (`True`), `lfs.enabled` (`True`), `clone.default_filter_mode` (`'none'`)
 - **Safety & Backups:** `safety.commit_partially_staged_mode` (`'prompt'`), `safety.auto_stage_hook_modifications` (`True`), `safety.precommit_tool_search_paths` (`True`), `safety.pre_op_snapshot.enabled` (`True`), `safety.scheduled_backups.enabled` (`False`), `safety.op_log_undo_enabled` (`True`), `stash.ui.enabled` (`True`), `stash.confirm_before_drop` (`True`), `desktop.system_tray.enabled` (`True`)
@@ -832,20 +832,21 @@
 - `def repair_database(db_path: Path | str) -> sqlite3.Connection` (L46)
 - `def garbage_collect_snapshots(repo_path: Path | str, conn: sqlite3.Connection) -> int` (L67)
 
-### `src/wrench/storage/repo_registry.py` (159 lines)
-- `@dataclass class RepoRecord` (L12)
+### `src/wrench/storage/repo_registry.py` (185 lines)
+- `@dataclass class RepoRecord` (L15)
   - **Fields:** `id: int; path: str; display_name: str; last_branch: str | None; last_opened_at: str | None; is_missing: bool; created_at: str`
-- `def add_repo(conn: sqlite3.Connection, path: str, display_name: str | None = None) -> int` (L34)
-- `def list_repos(conn: sqlite3.Connection) -> list[RepoRecord]` (L60)
-- `def get_repo_by_path(conn: sqlite3.Connection, path: str) -> RepoRecord | None` (L69)
-- `def get_repo_by_id(conn: sqlite3.Connection, repo_id: int) -> RepoRecord | None` (L75)
-- `def remove_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L81)
-- `def touch_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L91)
-- `def update_last_opened(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L108)
-- `def update_last_branch(conn: sqlite3.Connection, path_or_id: str | int, branch: str) -> None` (L112)
-- `def mark_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L127)
-- `def clear_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L136)
-- `def relocate_repo(conn: sqlite3.Connection, old_path_or_id: str | int, new_path: str) -> None` (L146)
+- `def add_repo(conn: sqlite3.Connection, path: str, display_name: str | None = None) -> int` (L37)
+- `def list_repos(conn: sqlite3.Connection) -> list[RepoRecord]` (L63)
+- `def get_repo_by_path(conn: sqlite3.Connection, path: str) -> RepoRecord | None` (L72)
+- `def get_repo_by_id(conn: sqlite3.Connection, repo_id: int) -> RepoRecord | None` (L78)
+- `def remove_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L84)
+- `def touch_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L94)
+- `def update_last_opened(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L111)
+- `def update_last_branch(conn: sqlite3.Connection, path_or_id: str | int, branch: str) -> None` (L115)
+- `def mark_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L130)
+- `def clear_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L139)
+- `def relocate_repo(conn: sqlite3.Connection, old_path_or_id: str | int, new_path: str) -> None` (L149)
+- `def sync_missing_flags(conn: sqlite3.Connection) -> list[RepoRecord]` (L174)
 
 ### `src/wrench/storage/session_storage.py` (98 lines)
 - `def save_session(conn: sqlite3.Connection, session_name: str, repo_paths: list[str] | tuple[str, ...], active_index: int = 0, tabs: list[dict[str, Any]] | tuple[dict[str, Any], ...] = ()) -> None` (L23)
@@ -858,7 +859,7 @@
 - `def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None` (L60)
 - `def delete_setting(conn: sqlite3.Connection, key: str) -> None` (L86)
 
-### `src/wrench/storage/settings_registry.py` (1905 lines)
+### `src/wrench/storage/settings_registry.py` (1927 lines)
 - `class SettingType(str, Enum)` (L26)
 - `class SettingScope(str, Enum)` (L34)
 - `class SettingTier(str, Enum)` (L39)
@@ -866,7 +867,7 @@
   - **Fields:** `key: str; category: str; label: str; description: str; setting_type: SettingType; default: Any; scope: SettingScope = SettingScope.REPO_OVERRIDABLE; choices: tuple[str, ...] = (); min_value: int | None = None; max_value: int | None = None; parent_toggle_key: str | None = None; tier: SettingTier = SettingTier.ADVANCED; requires_restart: bool = False`
 - `@dataclass class SettingDelta` (L62)
   - **Fields:** `change_id: int; timestamp: str; repo_path: str | None; key: str; old_value: Any; new_value: Any; undone: bool = False`
-- `class SettingsRegistry(QObject)` (L1179)
+- `class SettingsRegistry(QObject)` (L1201)
   - **Signals:** `setting_changed = Signal(str, object, object)`
   - `__init__(self, conn: sqlite3.Connection | None = None) -> None`
   - `register(self, spec: SettingSpec) -> None`
@@ -892,8 +893,8 @@
   - `apply_minimalist_local_only_preset(self, repo_path: str | None = None) -> None`
   - `export_json(self, file_path: str | Path) -> None`
   - `import_json(self, file_path: str | Path) -> None`
-- `def peek_settings_registry() -> SettingsRegistry | None` (L1894)
-- `def get_settings_registry(conn: sqlite3.Connection | None = None) -> SettingsRegistry` (L1899)
+- `def peek_settings_registry() -> SettingsRegistry | None` (L1916)
+- `def get_settings_registry(conn: sqlite3.Connection | None = None) -> SettingsRegistry` (L1921)
 
 ### `src/wrench/storage/snapshots.py` (116 lines)
 - `@dataclass class SnapshotRecord` (L10)
@@ -911,8 +912,8 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L235)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L264)
 
-### `src/wrench/ui/main_window.py` (4291 lines)
-- `class MainWindow(QMainWindow)` (L283)
+### `src/wrench/ui/main_window.py` (4503 lines)
+- `class MainWindow(QMainWindow)` (L286)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
   - `restart_snapshot_timer(self) -> None`
@@ -920,7 +921,7 @@
   - `open_settings_at_category(self, category: str, highlight_key: str | None = None, parent_dialog: QWidget | None = None) -> None`
   - `request_restart(self) -> bool`
 
-### `src/wrench/ui/theme.py` (1151 lines)
+### `src/wrench/ui/theme.py` (1203 lines)
 - `def is_dark_theme(widget_or_palette: QWidget | QPalette | None = None) -> bool` (L26)
 - `def create_pastel_light_palette() -> QPalette` (L133)
 - `def create_pastel_dark_palette() -> QPalette` (L156)
@@ -949,6 +950,8 @@
 - `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1079)
 - `def get_avatar_fg_color(is_dark: bool) -> str` (L1086)
 - `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1122)
+- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1159)
+- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1201)
 
 ### `src/wrench/ui/workers.py` (253 lines)
 - `def set_activity_log(log: Any) -> None` (L21)
@@ -966,10 +969,10 @@
 - `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L220)
 - `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L230)
 
-### `src/wrench/watcher/inotify_watcher.py` (667 lines)
-- `def stop_all_active_watchers() -> None` (L214)
-- `class RepoWatcher(QObject)` (L224)
-  - **Signals:** `status_changed = Signal(); adaptive_fallback_activated = Signal(str, str)`
+### `src/wrench/watcher/inotify_watcher.py` (758 lines)
+- `def stop_all_active_watchers() -> None` (L245)
+- `class RepoWatcher(QObject)` (L255)
+  - **Signals:** `status_changed = Signal(); adaptive_fallback_activated = Signal(str, str); repo_missing = Signal(str)`
   - `__init__(self, repo_path: Path | str, on_change = None, parent = None, debounce_ms: int | None = None, settings_registry: SettingsRegistry | None = None)`
   - `status_info(self) -> WatcherStatusInfo`
   - `suspend(self) -> None`
@@ -978,8 +981,8 @@
   - `wait_until_ready(self, timeout: float = 3.0) -> bool`
   - `stop(self) -> None`
 
-### `src/wrench/watcher/polling_fallback.py` (107 lines)
-- `class PollingFallback(QObject)` (L18)
-  - `__init__(self, repo_path: Path, signal: Signal, parent = None, interval_ms: int = 2000, git_dir: Path | None = None)`
+### `src/wrench/watcher/polling_fallback.py` (116 lines)
+- `class PollingFallback(QObject)` (L19)
+  - `__init__(self, repo_path: Path, signal: Signal, parent = None, interval_ms: int = 2000, git_dir: Path | None = None, on_missing: Callable[[], None] | None = None)`
   - `start(self) -> None`
   - `stop(self) -> None`

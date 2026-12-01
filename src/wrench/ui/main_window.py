@@ -54,6 +54,8 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QSizePolicy,
+    QSplitter,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -84,7 +86,7 @@ from wrench.forge.registry import close_avatar_http_client
 from wrench.storage import forge_accounts, get_connection, repo_registry, session_storage, settings
 from wrench.storage.settings_registry import SettingScope, SettingsRegistry, get_settings_registry
 from wrench.ui.dialogs.about_dialog import AboutDialog
-from wrench.ui.dialogs.accounts_dialog import AccountsDialog
+from wrench.ui.dialogs.accounts_dialog import AccountsDialog, AddAccountDialog
 from wrench.ui.dialogs.clone_dialog import CloneDialog
 from wrench.ui.dialogs.discover_repos_dialog import DiscoverReposDialog
 from wrench.ui.dialogs.interactive_rebase_dialog import InteractiveRebaseDialog
@@ -117,6 +119,7 @@ from wrench.ui.theme import (
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
 from wrench.ui.widgets.avatar import clear_author_avatar_cache
 from wrench.ui.widgets.context_header_bar import ContextHeaderBar, GitTerminalDrawer
+from wrench.ui.widgets.repo_switcher_popover import RepoSwitcherItem, RepoSwitcherPopover
 from wrench.ui.widgets.worktree_panel import WorktreePanel
 from wrench.ui.workers import clear_activity_log, run_in_background, set_activity_log
 from wrench.watcher.inotify_watcher import RepoWatcher
@@ -306,6 +309,8 @@ class MainWindow(QMainWindow):
         self._sparse_dialog: SparseCheckoutDialog | None = None
         self._interactive_rebase_dialog: InteractiveRebaseDialog | None = None
         self._active_settings_dialog: QDialog | None = None
+        self._repo_switcher_popover: RepoSwitcherPopover | None = None
+        self._applying_console_splitter: bool = False
         self._sync_status_request_id: int = 0
 
         # 1000ms debounce timer for coalescing auto-save writes
@@ -365,9 +370,12 @@ class MainWindow(QMainWindow):
         _central_layout.addWidget(self.context_header_bar)
 
         self.tab_container = TabContainer(orientation=Qt.Vertical, parent=self)
-        _central_layout.addWidget(self.tab_container)
+        tab_sp = self.tab_container.sizePolicy()
+        tab_sp.setVerticalPolicy(QSizePolicy.Policy.Ignored)
+        self.tab_container.setSizePolicy(tab_sp)
+        self.tab_container.setMinimumHeight(160)
 
-        # Embedded Git Terminal Drawer (VP-2.5)
+        # Embedded Git Terminal Drawer (VP-2.5 / VP-2.6a)
         self.terminal_drawer = GitTerminalDrawer(self)
         self.terminal_drawer.setVisible(False)
         self.terminal_drawer.set_command_runner(self._run_terminal_git_command)
@@ -378,7 +386,19 @@ class MainWindow(QMainWindow):
                 else None
             )
         )
-        _central_layout.addWidget(self.terminal_drawer)
+        self.terminal_drawer.height_changed.connect(self._apply_terminal_drawer_splitter_height)
+
+        self.workspace_console_splitter = QSplitter(Qt.Orientation.Vertical, self)
+        self.workspace_console_splitter.setChildrenCollapsible(False)
+        self.workspace_console_splitter.setHandleWidth(4)
+        self.workspace_console_splitter.addWidget(self.tab_container)
+        self.workspace_console_splitter.addWidget(self.terminal_drawer)
+        self.workspace_console_splitter.setStretchFactor(0, 1)
+        self.workspace_console_splitter.setStretchFactor(1, 0)
+        self.workspace_console_splitter.splitterMoved.connect(
+            self._on_workspace_console_splitter_moved
+        )
+        _central_layout.addWidget(self.workspace_console_splitter, 1)
 
         QShortcut(QKeySequence("Ctrl+`"), self, activated=self._toggle_terminal_drawer)
         QShortcut(QKeySequence("Ctrl+~"), self, activated=self._toggle_terminal_drawer)
@@ -944,6 +964,13 @@ class MainWindow(QMainWindow):
             self._activity_dock.set_max_lines(
                 self._settings_registry.get_int("ui.activity_dock.max_lines")
             )
+            self._activity_dock.set_preferred_height(
+                self._settings_registry.get_int("ui.activity_log_height_px")
+            )
+        if hasattr(self, "terminal_drawer"):
+            self.terminal_drawer.set_preferred_height(
+                self._settings_registry.get_int("ui.terminal_drawer_height_px")
+            )
 
         if self._settings_registry.has_explicit_setting("ui.font_size_pt"):
             self._apply_font_size_pt(self._settings_registry.get_int("ui.font_size_pt"))
@@ -1096,6 +1123,12 @@ class MainWindow(QMainWindow):
                 self.history_tab.refresh_theme()
             if hasattr(self, "_activity_dock") and shiboken6.isValid(self._activity_dock):
                 self._activity_dock.refresh_theme()
+            if hasattr(self, "terminal_drawer") and shiboken6.isValid(self.terminal_drawer):
+                self.terminal_drawer._refresh_styles()
+            if getattr(self, "_repo_switcher_popover", None) is not None and shiboken6.isValid(
+                self._repo_switcher_popover
+            ):
+                self._repo_switcher_popover.apply_theme()
             self._apply_status_bar_theme()
             seen_dlgs: set[int] = set()
             candidates: list[Any] = [
@@ -1226,6 +1259,8 @@ class MainWindow(QMainWindow):
         self._interactive_rebase_dialog = None
         self._close_dialog_safely(getattr(self, "_active_settings_dialog", None))
         self._active_settings_dialog = None
+        self._close_dialog_safely(getattr(self, "_repo_switcher_popover", None))
+        self._repo_switcher_popover = None
         for child_dlg in list(self.findChildren(QDialog)):
             self._close_dialog_safely(child_dlg)
 
@@ -1373,6 +1408,7 @@ class MainWindow(QMainWindow):
             self._watcher.status_changed.connect(self.history_tab.refresh)
             self._watcher.status_changed.connect(self.snapshots_panel.refresh_if_visible)
             self._watcher.adaptive_fallback_activated.connect(self._on_watcher_mode_changed)
+            self._watcher.repo_missing.connect(self._on_active_repo_missing)
             self._watcher.start()
             watcher_status = getattr(self._watcher, "status_info", None)
             if isinstance(getattr(watcher_status, "mode", None), str):
@@ -1774,48 +1810,164 @@ class MainWindow(QMainWindow):
 
         self._start_directory_discovery(Path(dir_path))
 
-    def _on_repo_selector_menu(self) -> None:
-        """Show a dropdown menu of known repositories below the repo context cell."""
-        menu = QMenu(self)
-
-        repos = repo_registry.list_repos(self._conn)
+    def _build_repo_switcher_items(self) -> list[RepoSwitcherItem]:
+        """Synchronize missing flags and build items for RepoSwitcherPopover."""
+        repos = repo_registry.sync_missing_flags(self._conn)
         current_path = str(self._current_repo.path) if self._current_repo else None
+        open_paths: set[str] = set()
+        if current_path:
+            open_paths.add(current_path)
+        if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
+            for idx in range(self.tab_container.count()):
+                meta = self.tab_container.tab_metadata(idx)
+                if meta and meta.repo_path:
+                    open_paths.add(meta.repo_path)
 
+        items: list[RepoSwitcherItem] = []
         for rec in repos:
-            if rec.is_missing:
-                continue
-            if not Path(rec.path).exists():
-                try:
-                    repo_registry.mark_missing(self._conn, rec.id)
-                except Exception as mark_err:
-                    logger.debug("Could not mark deleted repo missing: %s", mark_err)
-                continue
-            action = menu.addAction(
-                getattr(rec, "display_name", None)
-                or getattr(rec, "name", None)
-                or Path(rec.path).name
+            is_active = bool(current_path and _same_repo_path(rec.path, current_path))
+            is_open = is_active or any(_same_repo_path(rec.path, op) for op in open_paths)
+            forge_provider: str | None = None
+            try:
+                links = forge_accounts.list_links_for_repo(self._conn, rec.id)
+                if links:
+                    acc = forge_accounts.get_account_full(self._conn, links[0].forge_account_id)
+                    if acc is not None:
+                        forge_provider = acc.provider
+            except Exception as exc:
+                logger.debug("Repo forge badge lookup skipped for %s: %s", rec.path, exc)
+            items.append(
+                RepoSwitcherItem(
+                    record=rec,
+                    is_active=is_active,
+                    is_open=is_open,
+                    forge_provider=forge_provider,
+                )
             )
-            action.setCheckable(True)
-            if current_path and str(Path(rec.path).resolve()) == str(Path(current_path).resolve()):
-                action.setChecked(True)
-            repo_path = rec.path
-            action.triggered.connect(lambda checked, p=repo_path: self._switch_to_repo(p))
+        return items
 
-        menu.addSeparator()
-        act_open = menu.addAction(self.tr("Open Folder…"))
-        act_open.triggered.connect(self._on_open_repo)
-        act_clone = menu.addAction(self.tr("Clone Repository…"))
-        act_clone.triggered.connect(self._on_clone_repo)
+    def _on_repo_selector_menu(self) -> None:
+        """Show Catppuccin RepoSwitcherPopover below the repo context cell."""
+        items = self._build_repo_switcher_items()
+        pop = self._repo_switcher_popover
+        if pop is None or not shiboken6.isValid(pop):
+            pop = RepoSwitcherPopover(self)
+            pop.repo_selected.connect(self._switch_to_repo)
+            pop.repo_locate_requested.connect(self._locate_missing_repo)
+            pop.repo_remove_requested.connect(self._remove_missing_repo)
+            pop.open_folder_requested.connect(self._on_open_repo)
+            pop.clone_repo_requested.connect(self._on_clone_repo)
+            pop.discover_repos_requested.connect(self._on_discover_repos_folder)
+            pop.assisted_setup_requested.connect(self._on_assisted_setup)
+            self._repo_switcher_popover = pop
 
+        multi_repo_enabled = self._settings_registry.is_enabled("ui.multi_repo_workspace.enabled")
+        self._repo_switcher_popover.set_items(items, multi_repo_enabled=multi_repo_enabled)
         cell = getattr(self.context_header_bar, "cell_repo", None)
-        if cell is not None:
-            pos = cell.mapToGlobal(cell.rect().bottomLeft())
-            menu.exec(pos)
-        else:
-            menu.exec(QCursor.pos())
+        self._repo_switcher_popover.popup_below(cell)
+
+    @Slot(str)
+    def _on_active_repo_missing(self, repo_path: str) -> None:
+        """Handle live disappearance of the currently open repository directory."""
+        if not self._is_alive():
+            return
+        if not self._current_repo or not _same_repo_path(self._current_repo.path, repo_path):
+            return
+        try:
+            repo_registry.mark_missing(self._conn, repo_path)
+        except Exception as mark_err:
+            logger.debug("Could not mark missing active repo '%s': %s", repo_path, mark_err)
+        if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
+            self.context_header_bar.cell_repo.set_repo_name(f"⚠️ {Path(repo_path).name} (missing)")
+        self._prompt_missing_repo_recovery(repo_path)
+
+    def _prompt_missing_repo_recovery(self, repo_path: str, *, error_text: str = "") -> None:
+        """Show non-silent recovery dialog for a missing, moved, or unreadable repo."""
+        detail = f"\n\nDetails: {error_text}" if error_text else ""
+        reply = QMessageBox.warning(
+            self,
+            self.tr("Repository Missing or Unavailable"),
+            self.tr(
+                f"The repository at '{repo_path}' was moved, deleted, or cannot be opened.\n"
+                "Choose Open to locate its moved folder, Discard to remove it from Wrench, "
+                "or Cancel to keep it flagged as missing."
+                f"{detail}"
+            ),
+            (
+                QMessageBox.StandardButton.Open
+                | QMessageBox.StandardButton.Discard
+                | QMessageBox.StandardButton.Cancel
+            ),
+            QMessageBox.StandardButton.Open,
+        )
+        if reply == QMessageBox.StandardButton.Open:
+            self._locate_missing_repo(repo_path)
+        elif reply == QMessageBox.StandardButton.Discard:
+            self._remove_missing_repo(repo_path)
+
+    @Slot(str)
+    def _locate_missing_repo(self, old_path: str) -> None:
+        """Prompt user to locate a moved repository directory and validate via core.engine."""
+        new_dir = QFileDialog.getExistingDirectory(self, self.tr("Locate Repository"))
+        if not new_dir:
+            return
+        try:
+            opened_repo = engine.open_repo(new_dir)
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                self.tr("Invalid Repository"),
+                self.tr(f"'{new_dir}' is not a valid Git repository: {exc}"),
+            )
+            return
+        repo_registry.relocate_repo(self._conn, old_path, new_dir)
+        self.changes_tab.load_repos(select_path=new_dir, opened_repo=opened_repo)
+
+    @Slot(str)
+    def _remove_missing_repo(self, repo_path: str) -> None:
+        """Remove a missing or unwanted repository from the registry and recover active view."""
+        repo_registry.remove_repo(self._conn, repo_path)
+        if self._current_repo and _same_repo_path(self._current_repo.path, repo_path):
+            remaining = [
+                r for r in repo_registry.sync_missing_flags(self._conn) if not r.is_missing
+            ]
+            if remaining:
+                self.changes_tab.load_repos(select_path=remaining[0].path)
+            else:
+                self._current_repo = None
+                self.restart_snapshot_timer()
+                if self._watcher:
+                    self._watcher.stop()
+                    self._watcher = None
+                self.changes_tab.load_repos(auto_open=False)
+                self.history_tab.set_repo(None)
+                self.snapshots_panel.set_repo(None)
+                if hasattr(self, "context_header_bar"):
+                    self.context_header_bar.update_repo(None)
+        elif hasattr(self, "changes_tab"):
+            current_p = str(self._current_repo.path) if self._current_repo else None
+            self.changes_tab.load_repos(select_path=current_p, auto_open=bool(current_p))
+
+    @Slot()
+    def _on_discover_repos_folder(self) -> None:
+        dir_path = QFileDialog.getExistingDirectory(
+            self, self.tr("Select Folder to Scan for Repositories")
+        )
+        if dir_path:
+            self._start_directory_discovery(Path(dir_path))
+
+    @Slot()
+    def _on_assisted_setup(self) -> None:
+        dlg = AddAccountDialog(self, initial_page=1)
+        try:
+            dlg.exec()
+        finally:
+            self._close_dialog_safely(dlg)
+        if self._is_alive():
+            self._refresh_forge_tabs()
 
     def _switch_to_repo(self, path: str) -> None:
-        """Switch the active repository to the given path, pruning stale/deleted worktrees."""
+        """Switch the active repository to the given path, recovering cleanly on failure."""
         if not Path(path).exists():
             try:
                 repo_registry.mark_missing(self._conn, path)
@@ -1828,13 +1980,19 @@ class MainWindow(QMainWindow):
                     logger.debug("Worktree prune skipped after missing path: %s", prune_err)
                 if hasattr(self, "worktree_panel"):
                     self.worktree_panel.refresh()
-            self.changes_tab.load_repos(select_path=path)
+            self._prompt_missing_repo_recovery(path)
             return
         try:
             opened_repo = engine.open_repo(path)
             self.changes_tab.load_repos(select_path=path, opened_repo=opened_repo)
         except Exception as exc:
-            logger.debug("Failed switching to repo %s: %s", path, exc)
+            logger.warning("Failed switching to repo %s: %s", path, exc)
+            if isinstance(exc, WrenchRepoNotFoundError):
+                try:
+                    repo_registry.mark_missing(self._conn, path)
+                except Exception as mark_err:
+                    logger.debug("Could not mark missing repo '%s': %s", path, mark_err)
+            self._prompt_missing_repo_recovery(path, error_text=str(exc))
 
     def _start_directory_discovery(self, root_path: Path) -> None:
         self._discovery_cancel_event = threading.Event()
@@ -2306,10 +2464,44 @@ class MainWindow(QMainWindow):
         else:
             self._on_fetch_remote()
 
+    @Slot(int)
+    def _apply_terminal_drawer_splitter_height(self, target_h: int) -> None:
+        """Synchronize workspace_console_splitter pane sizes with terminal drawer height."""
+        if (
+            not hasattr(self, "workspace_console_splitter")
+            or not hasattr(self, "terminal_drawer")
+            or not self.terminal_drawer.isVisible()
+        ):
+            return
+        total_h = self.workspace_console_splitter.height()
+        if total_h <= 0:
+            total_h = max(480, self.height() - 100)
+        clamped_h = max(110, min(max(110, total_h - 160), int(target_h)))
+        self._applying_console_splitter = True
+        try:
+            self.workspace_console_splitter.setSizes([max(160, total_h - clamped_h), clamped_h])
+        finally:
+            self._applying_console_splitter = False
+
+    @Slot(int, int)
+    def _on_workspace_console_splitter_moved(self, _pos: int, _index: int) -> None:
+        if (
+            self._applying_console_splitter
+            or not hasattr(self, "terminal_drawer")
+            or not self.terminal_drawer.isVisible()
+        ):
+            return
+        sizes = self.workspace_console_splitter.sizes()
+        if len(sizes) >= 2 and sizes[1] >= 110:
+            self.terminal_drawer.set_preferred_height(sizes[1], persist=True, emit_signal=False)
+
     def _toggle_terminal_drawer(self) -> None:
         """Toggle visibility of the embedded git terminal drawer."""
         if hasattr(self, "terminal_drawer"):
             self.terminal_drawer.toggle()
+            if self.terminal_drawer.isVisible():
+                saved_term_h = self._settings_registry.get_int("ui.terminal_drawer_height_px")
+                self._apply_terminal_drawer_splitter_height(saved_term_h)
             if hasattr(self, "context_header_bar"):
                 self.context_header_bar.quick_actions.set_terminal_active(
                     self.terminal_drawer.isVisible()
@@ -3527,6 +3719,23 @@ class MainWindow(QMainWindow):
                 self.menu_workspace_sessions
             ):
                 self.menu_workspace_sessions.menuAction().setVisible(bool(value))
+        elif key == "ui.terminal_drawer_height_px":
+            if hasattr(self, "terminal_drawer") and shiboken6.isValid(self.terminal_drawer):
+                try:
+                    new_h = int(value)
+                except (TypeError, ValueError):
+                    return
+                if not getattr(self.terminal_drawer, "_is_maximized", False):
+                    self.terminal_drawer.set_preferred_height(new_h)
+                    self._apply_terminal_drawer_splitter_height(new_h)
+        elif key == "ui.activity_log_height_px":
+            if hasattr(self, "_activity_dock") and shiboken6.isValid(self._activity_dock):
+                try:
+                    new_h = int(value)
+                except (TypeError, ValueError):
+                    return
+                if not getattr(self._activity_dock, "_is_maximized", False):
+                    self._activity_dock.set_preferred_height(new_h)
 
     @Slot(str, str)
     def _on_watcher_mode_changed(self, mode: str, reason: str) -> None:

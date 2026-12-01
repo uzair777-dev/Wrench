@@ -458,6 +458,7 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 | `src/wrench/ui/dialogs/interactive_rebase_dialog.py` | **NEW (v2)** | `VP-2` (§6.16 Drag-and-Drop Interactive Rebase UI) |
 | `src/wrench/ui/widgets/repo_switcher_popover.py` | **NEW (v2)** | `VP-2.6a` (§6.30 Catppuccin Repo Switcher Popover & Live Missing-Repo Recovery) |
 | `src/wrench/ui/tabs/repo_launchpad_tab.py` | **NEW (v2)** | `VP-2.6b` (§6.30 Dedicated Per-Repo GitKraken-Style Overview Launchpad Tab) |
+| `src/wrench/ui/recovery/busy_dialog.py` | **EXTEND (v2)** | `VP-2.6c` (§6.30 Real Phase-Weighted Progress Telemetry Bar & Collapsible `[▾ View Detailed Logs]` Live Stream Dropdown) |
 | `src/wrench/ui/widgets/worktree_panel.py` | **NEW (v2)** | `VP-3` (§6.17 Worktree Sidebar & Bare-Repo Worktree Hub) |
 | `src/wrench/ui/widgets/submodule_panel.py` | **NEW (v2)** | `VP-4` (§6.3 Submodules Panel & Dirty Badges) |
 | `src/wrench/ui/widgets/coauthor_input.py` | **NEW (v2)** | `VP-5` (§3.1 Co-Author Pill Completer) |
@@ -496,7 +497,7 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 - **Step 28 (`VP-1`):** Build `CliCommandPreviewBar` (§5.3), `ResetModeDialog` (§6.15), and multi-select Cherry-Pick/Revert context menus in `HistoryTab`.  
 - **Step 29 (`VP-2`):** Build `InteractiveRebaseDialog` (§6.16) with drag-and-drop row reordering and inline message editor.  
 - **Step 30 (`VP-3`):** Build `WorktreePanel` and Bare-Repo Worktree Hub (§6.17) \+ Workspace Sessions menu (§1.2).  
-- **Step 30b (`VP-2.6a` & `VP-2.6b`):** Build Catppuccin `RepoSwitcherPopover` with proactive missing-repo recovery, drag-resizable `GitTerminalDrawer` / `ActivityLogBar` console splitter, clean-state `select_all_cb` hide guard, multi-repository workspace sessions with circular-bracket `(repo-name)` tab badges, and dedicated per-repo `RepoLaunchpadTab` (§6.30).  
+- **Step 30b (`VP-2.6a`, `VP-2.6b`, `VP-2.6c`):** Build Catppuccin `RepoSwitcherPopover` with proactive missing-repo recovery, drag-resizable `GitTerminalDrawer` / `ActivityLogBar` console splitter, clean-state `select_all_cb` hide guard, multi-repository workspace sessions with circular-bracket `(repo-name)` tab badges, dedicated per-repo `RepoLaunchpadTab`, real phase-weighted `BusyOperationDialog` progress bar with collapsible `[▾ View Detailed Logs]` live stream dropdown, and `wrench-debug --detailed` full-system diagnostic flight recorder (§6.30).  
 - **Step 31 (`VP-4`):** Build `SubmodulePanel` (§6.3) with dirty badges and double-click-to-open-tab.  
 - **Step 32 (`VP-5`):** Build `CoAuthorInputWidget` and Commit Template selector in `ChangesTab` (§3.1).  
 - **Step 33 (`VP-6`):** Build `PRReviewOverlayWidget` and `CILogDrawer` with 5,000-line ring buffer (`OPT-5`, §6.18).  
@@ -652,6 +653,12 @@ Positioned in `MainWindow` directly below the workspace tab bar (`height: 48px`,
 * **Issues (`IssueDetailTab`):** Fits in-page; replaces read-only `desc_viewer` with full `ConversationTimelineWidget` + bottom `CommentComposerWidget`.
 * **Pull Requests (`PRDetailTab`):** Provides a segmented switcher between `[💬 Conversation & Timeline (N)]` and `[📝 Files Changed & Inline Diff (M)]`, plus a **`[↗ Open Conversation in Separate Tab]`** button that pops the PR conversation into its own `💬 PR #<id> (<repo>)` tab so users can view PR diffs and PR discussion side-by-side.
 * **Commits (`CommitDetailPanel` ➔ `CommitConversationTab`):** Because `HistoryTab`'s 3rd column (`CommitDetailPanel`) cannot fit a conversation stream alongside the changed files table and commit diff, clicking **`[💬 Discussion (N) ↗]`** in `CommitDetailPanel` always opens a dedicated **`CommitConversationTab`** (`💬 Commit <short_sha> (<repo>)`) with the full commit comment thread, line-anchored commit diff comments, and in-app reply composer.
+
+#### 6. Real Phase-Weighted Progress Telemetry Bar & Collapsible Live Log Dropdown (`src/wrench/ui/recovery/busy_dialog.py` — `VP-2.6c`, `FR-11.13`)
+* Upgrades `BusyOperationDialog` from an indeterminate/single-int progress bar to a real multi-phase Git telemetry dialog driven by `ProgressEvent`:
+  * **Primary Progress Bar (`self.progress_bar`):** Displays real phase-weighted `0..100%` completion across Git's full pipeline (`Enumerating/Counting 0–10%` ➔ `Compressing 10–20%` ➔ `Receiving 20–75%` ➔ `Resolving deltas 75–92%` ➔ `Updating files 92–100%` for clone/fetch/pull; `Counting` ➔ `Compressing` ➔ `Writing objects 35–88%` ➔ `Resolving deltas` for push; exact `(current / total)` fraction for rebase, cherry-pick, revert, LFS, and batch push) with monotonic high-water clamping so the bar never jumps backwards.
+  * **Live Telemetry Readout Row:** Left label shows active stage and exact object count (`"Receiving objects: 1,420 / 2,119 (67%)"`); right label shows transferred bytes, live speed, and elapsed time (`"18.40 MiB · 12.15 MiB/s · 00:04.2"`).
+  * **Collapsible Detailed Logs Dropdown (`[▸ View Detailed Logs (N lines)]` / `[▾ Hide Detailed Logs]`):** Expands a Catppuccin Crust (`#11111b`) `QPlainTextEdit` (`maximumBlockCount=5000`, `50ms` batch-flushed per `OPT-5`) streaming every live redacted `git` stderr/stdout line with timestamps and a `[Copy Logs]` button. Automatically expands on warning/error when `ui.progress_dialog_auto_expand_logs_on_error` is `True`.
 
 
 ---

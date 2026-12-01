@@ -255,7 +255,7 @@ def test_no_silent_exception_pass_in_src():
 | **VP-1** (Stage 2\) | `FR-2.4`, `FR-3.4` · `§1.4`, `§5.3`, `§6.15`, `Step 28` | `core/read_ops.py`, `core/write_ops.py`, `ui/widgets/cli_preview_bar.py`, `ui/dialogs/reset_dialog.py` | Cached worktree `gitdir`, `SEC-1` `--` delimiters, `SEC-3` CLI preview redaction | `pytest tests/core/test_cherry_pick_revert.py tests/ui/test_reset_and_sequencer_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-2** (Stage 2\) | `FR-3.5`, `FR-10.1` · `§6.16`, `Step 29` | `core/rebase_sequencer.py`, `core/rebase_editor_helper.py`, `ui/dialogs/interactive_rebase_dialog.py` | Bounded `1000`\-commit walk, `SEC-4` `0o600` temp sequence files | `pytest tests/core/test_interactive_rebase.py tests/ui/test_interactive_rebase_dialog.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-2.5** (Stage 2\) | `FR-3.16`, `FR-3.17`, `FR-11.7`–`11.11` · `§6.29` | `ui/icons.py`, `ui/theme.py`, `ui/widgets/context_header_bar.py`, `ui/changes_view.py`, `ui/history_view.py` | `OPT-11` (`QStyledItemDelegate` graph painting, 128-entry avatar LRU, 32 MB `libgit2` cache cap) | `pytest tests/unit/test_vp25_graph_and_sync.py tests/ui/test_vp25_visual_identity.py tests/unit/test_no_shortcuts_guard.py` |
-| **VP-2.6** (Stage 2\) | `FR-1.19`, `FR-1.20`, `FR-11.12` · `§6.30`, `Step 30b` | `ui/widgets/repo_switcher_popover.py`, `ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py`, `ui/tabs/changes_tab.py`, `ui/widgets/context_header_bar.py`, `ui/widgets/activity_log.py`, `ui/main_window.py` | Proactive missing-repo filesystem sync, drag-resizable console `QSplitter`, clean-state `select_all_cb` hide guard, multi-repo `RepoWorkspaceSession` & `(repo-name)` tab badges | `pytest tests/ui/test_repo_switcher_and_console_ui.py tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_no_shortcuts_guard.py` |
+| **VP-2.6** (Stage 2\) | `FR-1.19`, `FR-1.20`, `FR-11.12`–`11.14` · `§6.30`, `Step 30b` | `ui/widgets/repo_switcher_popover.py`, `ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py`, `ui/tabs/changes_tab.py`, `ui/widgets/context_header_bar.py`, `ui/widgets/activity_log.py`, `ui/recovery/busy_dialog.py`, `ui/workers.py`, `core/write_ops.py`, `core/detailed_telemetry.py`, `app.py`, `ui/main_window.py` | Proactive missing-repo filesystem sync, drag-resizable console `QSplitter`, clean-state `select_all_cb` hide guard, multi-repo `RepoWorkspaceSession` & `(repo-name)` tab badges, real phase-weighted progress bar + collapsible log drawer, zero-overhead `--detailed` telemetry flight recorder | `pytest tests/ui/test_repo_switcher_and_console_ui.py tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_progress_and_detailed_debug.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-3** (Stage 2\) | `FR-1.13`, `FR-1.15`, `FR-1.17` · `§2.1`, `§6.17`, `Step 30` | `core/worktrees.py`, `ui/widgets/worktree_panel.py` | `OPT-6` worker tokens, shared parent ODB cache across worktrees | `pytest tests/core/test_worktrees.py tests/ui/test_worktree_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-4** (Stage 2\) | `FR-1.14` · `§6.3`, `Step 31` | `core/submodules.py`, `ui/widgets/submodule_panel.py` | `< 0.1ms` `.gitmodules` existence check before subprocess spawn | `pytest tests/unit/test_submodules.py tests/ui/test_submodule_panel.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-5** (Stage 2\) | `FR-2.5`, `FR-2.6` · `§3.1`, `Step 32` | `core/commit_helpers.py`, `ui/widgets/coauthor_input.py` | `HEAD`\-OID-cached contributor list in memory | `pytest tests/core/test_commit_helpers.py tests/ui/test_commit_templates_coauthors.py tests/unit/test_no_shortcuts_guard.py` |
@@ -291,7 +291,7 @@ def test_no_silent_exception_pass_in_src():
 | **VP-1** | Multi-Commit Cherry-Pick, Revert, Visual Reset Mode Picker & True Undo Commit Engine | `FR-2.4`, `FR-2.13`, `FR-3.4` | `src/wrench/core/read_ops.py`, `src/wrench/core/write_ops.py`, `src/wrench/ui/dialogs/reset_dialog.py`, `src/wrench/ui/widgets/undo_toast.py` |
 | **VP-2** | Visual Interactive Rebase & Drag-to-Reorder | `FR-3.5`, `FR-10.1` | `src/wrench/core/rebase_sequencer.py`, `src/wrench/ui/dialogs/interactive_rebase_dialog.py` |
 | **VP-2.5** | Signature Visual Identity, SVG Vector Icon Engine, 4-Cell Context Bar, Launchpad & 3-Column Neon Graph IDE | `FR-3.16`, `FR-3.17`, `FR-11.7`–`11.11` | `src/wrench/ui/icons.py`, `src/wrench/ui/theme.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/changes_view.py`, `src/wrench/ui/history_view.py` |
-| **VP-2.6** | Rich Repo Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges) & Dedicated Per-Repo Launchpad Tab | `FR-1.19`, `FR-1.20`, `FR-11.12` | `src/wrench/ui/widgets/repo_switcher_popover.py`, `src/wrench/ui/tabs/repo_launchpad_tab.py`, `src/wrench/ui/tabs/tab_bar.py`, `src/wrench/ui/tabs/changes_tab.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/widgets/activity_log.py`, `src/wrench/ui/main_window.py` |
+| **VP-2.6** | Rich Repo Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges), Dedicated Per-Repo Launchpad Tab, Real Multi-Phase Progress Bar (with Log Dropdown) & `wrench-debug --detailed` Flight Recorder | `FR-1.19`, `FR-1.20`, `FR-11.12`–`11.14` | `src/wrench/ui/widgets/repo_switcher_popover.py`, `src/wrench/ui/tabs/repo_launchpad_tab.py`, `src/wrench/ui/tabs/tab_bar.py`, `src/wrench/ui/tabs/changes_tab.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/widgets/activity_log.py`, `src/wrench/ui/recovery/busy_dialog.py`, `src/wrench/ui/workers.py`, `src/wrench/core/detailed_telemetry.py`, `src/wrench/ui/main_window.py` |
 | **VP-3** | Git Worktrees UI, Bare-Hub Mode & Cross-Worktree Operations | `FR-1.13`, `FR-1.15`, `FR-1.17` | `src/wrench/core/worktrees.py`, `src/wrench/ui/widgets/worktree_panel.py` |
 | **VP-4** | Git Submodules Lifecycle & Batch Sync Manager | `FR-1.14` | `src/wrench/core/submodules.py`, `src/wrench/ui/widgets/submodule_panel.py` |
 | **VP-5** | Commit Message Templates & Co-Authors Autocomplete UI | `FR-2.5`, `FR-2.6` | `src/wrench/core/commit_helpers.py`, `src/wrench/ui/widgets/coauthor_input.py` |
@@ -383,7 +383,7 @@ run `python3 scripts/generate_repo_map.py` to keep both symbol maps 100% synced.
 | `VP-16` | **Completed** | Do not touch `core/sparse_checkout.py`, `ui/dialogs/sparse_checkout_dialog.py`. |
 | `VP-18` | **Completed** | Do not break `core/signing_ops.py`, `credentials/signing_askpass.py`, or signature badges in `history_tab.py`. |
 | `VP-4`, `VP-7`, `VP-11`, `VP-12`, `VP-14`, `VP-21`, `VP-22` | **Partially Built in v1** | Read that phase's `Step 0b`. REUSE existing code; never create parallel duplicates. |
-| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-2.6a`** (Rich `RepoSwitcherPopover` w/ Live Missing-Repo Recovery, Adjustable Terminal/Activity Console Splitter & Clean-State `select_all_cb` Hide Guard) -> **`VP-2.6b`** (Multi-Repo Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Labels & Dedicated `RepoLaunchpadTab`) -> **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
+| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-2.6a`** (Rich `RepoSwitcherPopover` w/ Live Missing-Repo Recovery, Adjustable Terminal/Activity Console Splitter & Clean-State `select_all_cb` Hide Guard) -> **`VP-2.6b`** (Multi-Repo Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Labels & Dedicated `RepoLaunchpadTab`) -> **`VP-2.6c`** (Real Phase-Weighted Progress Bar with Expandable Live Log Dropdown & `wrench-debug --detailed` Full-System Flight Recorder) -> **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
 | **v2.0 Remaining Polish** | **Second Wave** | `VP-4`, `VP-12`, `VP-21`, `VP-19`, `VP-17`, `VP-5`, `VP-13`, `VP-14`, `VP-15`, `VP-24`. |
 | **Post-v2.0 (`v2.5+` Ecosystem)** | **Deferred Until After v2.0 Launch** | `VP-9` (SourceForge & Custom Domains), `VP-25` (5-Stage Multi-Mirror DAG), `VP-26` (6 Extended Forges). |
 
@@ -869,13 +869,14 @@ class RebaseTodoEntry:
 
 ---
 
-## VP-2.6 — Rich Repository Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges) & Dedicated Per-Repo Launchpad Tab (`FR-1.19`, `FR-1.20`, `FR-11.12`)
+## VP-2.6 — Rich Repository Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges), Dedicated Per-Repo Launchpad Tab, Real Progress Bar (with Log Dropdown) & `wrench-debug --detailed` Flight Recorder (`FR-1.19`, `FR-1.20`, `FR-11.12`–`11.14`)
 
-**Why this position:** Directly upgrades `VP-2.5`'s top context bar, tab shell, console drawers, and launchpad based on live desktop UI inspection, turning Wrench from a single-repo window with a stock OS `QMenu` dropdown into a true multi-repository IDE shell.
-**Implements:** `FR-1.19`, `FR-1.20`, `FR-11.12`, `ui-planning.md §6.30`, `§8 Step 30b`.
-**Split into Two Atomic Sub-Phases for Fast/Lower-Tier Models (`VP-2.6a` and `VP-2.6b`):**
+**Why this position:** Directly upgrades `VP-2.5`'s top context bar, tab shell, console drawers, launchpad, progress feedback, and diagnostic observability based on live desktop UI inspection, turning Wrench from a single-repo window into a multi-repository IDE shell with real streaming progress and total diagnostic visibility.
+**Implements:** `FR-1.19`, `FR-1.20`, `FR-11.12`, `FR-11.13`, `FR-11.14`, `ui-planning.md §6.30`, `§8 Step 30b`.
+**Split into Three Atomic Sub-Phases for Fast/Lower-Tier Models (`VP-2.6a`, `VP-2.6b`, and `VP-2.6c`):**
 - **`VP-2.6a` (Steps 1–3):** Clean-State `select_all_cb` Auto-Hide Guard (`ChangesTab`), Drag-Resizable In-App Console Splitter (`GitTerminalDrawer` + `ActivityLogBar`), and Catppuccin `RepoSwitcherPopover` with Proactive Missing-Repo Live Sync & Recovery (zero silent failures).
 - **`VP-2.6b` (Steps 4–6):** Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), Circular-Bracket `(repo-name)` Badges on Every Tab (`TabContainer` / `TabButton`), and Dedicated Per-Repo GitKraken-Style `RepoLaunchpadTab`.
+- **`VP-2.6c` (Steps 7–8):** Real Multi-Phase Git Progress Telemetry Bar with Expandable Live Log Dropdown (`ProgressEvent`, phase-weighted `parse_git_progress_event`, `_Dispatcher` event forwarding, and `BusyOperationDialog` log drawer) AND `wrench-debug --detailed` Full-System Diagnostic Flight Recorder (`src/wrench/core/detailed_telemetry.py`).
 
 **Feature Toggle & Preference Keys (`SettingsRegistry` — `src/wrench/storage/settings_registry.py`):**
 * `ui.terminal_drawer_height_px` (`INT`, default `220`, min `110`, max `800`, category `"General & UI"`, label `"Embedded Git Terminal drawer height (px)"`)
@@ -883,6 +884,7 @@ class RebaseTodoEntry:
 * `ui.tabs_show_repo_name_mode` (`CHOICE`, default `"always"`, choices `["always", "when_multiple_repos_open", "never"]`, category `"General & UI"`, label `"Show repository name in circular brackets (repo) on workspace tabs"`)
 * `ui.multi_repo_workspace.enabled` (`BOOL`, default `True`, category `"General & UI"`, label `"Allow opening multiple repositories simultaneously across workspace tabs"`)
 * `ui.repo_launchpad_tab.enabled` (`BOOL`, default `True`, category `"General & UI"`, label `"Show dedicated per-repository Launchpad overview tab"`)
+* `ui.progress_dialog_auto_expand_logs_on_error` (`BOOL`, default `True`, category `"General & UI"`, label `"Automatically expand detailed log dropdown in progress dialog on warning or error"`)
 
 ### Step 0 — Repo-state reconciliation
 
@@ -1098,6 +1100,132 @@ class RebaseTodoEntry:
      - Stops and disposes `session.watcher`, closes all tabs in `self.tab_container` with `meta.repo_path == repo_path`, removes `repo_path` from `self._repo_sessions`, and activates the next remaining open repository session.
 - **Completion Gate (`VP-2.6b`):** `pytest tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_no_shortcuts_guard.py`
 
+---
+
+### Sub-Phase `VP-2.6c` — Real Multi-Phase Git Progress Telemetry Bar (with Expandable Detailed Log Dropdown) & `wrench-debug --detailed` Full-System Flight Recorder (`FR-11.13`, `FR-11.14`)
+
+#### Step 0b (`VP-2.6c`): Verified Repo Reality (read BEFORE Step 7)
+
+**Verify first (run each; compare to Expected):**
+- `grep -n "dispatch_progress" src/wrench/ui/workers.py` -> Expected: `dispatch_progress = Signal(object, int)` and `_progress_cb(pct: int, stage: Any = None)` at line `~165` which currently **discards `stage` and raw stderr lines**, emitting only `pct: int`!
+- `grep -n "def _parse_progress" src/wrench/core/write_ops.py` -> Expected: line `~239` returning `(pct, stage)` where each Git phase (`Counting objects`, `Compressing objects`, `Receiving objects`, `Resolving deltas`) resets `0..100%`, causing the progress bar to jump backwards or stay indeterminate (`setRange(0, 0)`).
+- `cat bin/wrench-debug` -> Expected: runs `python -m wrench.app --debug "$@"`.
+
+#### Step 7 — Real Multi-Phase Git Progress Telemetry Engine & Expandable Detailed Log Dropdown (`src/wrench/core/models.py`, `src/wrench/core/write_ops.py`, `src/wrench/ui/workers.py`, `src/wrench/ui/recovery/busy_dialog.py` — `FR-11.13`)
+
+1. **Why Current Progress Bars Feel Fake/Broken:**
+   - Currently `BusyOperationDialog` (`src/wrench/ui/recovery/busy_dialog.py:139`) starts as an indeterminate pulsing bar (`setRange(0, 0)`).
+   - `WorkerThread._progress_cb` (`src/wrench/ui/workers.py:165`) throws away the `stage` argument and raw stderr lines, passing only a bare integer `pct: int`.
+   - `_parse_progress` in `src/wrench/core/write_ops.py:239` returns raw single-stage percentages (`0..100%` for `Counting`, then resets to `0..100%` for `Compressing`, then resets to `0..100%` for `Receiving`, then resets to `0..100%` for `Resolving deltas`) without object counts (`1420/2119`), byte counts (`18.40 MiB`), transfer speed (`12.15 MiB/s`), or a live log dropdown!
+2. **Append `ProgressEvent` Dataclass to `src/wrench/core/models.py` (and re-export in `src/wrench/core/engine.py` per `FLASH-1`):**
+   ```python
+   @dataclass(slots=True, frozen=True)
+   class ProgressEvent:
+       overall_percent: int               # Real phase-weighted 0..100% across the entire Git pipeline
+       phase_percent: int                 # 0..100% within the active Git stage
+       phase_name: str                    # e.g. "Counting objects", "Compressing objects", "Receiving objects", "Resolving deltas", "Updating files", "Writing objects", "Rebasing"
+       current_count: int | None = None   # e.g. 1420 (parsed from "(1420/2119)")
+       total_count: int | None = None     # e.g. 2119
+       transfer_bytes: str = ""           # e.g. "18.40 MiB"
+       transfer_rate: str = ""            # e.g. "12.15 MiB/s"
+       raw_line: str = ""                 # Redacted raw stderr/stdout or step milestone line
+       is_determinate: bool = True
+   ```
+3. **Real Phase-Weighted Git Sideband Parser (`src/wrench/core/write_ops.py::parse_git_progress_event(line: str, *, op_kind: str = "transfer") -> ProgressEvent | None`):**
+   - Match full Git sideband stderr lines using pre-compiled regex:
+     ```python
+     _FULL_GIT_PROGRESS_RE = re.compile(
+         r"^(?:remote:\s*)?(?P<stage>[\w /,-]+?):\s+(?P<pct>\d+)%"
+         r"(?:\s*\((?P<cur>\d+)/(?P<tot>\d+)\))?"
+         r"(?:,\s*(?P<bytes>[\d.]+\s*[KMGTP]?i?B)\s*\|\s*(?P<rate>[\d.]+\s*[KMGTP]?i?B/s))?"
+     )
+     ```
+   - Compute **Real Phase-Weighted `overall_percent`** so the progress bar reflects true pipeline completion without jumping backwards `100% -> 0%` between stages:
+     - **Download pipeline (`clone`, `fetch`, `pull`):**
+       - `"Enumerating objects"` / `"Counting objects"`: maps `0..100%` phase -> `0..10%` overall
+       - `"Compressing objects"`: maps `0..100%` phase -> `10..20%` overall
+       - `"Receiving objects"`: maps `0..100%` phase -> `20..75%` overall (primary network transfer)
+       - `"Resolving deltas"`: maps `0..100%` phase -> `75..92%` overall
+       - `"Updating files"` / `"Checking out files"`: maps `0..100%` phase -> `92..100%` overall
+     - **Upload pipeline (`push`):**
+       - `"Enumerating objects"` / `"Counting objects"`: `0..15%` overall
+       - `"Delta compression"` / `"Compressing objects"`: `15..35%` overall
+       - `"Writing objects"`: `35..88%` overall (primary network upload)
+       - `"Resolving deltas"` / `"Unpacking objects"`: `88..100%` overall
+     - **Countable multi-step operations (`Rebasing (n/m)`, `Git LFS: (n of m files)`, `Cherry-picking (n/m)`, `Reverting (n/m)`, `Submodule (n/m)`, `Incremental push batch (n/m)`):**
+       - `phase_percent = overall_percent = (cur * 100) // tot` with `current_count = cur`, `total_count = tot`.
+   - **Stream Every Non-Empty Line to the Log Dropdown:**
+     - If a stderr/stdout line in `run_git_streaming` does not match a percentage pattern (e.g. `remote: Total 2119 (delta 840), reused 1902`, `From https://github.com/...`, branch update table, or hook output), emit a log-only `ProgressEvent(overall_percent=-1, phase_percent=-1, phase_name="", raw_line=redact_secrets(line.strip()), is_determinate=False)` so the user sees **every real line** in the expandable log dropdown in real time!
+   - Keep `_parse_progress(line: str) -> tuple[int, str] | None` intact for backwards compatibility with existing unit tests (`FLASH-1`), delegating internally or alongside `parse_git_progress_event`.
+4. **Upgrade `WorkerThread` & `_Dispatcher` (`src/wrench/ui/workers.py`):**
+   - Update `_Dispatcher.dispatch_progress = Signal(object, object)` so `_progress_cb(pct_or_event: Any, stage: Any = None, raw_line: str = "")` can pass either a `ProgressEvent` or `(pct, stage)` without dropping `stage` or `raw_line`!
+   - In `_Dispatcher._handle_progress(self, callback: Callable[..., None] | None, payload: Any) -> None`:
+     - If `callback` accepts a `ProgressEvent` (or `*args`) or has `_accepts_progress_event = True`, pass `payload` (the `ProgressEvent`).
+     - If `callback` is a legacy 1-arg `Callable[[int], None]` (e.g. `_on_progress(n: int)` in `discover_repos`), pass `payload.overall_percent if isinstance(payload, ProgressEvent) else int(payload)` (skipping log-only `overall_percent == -1` events for legacy int-only callbacks).
+5. **Upgrade `BusyOperationDialog` with Live Telemetry Readouts & Collapsible `[▾ View Detailed Logs]` Dropdown (`src/wrench/ui/recovery/busy_dialog.py`):**
+   - **Header & Stage Readout:**
+     - `self.status_lbl`: Primary operation message (`"Cloning https://github.com/uzair777-dev/astryx.git..."`).
+     - `self.stage_detail_lbl = QLabel(self)`: Live stage + exact object counter (`"Receiving objects: 1,420 / 2,119 (67%)"`).
+     - `self.transfer_stats_lbl = QLabel(self)`: Right-aligned live transfer size, speed, and elapsed wall-clock timer (`"18.40 MiB · 12.15 MiB/s · 00:04.2"`).
+   - **Real Determinate `QProgressBar` (`self.progress_bar`):**
+     - Immediately switches from `(0, 0)` to `(0, 100)` on the first determinate `ProgressEvent`, displaying exact `overall_percent%` and monotonic high-water clamping within an operation (`self._high_water_pct = max(self._high_water_pct, event.overall_percent)`) so the bar never glitches backwards.
+   - **Collapsible Detailed Logs Dropdown (`self.details_toggle_btn` + `self.details_container`):**
+     - Add `self.details_toggle_btn = QToolButton(self)` styled with text **`"▸ View Detailed Logs (0 lines)"`** (`checkable=True`, `checked=False`).
+     - Below it, add `self.details_container = QFrame(self)` (`visible=False` by default) containing:
+       - Top mini-toolbar: `QLabel("Live Git Execution Stream")` + `self.copy_logs_btn = QToolButton(text="Copy Logs")`.
+       - `self.details_log_view = QPlainTextEdit(self.details_container)`: `readOnly=True`, monospace `11px`, Catppuccin Crust `#11111b` background, `maximumBlockCount=5000` (`OPT-5`), fed by a `50ms` coalesced batch flush timer (`self._log_flush_timer`) so streaming thousands of progress lines never blocks the Qt GUI thread.
+     - Toggling `self.details_toggle_btn` expands/collapses `self.details_container` and updates the button text between `"▸ View Detailed Logs (N lines)"` and `"▾ Hide Detailed Logs (N lines)"`.
+     - Provide `append_log_line(self, line: str) -> None` and update `set_progress(self, pct_or_event: int | ProgressEvent, stage: str = "", raw_line: str = "") -> None` so both `ProgressEvent` objects and legacy `int` calls update the bar, telemetry labels, and detailed log view seamlessly.
+
+#### Step 8 — Build `wrench-debug --detailed` Full-System Diagnostic Flight Recorder (`src/wrench/core/detailed_telemetry.py`, `src/wrench/app.py`, `bin/wrench-debug` — `FR-11.14`)
+
+1. **CLI Argument & Environment Wiring (`src/wrench/app.py` & `bin/wrench-debug`):**
+   - In `src/wrench/app.py::main()`, add CLI arguments to `argparse.ArgumentParser`:
+     ```python
+     parser.add_argument(
+         "--detailed",
+         action="store_true",
+         default=bool(os.getenv("WRENCH_DEBUG_DETAILED")),
+         help="Enable ultra-detailed full-system telemetry (workers, git CLI, pygit2, SQLite, httpx, watcher, settings, full tracebacks)",
+     )
+     parser.add_argument(
+         "--trace-file",
+         type=str,
+         default=os.getenv("WRENCH_TRACE_FILE", ""),
+         help="Optional file path to tee structured JSONL / detailed diagnostic trace logs",
+     )
+     ```
+   - When `args.detailed` is `True`, automatically force `args.debug = True` and call `install_detailed_telemetry(trace_file=args.trace_file or None)` inside `setup_logging(debug=args.debug, detailed=args.detailed)`.
+2. **Create `src/wrench/core/detailed_telemetry.py`:**
+   - **Zero-Overhead Master Flag (`DETAILED_TELEMETRY_ACTIVE: bool = False`):**
+     - When `install_detailed_telemetry()` has NOT been called, `is_detailed_telemetry_active()` returns `False` in `< 0.001 ms` and zero monkeypatches/hooks are active.
+   - **High-Precision Diagnostic Formatter (`DetailedDiagnosticFormatter(logging.Formatter)`):**
+     - Formats every log record with:
+       `YYYY-MM-DD HH:MM:SS.ffffff [<ThreadName>:<tid>] [<LEVEL>] [<SUBSYSTEM>:<EVENT>] <name> (<filename>:<lineno>): <message>`
+     - **Automatic Traceback & Local-State Injection on Any Logged Error/Exception:**
+       - Inside `DetailedDiagnosticFormatter.format(record)`: if `record.exc_info` is `None` AND `sys.exc_info()[0] is not None` (meaning `logger.debug(...)` or `logger.warning(...)` was called inside an `except` block without `exc_info=True`!), **automatically capture `sys.exc_info()` and append the full formatted stack trace + exception type/value**! That way, not a single caught exception anywhere in Wrench can hide when running `wrench-debug --detailed`!
+   - **Global Uncaught Exception & Thread Exception Hooks:**
+     - Install `sys.excepthook` and `threading.excepthook` wrappers that log `[SYSTEM:UNCAUGHT_EXCEPTION]` with full stack frames before delegating to `crash_handler`.
+   - **Subsystem Trace Emitters (`emit_telemetry(subsystem: str, event: str, message: str, **fields: Any) -> None`):**
+     - Always passes all string values through `security_sanitizer.redact_secrets(...)` (`SEC-3`) so tokens/passwords are never printed even in `--detailed` mode.
+     - Wire `emit_telemetry` into the 7 core execution boundaries when `DETAILED_TELEMETRY_ACTIVE` is `True`:
+       1. **Worker Scheduler & Lifecycle (`src/wrench/ui/workers.py`):**
+          - Assign monotonic `worker_id = next(_WORKER_ID_COUNTER)`.
+          - Emit `[WORKER:SCHEDULED]` (with `worker_id`, `op_name`, `fn.__qualname__`, caller `file:line`), `[WORKER:STARTED]` (with `queue_wait_ms`), `[WORKER:PROGRESS]` (throttled or every stage change), `[WORKER:COMPLETED]` (with `elapsed_ms`), `[WORKER:CANCELLED]`, and `[WORKER:FAILED]` (with `exc_type`, `exc_msg`, and full traceback).
+       2. **Git CLI Subprocesses (`src/wrench/core/write_ops.py::run_git` & `run_git_streaming`):**
+          - Emit `[GIT-CLI:SPAWN]` (`pid`, `cwd`, redacted `cmd`, `timeout`), `[GIT-CLI:STDERR_LINE]` (every line from stderr), `[GIT-CLI:EXIT]` (`pid`, `returncode`, `elapsed_ms`, `stdout_len`, `stderr_len`), and `[GIT-CLI:EXCEPTION]` (when `GitCommandError` or a classified subclass is raised).
+       3. **`pygit2` Read Operations (`src/wrench/core/read_ops.py`):**
+          - When `DETAILED_TELEMETRY_ACTIVE` is `True`, wrap public `read_ops` entry points (`get_status`, `get_diff_for_file`, `get_commit_log`, `get_log_page`, `get_branch_sync_status`, `blame_file`, `list_branches`, `list_remotes`) to emit `[PYGIT2:START]` and `[PYGIT2:FINISH]` (with `elapsed_ms` and summary counts) or `[PYGIT2:FAILED]`.
+       4. **SQLite Database Queries (`src/wrench/storage/db.py::get_connection`):**
+          - When `DETAILED_TELEMETRY_ACTIVE` is `True`, call `conn.set_trace_callback(...)` to emit `[SQLITE:EXEC]` for executed SQL statements (redacting literals if needed).
+       5. **Forge REST/GraphQL Adapters (`src/wrench/forge/`):**
+          - Emit `[FORGE-HTTP:REQUEST]` (`method`, `url`, `provider`) and `[FORGE-HTTP:RESPONSE]` (`status_code`, `elapsed_ms`, `from_cache`) or `[FORGE-HTTP:FAILED]`.
+       6. **Filesystem Watcher (`src/wrench/watcher/inotify_watcher.py`):**
+          - Emit `[WATCHER:FS_EVENT]` (`path`, `event_type`), `[WATCHER:DEBOUNCE_EMIT]`, and `[WATCHER:FALLBACK]` (`tier`).
+       7. **Settings Registry & Feature Gates (`src/wrench/storage/settings_registry.py`):**
+          - Emit `[SETTINGS:CHANGED]` (`key`, `old_val`, `new_val`, `scope`) and `[SETTINGS:GATE_DISABLED]` whenever `is_enabled(key)` returns `False` (`OPT-1` short-circuit notice).
+- **Completion Gate (`VP-2.6c`):** `pytest tests/unit/test_progress_and_detailed_debug.py tests/unit/test_no_shortcuts_guard.py`
+
 ### Forbidden Decisions for Lower-Tier Models
 
 - DO NOT use a native `QMenu` with `action.setCheckable(True)` for the repository selector; always use `RepoSwitcherPopover`.
@@ -1106,6 +1234,8 @@ class RebaseTodoEntry:
 - DO NOT keep `self.select_all_cb` visible when `self.files_list.count() == 0` in `ChangesTab`.
 - DO NOT use `setFixedHeight(180)` on `GitTerminalDrawer` or `setFixedHeight(160)` on `ActivityLogBar.scrollback`; both must be user-resizable via drag handle / `QSplitter` and persist their height in `SettingsRegistry`.
 - DO NOT break `MainWindow.changes_tab` or `MainWindow.history_tab` attribute access in existing unit/UI tests; they must always resolve to the currently active `RepoWorkspaceSession`'s `ChangesTab` and `HistoryTab`.
+- DO NOT emulate progress bars with fake `QTimer` percentage ticks or drop `stage`/`raw_line` in `WorkerThread._progress_cb`; always drive `BusyOperationDialog` from real `ProgressEvent` telemetry parsed from `git` sideband output or countable step indices, and keep legacy `Callable[[int], None]` callers working.
+- DO NOT print unredacted tokens/credentials in `detailed_telemetry.py` (`SEC-3`), and DO NOT install `conn.set_trace_callback` or telemetry hooks when `--detailed` (`DETAILED_TELEMETRY_ACTIVE`) is `False` (`OPT-1` zero overhead).
 
 ### Acceptance Check
 
@@ -1113,6 +1243,8 @@ class RebaseTodoEntry:
 - [ ] Dragging the top border / splitter handle of `GitTerminalDrawer` (`Ctrl+``) or `ActivityLogBar` smoothly resizes the console height and persists it across restarts.
 - [ ] In `ChangesTab`, when `0 changed files` are present, the `SelectAllCheckBox` is completely hidden.
 - [ ] Multiple repositories can be opened simultaneously, every tab displays `(repo-name)` in circular brackets (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), each repository has its own `Launchpad (<repo>)` tab, and clicking any tab automatically switches `ContextHeaderBar` (Repo, Branch, Sync status) to that tab's repository.
+- [ ] `BusyOperationDialog` displays real phase-weighted `0..100%` progress (`ProgressEvent`) with live object counters (`1,420 / 2,119`), transfer rate (`12.15 MiB/s`), elapsed time, and an expandable `[▾ View Detailed Logs]` dropdown streaming every live `git` stderr/stdout line.
+- [ ] Running `./bin/wrench-debug --detailed` activates `install_detailed_telemetry()` and outputs microsecond-timestamped `[WORKER:SCHEDULED/STARTED/PROGRESS/COMPLETED/FAILED]`, `[GIT-CLI:SPAWN/STDERR_LINE/EXIT/EXCEPTION]`, `[PYGIT2:START/FINISH]`, `[SQLITE:EXEC]`, `[FORGE-HTTP:REQUEST/RESPONSE]`, `[WATCHER:FS_EVENT]`, `[SETTINGS:CHANGED/GATE_DISABLED]`, and full stack traces for every caught or uncaught exception.
 
 ---
 
@@ -2963,6 +3095,8 @@ class TangledAdapter:
 - [ ] **VP-2.6.2 (`VP-2.6a`):** Make `GitTerminalDrawer` and `ActivityLogBar.scrollback` drag-resizable via `QSplitter` (`workspace_console_splitter`), top `_DrawerResizeGrip`, and `[⤢ Maximize / ⤡ Restore]` button, persisting heights in `ui.terminal_drawer_height_px` and `ui.activity_log_height_px` (`FR-11.12`).  
 - [ ] **VP-2.6.3 (`VP-2.6a`):** Build Catppuccin `RepoSwitcherPopover` (`ui/widgets/repo_switcher_popover.py`) with instant filter, path/branch subtitles, proactive `repo_registry.sync_missing_flags` validation, live parent-directory missing-repo detection, and inline `[Locate…]` / `[Remove]` actions instead of silent skipping (`FR-1.19`).  
 - [ ] **VP-2.6.4 (`VP-2.6b`):** Implement Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), circular-bracket `(repo-name)` badges on every workspace tab (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), and dedicated per-repo GitKraken-style `RepoLaunchpadTab` (`ui/tabs/repo_launchpad_tab.py`, `FR-1.20`).  
+- [ ] **VP-2.6.5 (`VP-2.6c`):** Implement `ProgressEvent` dataclass, phase-weighted `parse_git_progress_event` in `write_ops.py`, full `ProgressEvent` forwarding in `ui/workers.py`, and upgrade `BusyOperationDialog` (`ui/recovery/busy_dialog.py`) with real object/byte/rate telemetry and a collapsible `[▾ View Detailed Logs]` live stream dropdown (`FR-11.13`).  
+- [ ] **VP-2.6.6 (`VP-2.6c`):** Build `src/wrench/core/detailed_telemetry.py` and wire `--detailed` (`wrench-debug --detailed`) in `src/wrench/app.py` to trace every scheduled/started/completed/failed worker, Git CLI subprocess, `pygit2` read op, SQLite query, Forge HTTP call, watcher event, settings short-circuit, and caught/uncaught exception traceback (`FR-11.14`).  
 - [x] **VP-3.1:** Register `VP-3` settings and implement `worktrees.py`, path templates, cross-worktree cherry-pick, and Bare-Repo Worktree Hub mode.  
 - [x] **VP-3.2:** Build `worktree_panel.py`, full-path hover tooltips, and named workspace sessions in `wrench.db`.  
 - [ ] **VP-4.1:** Register `VP-4` settings and implement `submodules.py` (`list`, `init`, `sync`, `add`).  

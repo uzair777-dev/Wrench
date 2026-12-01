@@ -25,7 +25,14 @@ from PySide6.QtWidgets import (
 )
 
 from wrench.storage.settings_registry import peek_settings_registry
-from wrench.ui.theme import repolish_widget
+from wrench.ui.icons import get_icon
+from wrench.ui.theme import (
+    UI_CONTROL_METRICS,
+    get_repo_switcher_tokens,
+    get_toolbar_button_qss,
+    is_dark_theme,
+    repolish_widget,
+)
 from wrench.ui.widgets.context_header_bar import DrawerResizeGrip
 
 
@@ -129,52 +136,12 @@ class ActivityLogBar(QWidget):
 
     def _init_ui(self) -> None:
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(4, 2, 4, 2)
+        main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # ── Top row: icon + latest line + timestamp + chevron ──
-        top_row = QHBoxLayout()
-        top_row.setContentsMargins(2, 0, 2, 0)
-        top_row.setSpacing(6)
-
-        self.level_icon = QLabel("●", self)
-        self.level_icon.setFixedWidth(14)
-        self.level_icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        top_row.addWidget(self.level_icon)
-
-        self.latest_label = QLabel(self.tr("Ready"), self)
-        self.latest_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.latest_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.latest_label.setMinimumWidth(100)
-        self.latest_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        top_row.addWidget(self.latest_label)
-
-        self.time_label = QLabel("", self)
-        self.time_label.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
-        self.time_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        top_row.addWidget(self.time_label)
-
-        self.maximize_btn = QToolButton(self)
-        self.maximize_btn.setText("⤢")
-        self.maximize_btn.setFixedSize(20, 20)
-        self.maximize_btn.setAutoRaise(True)
-        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.maximize_btn.setToolTip(self.tr("Maximize / restore activity log"))
-        self.maximize_btn.clicked.connect(self.toggle_maximize)
-        top_row.addWidget(self.maximize_btn)
-
-        self.chevron_btn = QPushButton("▾", self)
-        self.chevron_btn.setFixedSize(20, 20)
-        self.chevron_btn.setFlat(True)
-        self.chevron_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.chevron_btn.setToolTip(self.tr("Toggle activity history (Ctrl+`)"))
-        self.chevron_btn.clicked.connect(self._toggle_expanded)
-        top_row.addWidget(self.chevron_btn)
-
-        main_layout.addLayout(top_row)
-
-        # ── Expandable drag-resizable scrollback pane ──
+        # ── Expandable drag-resizable scrollback pane (above compact status strip) ──
         self.scrollback = _ResizableLogScrollback(self._saved_height, self)
         self.scrollback.setReadOnly(True)
         self.scrollback.setMaximumBlockCount(200)
@@ -182,6 +149,7 @@ class ActivityLogBar(QWidget):
         self.scrollback.setMaximumHeight(600)
         self.scrollback.setVisible(False)
         self.scrollback.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.scrollback.setAccessibleName(self.tr("Activity log history"))
         font = self.scrollback.font()
         font.setFamily("monospace")
         self.scrollback.setFont(font)
@@ -196,8 +164,62 @@ class ActivityLogBar(QWidget):
         self.resize_grip.dragged_to_height.connect(self._on_grip_dragged)
         self.resize_grip.drag_released.connect(self._on_grip_released)
 
+        # ── Top row: icon + latest line + timestamp + chevron (guaranteed unclipped height) ──
+        self.header_bar = QWidget(self)
+        self.header_bar.setMinimumHeight(28)
+        self.header_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        top_row = QHBoxLayout(self.header_bar)
+        top_row.setContentsMargins(8, 3, 8, 3)
+        top_row.setSpacing(6)
+
+        self.level_icon = QLabel("●", self.header_bar)
+        self.level_icon.setFixedWidth(14)
+        self.level_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.level_icon.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        top_row.addWidget(self.level_icon)
+
+        self.latest_label = QLabel(self.tr("Ready"), self.header_bar)
+        self.latest_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.latest_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.latest_label.setMinimumWidth(100)
+        self.latest_label.setAccessibleName(self.tr("Latest activity status"))
+        self.latest_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        top_row.addWidget(self.latest_label)
+
+        self.time_label = QLabel("", self.header_bar)
+        self.time_label.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
+        self.time_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        top_row.addWidget(self.time_label)
+
+        status_btn_sz = UI_CONTROL_METRICS["status_btn"]
+
+        self.maximize_btn = QToolButton(self.header_bar)
+        self.maximize_btn.setFixedSize(status_btn_sz, status_btn_sz)
+        self.maximize_btn.setIconSize(QSize(12, 12))
+        self.maximize_btn.setAutoRaise(True)
+        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.maximize_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.maximize_btn.setToolTip(self.tr("Maximize / restore activity log"))
+        self.maximize_btn.setAccessibleName(self.tr("Maximize or restore activity log"))
+        self.maximize_btn.clicked.connect(self.toggle_maximize)
+        top_row.addWidget(self.maximize_btn)
+
+        self.chevron_btn = QPushButton(self.header_bar)
+        self.chevron_btn.setFixedSize(status_btn_sz, status_btn_sz)
+        self.chevron_btn.setIconSize(QSize(12, 12))
+        self.chevron_btn.setFlat(True)
+        self.chevron_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.chevron_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chevron_btn.setToolTip(self.tr("Toggle activity history (Ctrl+`)"))
+        self.chevron_btn.setAccessibleName(self.tr("Toggle activity log history"))
+        self.chevron_btn.clicked.connect(self._toggle_expanded)
+        top_row.addWidget(self.chevron_btn)
+
+        main_layout.addWidget(self.header_bar)
         main_layout.addWidget(self.resize_grip)
         main_layout.addWidget(self.scrollback)
+
+        self._sync_action_icons()
 
         # Keyboard shortcut: Ctrl+`
         self._toggle_shortcut = QShortcut(QKeySequence("Ctrl+`"), self)
@@ -248,10 +270,23 @@ class ActivityLogBar(QWidget):
         if persist:
             self._save_timer.start()
 
+    def _sync_action_icons(self) -> None:
+        is_dark = is_dark_theme(self)
+        t = get_repo_switcher_tokens(is_dark)
+        btn_qss = get_toolbar_button_qss(is_dark, icon_only=True)
+        self.maximize_btn.setIcon(
+            get_icon("minimize" if self._is_maximized else "maximize", color=t["text"], size=12)
+        )
+        self.chevron_btn.setIcon(
+            get_icon("chevron_up" if self._expanded else "chevron_down", color=t["text"], size=12)
+        )
+        self.maximize_btn.setStyleSheet(btn_qss)
+        self.chevron_btn.setStyleSheet(btn_qss)
+
     @Slot(int)
     def _on_grip_dragged(self, new_h: int) -> None:
         self._is_maximized = False
-        self.maximize_btn.setText("⤢")
+        self._sync_action_icons()
         self.set_preferred_height(new_h, persist=False)
 
     @Slot(int)
@@ -281,11 +316,11 @@ class ActivityLogBar(QWidget):
             )
             target_h = min(600, max(240, int(win_h * 0.50)))
             self._is_maximized = True
-            self.maximize_btn.setText("⤡")
+            self._sync_action_icons()
             self.scrollback.set_preferred_height(target_h)
         else:
             self._is_maximized = False
-            self.maximize_btn.setText("⤢")
+            self._sync_action_icons()
             self.scrollback.set_preferred_height(self._saved_height)
 
     def closeEvent(self, event) -> None:
@@ -325,6 +360,7 @@ class ActivityLogBar(QWidget):
         """Re-applies palette-aware styles and repolishes child widgets on theme switch."""
         self._apply_level_style(self._last_level)
         self.time_label.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
+        self._sync_action_icons()
         widgets = (
             self,
             self.level_icon,
@@ -358,11 +394,16 @@ class ActivityLogBar(QWidget):
     @Slot()
     def _toggle_expanded(self) -> None:
         self._expanded = not self._expanded
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Preferred if self._expanded else QSizePolicy.Policy.Fixed,
+        )
         if self._expanded:
             self.flush_pending()
         self.resize_grip.setVisible(self._expanded)
         self.scrollback.setVisible(self._expanded)
-        self.chevron_btn.setText("▴" if self._expanded else "▾")
+        self._sync_action_icons()
+        self.updateGeometry()
 
     def set_max_lines(self, max_lines: int) -> None:
         clamped = max(50, min(5000, int(max_lines)))

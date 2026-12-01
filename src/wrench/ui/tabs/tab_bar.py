@@ -16,10 +16,11 @@ from dataclasses import dataclass
 from typing import Callable
 
 import shiboken6
-from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import (
     QDrag,
     QIcon,
+    QKeyEvent,
     QKeySequence,
     QPainter,
     QPalette,
@@ -41,7 +42,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from wrench.ui.theme import repolish_widget
+from wrench.ui.icons import get_icon
+from wrench.ui.theme import (
+    UI_CONTROL_METRICS,
+    get_repo_switcher_tokens,
+    is_dark_theme,
+    repolish_widget,
+)
 from wrench.ui.widgets.loading_overlay import TabLoadingOverlay
 
 logger = logging.getLogger(__name__)
@@ -87,14 +94,17 @@ class TabButton(QWidget):
         self._tab_index: int = 0
         self._drag_start_pos: QPoint | None = None
 
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumHeight(max(30, self.fontMetrics().height() + 12))
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 4, 6, 4)
-        layout.setSpacing(6)
+        layout.setContentsMargins(6, 2, 6, 2)
+        layout.setSpacing(4)
 
         self.main_btn = QPushButton(self)
         self.main_btn.setFlat(True)
+        self.main_btn.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         if icon and not icon.isNull():
             self.main_btn.setIcon(icon)
         self.main_btn.clicked.connect(self.clicked.emit)
@@ -102,17 +112,15 @@ class TabButton(QWidget):
         self.main_btn.installEventFilter(self)
         layout.addWidget(self.main_btn)
 
+        close_sz = UI_CONTROL_METRICS["tab_close"]
         self.close_btn = QToolButton(self)
-        self.close_btn.setText("×")
+        self.close_btn.setFixedSize(close_sz, close_sz)
+        self.close_btn.setIconSize(QSize(12, 12))
+        self.close_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.close_btn.setToolTip(self.tr("Close Tab"))
-        self.close_btn.setAccessibleName(self.tr("Close Tab"))
-        self.close_btn.setStyleSheet(
-            "QToolButton { border: none; font-size: 14px; font-weight: bold; "
-            "padding: 0px 3px; color: palette(placeholder-text); } "
-            "QToolButton:hover { color: palette(bright-text); background: transparent; }"
-        )
+        self.close_btn.setAccessibleName(self.tr(f"Close {label} tab"))
         self.close_btn.clicked.connect(self.close_requested.emit)
-        layout.addWidget(self.close_btn)
+        layout.addWidget(self.close_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self._update_display_text()
         self.close_btn.setVisible(self._closable and not self._is_pinned)
@@ -129,12 +137,18 @@ class TabButton(QWidget):
         if event.type() in (
             QEvent.PaletteChange,
             QEvent.ApplicationPaletteChange,
+            QEvent.ThemeChange,
+            QEvent.StyleChange,
+            QEvent.FontChange,
         ):
-            self._updating_style = True
-            try:
-                self._update_style()
-            finally:
-                self._updating_style = False
+            self.setMinimumHeight(max(30, self.fontMetrics().height() + 12))
+            self._update_style()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+            return
+        super().keyPressEvent(event)
 
     def refresh_theme(self) -> None:
         """Refreshes tab button styling for the current theme."""
@@ -261,6 +275,15 @@ class TabButton(QWidget):
             pal = self.palette()
             highlight_color = pal.color(QPalette.Highlight).name()
             bg_highlight = pal.color(QPalette.AlternateBase).name()
+            t = get_repo_switcher_tokens(is_dark_theme(self))
+            close_fg = t["text"] if self._is_active else t["subtext0"]
+            if self.close_btn is not None:
+                self.close_btn.setIcon(get_icon("close", color=close_fg, size=12))
+                self.close_btn.setStyleSheet(
+                    f"QToolButton {{ border: none; border-radius: 4px; padding: 0px; "
+                    f"background: transparent; }} "
+                    f"QToolButton:hover {{ background-color: {t['surface0']}; }}"
+                )
 
             if self._is_active:
                 if self._orientation == Qt.Vertical:
@@ -270,16 +293,19 @@ class TabButton(QWidget):
                 self.setStyleSheet(
                     f"TabButton {{ background-color: {bg_highlight}; {border_style} "
                     f"font-weight: bold; }} "
+                    f"TabButton:focus {{ outline: 1px solid {t['blue']}; }} "
                     f"QPushButton {{ text-align: left; border: none; font-weight: bold; "
-                    f"padding: 4px; background: transparent; color: palette(window-text); }}"
+                    f"padding: 3px 6px; margin: 0px; background: transparent; "
+                    f"color: palette(window-text); }}"
                 )
             else:
                 self.setStyleSheet(
-                    "TabButton { background-color: transparent; border: none; } "
-                    "QPushButton { text-align: left; border: none; padding: 4px; "
-                    "background: transparent; color: palette(placeholder-text); } "
-                    "TabButton:hover { background-color: rgba(128, 128, 128, 0.15); } "
-                    "TabButton:hover QPushButton { color: palette(window-text); }"
+                    f"TabButton {{ background-color: transparent; border: none; }} "
+                    f"TabButton:focus {{ outline: 1px solid {t['blue']}; }} "
+                    f"QPushButton {{ text-align: left; border: none; padding: 3px 6px; "
+                    f"margin: 0px; background: transparent; color: palette(placeholder-text); }} "
+                    f"TabButton:hover {{ background-color: rgba(128, 128, 128, 0.15); }} "
+                    f"TabButton:hover QPushButton {{ color: palette(window-text); }}"
                 )
         finally:
             self._updating_style = False
@@ -506,18 +532,29 @@ class TabContainer(QWidget):
         self._main_layout.addWidget(self._strip_widget)
         self._main_layout.addWidget(self._stack, 1)
 
+        add_sz = UI_CONTROL_METRICS["tab_add"]
         self._add_btn = QToolButton(self)
-        self._add_btn.setText("+")
+        self._add_btn.setFixedSize(add_sz, add_sz)
+        self._add_btn.setIconSize(QSize(14, 14))
+        self._add_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_btn.setToolTip(self.tr("Add new tab"))
         self._add_btn.setAccessibleName(self.tr("Add new tab"))
-        self._add_btn.setStyleSheet(
-            "QToolButton { font-size: 16px; font-weight: bold; border: none; padding: 4px 8px; } "
-            "QToolButton:hover { background-color: rgba(128, 128, 128, 0.2); border-radius: 3px; }"
-        )
+        self._refresh_add_btn_theme()
         self._add_btn.clicked.connect(self._show_add_menu)
 
         self._setup_layout()
         self._setup_shortcuts()
+
+    def _refresh_add_btn_theme(self) -> None:
+        t = get_repo_switcher_tokens(is_dark_theme(self))
+        self._add_btn.setIcon(get_icon("plus", color=t["text"], size=14))
+        self._add_btn.setStyleSheet(
+            "QToolButton { border: none; border-radius: 5px; padding: 0px; "
+            "background: transparent; } "
+            f"QToolButton:hover {{ background-color: {t['surface0']}; }} "
+            f"QToolButton:focus {{ border: 1px solid {t['blue']}; }}"
+        )
 
     def _setup_shortcuts(self) -> None:
         """Sets up Ctrl+1..Ctrl+9 shortcuts to switch tabs by index."""
@@ -551,15 +588,17 @@ class TabContainer(QWidget):
             self._strip_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             self._strip_widget.setMinimumWidth(0)
             self._strip_widget.setMaximumWidth(16777215)
-            self._strip_widget.setMinimumHeight(32)
-            self._strip_widget.setMaximumHeight(44)
+            min_strip_h = max(38, self.fontMetrics().height() + 20)
+            self._strip_widget.setMinimumHeight(min_strip_h)
+            self._strip_widget.setMaximumHeight(max(60, min_strip_h + 16))
             self._strip_widget.setStyleSheet(
                 "QWidget#tab_strip { "
                 "border-bottom: 1px solid rgba(128, 128, 128, 0.25); "
                 "background: transparent; }"
             )
-            self._strip_layout.setContentsMargins(4, 2, 4, 4)
+            self._strip_layout.setContentsMargins(6, 3, 6, 3)
 
+        self._refresh_add_btn_theme()
         self._rebuild_strip()
 
     def _rebuild_strip(self) -> None:

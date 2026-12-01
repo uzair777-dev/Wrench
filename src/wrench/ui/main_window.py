@@ -19,6 +19,7 @@ import os
 import threading
 import weakref
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -378,6 +379,7 @@ class MainWindow(QMainWindow):
         # Embedded Git Terminal Drawer (VP-2.5 / VP-2.6a)
         self.terminal_drawer = GitTerminalDrawer(self)
         self.terminal_drawer.setVisible(False)
+        self.terminal_drawer.set_splitter_embedded(True)
         self.terminal_drawer.set_command_runner(self._run_terminal_git_command)
         self.terminal_drawer.closed.connect(
             lambda: (
@@ -389,12 +391,17 @@ class MainWindow(QMainWindow):
         self.terminal_drawer.height_changed.connect(self._apply_terminal_drawer_splitter_height)
 
         self.workspace_console_splitter = QSplitter(Qt.Orientation.Vertical, self)
+        self.workspace_console_splitter.setObjectName("workspace_console_splitter")
         self.workspace_console_splitter.setChildrenCollapsible(False)
-        self.workspace_console_splitter.setHandleWidth(4)
+        self.workspace_console_splitter.setHandleWidth(5)
         self.workspace_console_splitter.addWidget(self.tab_container)
         self.workspace_console_splitter.addWidget(self.terminal_drawer)
         self.workspace_console_splitter.setStretchFactor(0, 1)
         self.workspace_console_splitter.setStretchFactor(1, 0)
+        console_handle = self.workspace_console_splitter.handle(1)
+        if console_handle is not None:
+            console_handle.setCursor(Qt.CursorShape.SizeVerCursor)
+            console_handle.setAccessibleName(self.tr("Workspace and terminal console splitter"))
         self.workspace_console_splitter.splitterMoved.connect(
             self._on_workspace_console_splitter_moved
         )
@@ -534,6 +541,12 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        if (
+            hasattr(self, "terminal_drawer")
+            and self.terminal_drawer.isVisible()
+            and not self.terminal_drawer._is_maximized
+        ):
+            self._apply_terminal_drawer_splitter_height(self.terminal_drawer.saved_height)
         self._schedule_auto_save()
 
     def moveEvent(self, event) -> None:
@@ -1827,6 +1840,15 @@ class MainWindow(QMainWindow):
         for rec in repos:
             is_active = bool(current_path and _same_repo_path(rec.path, current_path))
             is_open = is_active or any(_same_repo_path(rec.path, op) for op in open_paths)
+            is_unborn = False
+            if not rec.is_missing and (is_active or not rec.last_branch):
+                probed_branch, is_unborn = engine.get_repo_branch_summary(rec.path)
+                if probed_branch and not is_unborn and probed_branch != rec.last_branch:
+                    try:
+                        repo_registry.update_last_branch(self._conn, rec.id, probed_branch)
+                    except Exception as exc:
+                        logger.debug("Branch cache backfill skipped for %s: %s", rec.path, exc)
+                    rec = replace(rec, last_branch=probed_branch)
             forge_provider: str | None = None
             try:
                 links = forge_accounts.list_links_for_repo(self._conn, rec.id)
@@ -1842,6 +1864,7 @@ class MainWindow(QMainWindow):
                     is_active=is_active,
                     is_open=is_open,
                     forge_provider=forge_provider,
+                    is_unborn=is_unborn,
                 )
             )
         return items
@@ -2326,6 +2349,13 @@ class MainWindow(QMainWindow):
             branch_name = "main"
 
         self.context_header_bar.update_repo(repo_path, branch_name, is_detached)
+        if self._conn is not None and branch_name:
+            try:
+                _probed_branch, _probed_unborn = engine.get_repo_branch_summary(repo_path)
+                if not _probed_unborn:
+                    repo_registry.update_last_branch(self._conn, str(repo_path), branch_name)
+            except Exception as exc:
+                logger.debug("Persisting active branch skipped for %s: %s", repo_path, exc)
 
         try:
             sync = self._engine.get_branch_sync_status(self._current_repo, branch_name)
@@ -2466,7 +2496,7 @@ class MainWindow(QMainWindow):
 
     @Slot(int)
     def _apply_terminal_drawer_splitter_height(self, target_h: int) -> None:
-        """Synchronize workspace_console_splitter pane sizes with terminal drawer height."""
+        """Synchronize workspace_console_splitter pane sizes with viewing-first floor."""
         if (
             not hasattr(self, "workspace_console_splitter")
             or not hasattr(self, "terminal_drawer")
@@ -2476,10 +2506,17 @@ class MainWindow(QMainWindow):
         total_h = self.workspace_console_splitter.height()
         if total_h <= 0:
             total_h = max(480, self.height() - 100)
-        clamped_h = max(110, min(max(110, total_h - 160), int(target_h)))
+        handle_w = max(0, self.workspace_console_splitter.handleWidth())
+        avail_h = max(160, total_h - handle_w)
+        if self.terminal_drawer._is_maximized:
+            min_workspace_h = 160
+        else:
+            min_workspace_h = 160 if avail_h < 420 else max(240, int(avail_h * 0.52))
+        max_console_h = max(110, avail_h - min_workspace_h)
+        clamped_h = max(110, min(max_console_h, int(target_h)))
         self._applying_console_splitter = True
         try:
-            self.workspace_console_splitter.setSizes([max(160, total_h - clamped_h), clamped_h])
+            self.workspace_console_splitter.setSizes([max(160, avail_h - clamped_h), clamped_h])
         finally:
             self._applying_console_splitter = False
 

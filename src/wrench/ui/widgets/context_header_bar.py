@@ -19,7 +19,7 @@ from typing import Any
 
 import shiboken6
 from PySide6.QtCore import QSize, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -48,7 +48,10 @@ from wrench.ui.theme import (
     CONTEXT_BTN_BG_LIGHT,
     ICON_COLOR_LATTE,
     ICON_COLOR_MOCHA,
+    UI_CONTROL_METRICS,
     get_drawer_grip_qss,
+    get_repo_switcher_tokens,
+    get_toolbar_button_qss,
     is_dark_theme,
 )
 
@@ -60,7 +63,13 @@ class RepoContextCell(QFrame):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("RepoContextCell")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(self.tr("Current repository selector"))
+        self.setAccessibleDescription(
+            self.tr("Activate to switch, locate, clone, or discover repositories")
+        )
         self.setMinimumWidth(180)
         self._repo_name = "No repository opened"
 
@@ -94,14 +103,25 @@ class RepoContextCell(QFrame):
             self.clicked.emit()
         super().mousePressEvent(event)
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+            return
+        super().keyPressEvent(event)
+
     def set_repo_name(self, name: str | None) -> None:
         self._repo_name = name or self.tr("No repository")
         self.title_label.setText(f"{self._repo_name} ▾")
+        self.setAccessibleName(self.tr(f"Current repository: {self._repo_name}"))
 
     def _refresh_styles(self) -> None:
         is_dark = is_dark_theme(self)
+        t = get_repo_switcher_tokens(is_dark)
         sub_col = CONTEXT_BAR_SUBTITLE_DARK if is_dark else CONTEXT_BAR_SUBTITLE_LIGHT
         title_col = CONTEXT_BAR_TITLE_DARK if is_dark else CONTEXT_BAR_TITLE_LIGHT
+        self.setStyleSheet(
+            f"#RepoContextCell:focus {{ border: 1px solid {t['blue']}; border-radius: 4px; }}"
+        )
         self.subtitle_label.setStyleSheet(f"font-size: 10px; color: {sub_col};")
         self.title_label.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {title_col};")
         icon_col = ICON_COLOR_MOCHA if is_dark else ICON_COLOR_LATTE
@@ -115,7 +135,11 @@ class BranchContextCell(QFrame):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("BranchContextCell")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(self.tr("Current branch selector"))
+        self.setAccessibleDescription(self.tr("Activate to switch or create branches"))
         self.setMinimumWidth(200)
         self._branch_name = "—"
 
@@ -159,9 +183,16 @@ class BranchContextCell(QFrame):
             self.clicked.emit()
         super().mousePressEvent(event)
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+            return
+        super().keyPressEvent(event)
+
     def set_branch_sync(self, status: BranchSyncStatus) -> None:
         self._branch_name = status.branch_name
         self.title_label.setText(f"{self._branch_name} ▾")
+        self.setAccessibleName(self.tr(f"Current branch: {self._branch_name}"))
 
         parts = []
         if status.ahead > 0:
@@ -182,8 +213,12 @@ class BranchContextCell(QFrame):
 
     def _refresh_styles(self) -> None:
         is_dark = is_dark_theme(self)
+        t = get_repo_switcher_tokens(is_dark)
         sub_col = CONTEXT_BAR_SUBTITLE_DARK if is_dark else CONTEXT_BAR_SUBTITLE_LIGHT
         title_col = CONTEXT_BAR_TITLE_DARK if is_dark else CONTEXT_BAR_TITLE_LIGHT
+        self.setStyleSheet(
+            f"#BranchContextCell:focus {{ border: 1px solid {t['blue']}; border-radius: 4px; }}"
+        )
         self.subtitle_label.setStyleSheet(f"font-size: 10px; color: {sub_col};")
         self.title_label.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {title_col};")
         icon_col = ICON_COLOR_MOCHA if is_dark else ICON_COLOR_LATTE
@@ -205,7 +240,9 @@ class SyncActionCell(QFrame):
         layout.setSpacing(10)
 
         self.btn = QPushButton(self)
-        self.btn.setFixedHeight(34)
+        self.btn.setFixedHeight(UI_CONTROL_METRICS["header_btn"])
+        self.btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.btn.setAccessibleName(self.tr("Sync branch with remote"))
         self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn.clicked.connect(self._on_button_clicked)
         self.sync_btn = self.btn
@@ -333,11 +370,16 @@ class QuickActionsStrip(QWidget):
         layout.setContentsMargins(6, 4, 12, 4)
         layout.setSpacing(6)
 
+        header_btn_sz = UI_CONTROL_METRICS["header_btn"]
+
         def _make_btn(icon_name: str, tooltip: str, slot: Callable[[], None]) -> QToolButton:
             btn = QToolButton(self)
             btn.setIcon(get_icon(icon_name, size=16))
+            btn.setIconSize(QSize(16, 16))
             btn.setToolTip(tooltip)
-            btn.setFixedSize(32, 32)
+            btn.setAccessibleName(tooltip)
+            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            btn.setFixedSize(header_btn_sz, header_btn_sz)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(slot)
             layout.addWidget(btn)
@@ -653,12 +695,13 @@ class GitTerminalDrawer(QFrame):
         initial_h = (
             reg.get_int("ui.terminal_drawer_height_px")
             if reg is not None and reg.get_spec("ui.terminal_drawer_height_px") is not None
-            else 220
+            else 168
         )
         self._saved_height = max(110, min(800, initial_h))
         self._current_height = self._saved_height
         self._pre_maximize_height = self._saved_height
         self._is_maximized = False
+        self._splitter_embedded = False
         self._settings_connected = False
 
         self._save_timer = QTimer(self)
@@ -685,14 +728,15 @@ class GitTerminalDrawer(QFrame):
 
         body = QWidget(self)
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(10, 6, 10, 8)
-        layout.setSpacing(6)
+        layout.setContentsMargins(10, 4, 10, 6)
+        layout.setSpacing(4)
         outer_layout.addWidget(body, 1)
 
-        # Header toolbar
+        # Header toolbar (uniform 26px controls)
+        hdr_h = UI_CONTROL_METRICS["toolbar_ctrl"]
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(8)
+        header.setSpacing(6)
 
         self.title_lbl = QLabel(self.tr("Git Terminal & Command Log"), body)
         self.title_lbl.setStyleSheet("font-size: 11px; font-weight: bold;")
@@ -700,22 +744,34 @@ class GitTerminalDrawer(QFrame):
         header.addStretch(1)
 
         self.maximize_btn = QToolButton(body)
-        self.maximize_btn.setText(self.tr("⤢ Maximize"))
+        self.maximize_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.maximize_btn.setIconSize(QSize(13, 13))
+        self.maximize_btn.setFixedHeight(hdr_h)
+        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.maximize_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.maximize_btn.setText(self.tr("Maximize"))
         self.maximize_btn.setToolTip(self.tr("Maximize / restore terminal drawer"))
+        self.maximize_btn.setAccessibleName(self.tr("Maximize or restore terminal drawer"))
         self.maximize_btn.clicked.connect(self.toggle_maximize)
         header.addWidget(self.maximize_btn)
 
         self.clear_btn = QToolButton(body)
         self.clear_btn.setText(self.tr("Clear"))
+        self.clear_btn.setFixedHeight(hdr_h)
+        self.clear_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clear_btn.setToolTip(self.tr("Clear log output"))
+        self.clear_btn.setAccessibleName(self.tr("Clear terminal output"))
         self.clear_btn.clicked.connect(lambda _=False: self.clear_log())
         header.addWidget(self.clear_btn)
 
         self.close_btn = QToolButton(body)
-        self.close_btn.setText("×")
-        self.close_btn.setIcon(get_icon("close", size=14))
-        self.close_btn.setFixedSize(24, 24)
+        self.close_btn.setFixedSize(hdr_h, hdr_h)
+        self.close_btn.setIconSize(QSize(13, 13))
+        self.close_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_btn.setToolTip(self.tr("Close terminal drawer"))
+        self.close_btn.setAccessibleName(self.tr("Close terminal drawer"))
         self.close_btn.clicked.connect(self._on_close_clicked)
         header.addWidget(self.close_btn)
 
@@ -724,6 +780,7 @@ class GitTerminalDrawer(QFrame):
         # Read-only output log
         self.log_view = QPlainTextEdit(body)
         self.log_view.setReadOnly(True)
+        self.log_view.setAccessibleName(self.tr("Git terminal command log"))
         self.log_view.setStyleSheet("font-family: monospace; font-size: 11px;")
         layout.addWidget(self.log_view, 1)
 
@@ -737,8 +794,13 @@ class GitTerminalDrawer(QFrame):
         input_box.addWidget(self.prompt_lbl)
 
         self.cmd_input = QLineEdit(body)
+        self.cmd_input.setFixedHeight(hdr_h)
         self.cmd_input.setPlaceholderText(
             self.tr("status, diff, branch, log, fetch… (Enter to run)")
+        )
+        self.cmd_input.setAccessibleName(self.tr("Git command input"))
+        self.cmd_input.setAccessibleDescription(
+            self.tr("Enter a git subcommand without the git prefix and press Enter to execute.")
         )
         self.cmd_input.returnPressed.connect(self._on_execute_command)
         input_box.addWidget(self.cmd_input, 1)
@@ -774,6 +836,23 @@ class GitTerminalDrawer(QFrame):
     def saved_height(self) -> int:
         return self._saved_height
 
+    def set_splitter_embedded(self, embedded: bool) -> None:
+        """Hide redundant top resize grip/border when hosted inside MainWindow QSplitter."""
+        self._splitter_embedded = bool(embedded)
+        if hasattr(self, "resize_grip"):
+            self.resize_grip.setVisible(not self._splitter_embedded)
+        self._refresh_styles()
+
+    def _sync_maximize_btn(self) -> None:
+        is_dark = is_dark_theme(self)
+        t = get_repo_switcher_tokens(is_dark)
+        if self._is_maximized:
+            self.maximize_btn.setText(self.tr("Restore"))
+            self.maximize_btn.setIcon(get_icon("minimize", color=t["text"], size=13))
+        else:
+            self.maximize_btn.setText(self.tr("Maximize"))
+            self.maximize_btn.setIcon(get_icon("maximize", color=t["text"], size=13))
+
     def set_preferred_height(
         self,
         height_px: int,
@@ -784,7 +863,7 @@ class GitTerminalDrawer(QFrame):
         clamped = max(110, min(800, int(height_px)))
         if persist and self._is_maximized:
             self._is_maximized = False
-            self.maximize_btn.setText(self.tr("⤢ Maximize"))
+            self._sync_maximize_btn()
         self._current_height = clamped
         if not self._is_maximized:
             self._saved_height = clamped
@@ -799,7 +878,7 @@ class GitTerminalDrawer(QFrame):
     @Slot(int)
     def _on_grip_dragged(self, new_h: int) -> None:
         self._is_maximized = False
-        self.maximize_btn.setText(self.tr("⤢ Maximize"))
+        self._sync_maximize_btn()
         self.set_preferred_height(new_h, persist=False, emit_signal=True)
 
     @Slot(int)
@@ -846,7 +925,7 @@ class GitTerminalDrawer(QFrame):
             self._is_maximized = True
             self.setMaximumHeight(max(800, target_h))
             self._current_height = target_h
-            self.maximize_btn.setText(self.tr("⤡ Restore"))
+            self._sync_maximize_btn()
             self.resize(self.width(), target_h)
             self.updateGeometry()
             self.height_changed.emit(target_h)
@@ -855,7 +934,7 @@ class GitTerminalDrawer(QFrame):
             restored = self._saved_height or self._pre_maximize_height
             self.setMaximumHeight(800)
             self._current_height = restored
-            self.maximize_btn.setText(self.tr("⤢ Maximize"))
+            self._sync_maximize_btn()
             self.resize(self.width(), restored)
             self.updateGeometry()
             self.height_changed.emit(restored)
@@ -943,10 +1022,20 @@ class GitTerminalDrawer(QFrame):
 
     def _refresh_styles(self) -> None:
         is_dark = is_dark_theme(self)
+        t = get_repo_switcher_tokens(is_dark)
         bg = CONTEXT_BAR_BG_DARK if is_dark else CONTEXT_BAR_BG_LIGHT
         border = CONTEXT_BAR_BORDER_DARK if is_dark else CONTEXT_BAR_BORDER_LIGHT
-        self.setStyleSheet(
-            f"#GitTerminalDrawer {{ background-color: {bg}; border-top: 1px solid {border}; }}"
+        border_rule = (
+            "border-top: none;" if self._splitter_embedded else f"border-top: 1px solid {border};"
         )
+        self.setStyleSheet(f"#GitTerminalDrawer {{ background-color: {bg}; {border_rule} }}")
+
+        btn_qss = get_toolbar_button_qss(is_dark, icon_only=False)
+        icon_btn_qss = get_toolbar_button_qss(is_dark, icon_only=True)
+        self.maximize_btn.setStyleSheet(btn_qss)
+        self.clear_btn.setStyleSheet(btn_qss)
+        self.close_btn.setStyleSheet(icon_btn_qss)
+        self.close_btn.setIcon(get_icon("close", color=t["text"], size=13))
+        self._sync_maximize_btn()
         if hasattr(self, "resize_grip"):
             self.resize_grip.refresh_theme()

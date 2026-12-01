@@ -59,6 +59,7 @@ from wrench.ui.theme import (
     CONTEXT_BAR_BORDER_DARK,
     FORGE_LINK_STYLES,
     PRIMARY_BUTTON_STYLES,
+    UI_CONTROL_METRICS,
     get_badge_colors,
     get_banner_style,
     get_icon_button_style,
@@ -363,20 +364,28 @@ class ChangesTab(QWidget):
         line.setFrameShadow(QFrame.Sunken)
         left_layout.addWidget(line)
 
-        # Changed files header (Select-all checkbox + Count badge)
-        files_header = QHBoxLayout()
-        self.select_all_cb = SelectAllCheckBox(self)
+        # Changed files header (Select-all checkbox + Count badge inside padded bar)
+        self.files_header_bar = QWidget(left_widget)
+        self.files_header_bar.setObjectName("ChangesFilesHeaderBar")
+        self.files_header_bar.setMinimumHeight(28)
+        files_header = QHBoxLayout(self.files_header_bar)
+        files_header.setContentsMargins(10, 6, 10, 6)
+        files_header.setSpacing(8)
+
+        self.select_all_cb = SelectAllCheckBox(self.files_header_bar)
         self.select_all_cb.setTristate(True)
         self.select_all_cb.setToolTip(self.tr("Select all / Deselect all"))
+        self.select_all_cb.setAccessibleName(self.tr("Select all changed files"))
         self.select_all_cb.stateChanged.connect(self._on_select_all_toggled)
         files_header.addWidget(self.select_all_cb)
         self._sync_select_all_visibility()
 
-        self.files_count_label = QLabel(self.tr("0 changed files"), self)
+        self.files_count_label = QLabel(self.tr("0 changed files"), self.files_header_bar)
         self.files_count_label.setStyleSheet("font-size: 11px; color: palette(placeholder-text);")
+        self.files_count_label.setAccessibleName(self.tr("Changed files count"))
         files_header.addWidget(self.files_count_label)
         files_header.addStretch()
-        left_layout.addLayout(files_header)
+        left_layout.addWidget(self.files_header_bar)
 
         # Compact-mode notice banner above changed files list (shown only above threshold)
         self.large_list_notice_label = QLabel("", self)
@@ -386,6 +395,8 @@ class ChangesTab(QWidget):
 
         # Unified changed files list
         self.files_list = ChangedFilesList(self)
+        self.files_list.setMinimumHeight(96)
+        self.files_list.setAccessibleName(self.tr("Changed files list"))
         self.files_list.setUniformItemSizes(True)
         self.files_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.files_list.customContextMenuRequested.connect(self._show_file_context_menu)
@@ -397,15 +408,18 @@ class ChangesTab(QWidget):
         # Commit section (no title text so avatar never overlaps 'Commit')
         commit_group = QGroupBox("", self)
         commit_group.setStyleSheet(
-            f"QGroupBox {{ border: none; border-top: 1px solid {CONTEXT_BAR_BORDER_DARK}; margin-top: 0px; padding-top: 4px; }}"
+            f"QGroupBox {{ border: none; border-top: 1px solid {CONTEXT_BAR_BORDER_DARK}; margin-top: 2px; padding-top: 2px; }}"
         )
         commit_layout = QVBoxLayout(commit_group)
-        commit_layout.setContentsMargins(8, 8, 8, 8)
-        commit_layout.setSpacing(6)
+        commit_layout.setContentsMargins(8, 6, 8, 8)
+        commit_layout.setSpacing(5)
 
-        # Message row (Account Icon + Subject line)
+        # Message row (Account Icon + Subject line, aligned 28px height)
         msg_row = QHBoxLayout()
+        msg_row.setSpacing(6)
+        input_h = UI_CONTROL_METRICS["commit_input"]
         self.account_btn = QToolButton(commit_group)
+        self.account_btn.setFixedSize(input_h, input_h)
         self.account_btn.setText("👤")
         self.account_btn.setToolTip(self.tr("Forge Account: Local / Unlinked"))
         self.account_btn.setAccessibleName(self.tr("Forge account picker"))
@@ -415,34 +429,40 @@ class ChangesTab(QWidget):
         self._update_large_list_notice_theme()
 
         self.commit_msg_input = QLineEdit(commit_group)
+        self.commit_msg_input.setFixedHeight(input_h)
         self.commit_msg_input.setPlaceholderText(self.tr("Summary (required)"))
+        self.commit_msg_input.setAccessibleName(self.tr("Commit summary"))
         self.commit_msg_input.textChanged.connect(self._on_commit_text_changed)
         msg_row.addWidget(self.commit_msg_input, 1)
         commit_layout.addLayout(msg_row)
 
-        # Description text edit
+        # Description text edit (adaptive compact range to keep file list readable)
         self.commit_desc_input = QTextEdit(commit_group)
         self.commit_desc_input.setPlaceholderText(self.tr("Description (optional)"))
-        self.commit_desc_input.setFixedHeight(60)
+        self.commit_desc_input.setMinimumHeight(42)
+        self.commit_desc_input.setMaximumHeight(64)
+        self.commit_desc_input.setAccessibleName(self.tr("Commit description"))
         self.commit_desc_input.textChanged.connect(self._on_commit_text_changed)
         commit_layout.addWidget(self.commit_desc_input)
 
         # Amend row + Full-width Commit button
         btn_row = QHBoxLayout()
         self.amend_cb = QCheckBox(self.tr("Amend last commit"), commit_group)
+        self.amend_cb.setAccessibleName(self.tr("Amend last commit"))
         self.amend_cb.toggled.connect(self._on_amend_toggled)
         btn_row.addWidget(self.amend_cb)
         btn_row.addStretch()
         commit_layout.addLayout(btn_row)
 
         self.commit_btn = QPushButton(self.tr("Commit"), commit_group)
-        self.commit_btn.setFixedHeight(34)
+        self.commit_btn.setFixedHeight(UI_CONTROL_METRICS["commit_btn"])
+        self.commit_btn.setAccessibleName(self.tr("Create commit"))
         self._update_commit_btn_theme()
         self.commit_btn.setEnabled(False)
         self.commit_btn.clicked.connect(self._on_commit_clicked)
         commit_layout.addWidget(self.commit_btn)
 
-        left_widget.setMinimumWidth(220)
+        left_widget.setMinimumWidth(240)
         left_layout.addWidget(commit_group)
         self.splitter.addWidget(left_widget)
 
@@ -450,7 +470,7 @@ class ChangesTab(QWidget):
         # Right Column (Diff View + Empty States)
         # -------------------------------------------------------------
         right_widget = QWidget(self)
-        right_widget.setMinimumWidth(300)
+        right_widget.setMinimumWidth(360)
         right_layout = QVBoxLayout(right_widget)
         right_layout.setContentsMargins(0, 0, 0, 0)
 
@@ -485,8 +505,9 @@ class ChangesTab(QWidget):
         self.clean_author = self.launchpad_widget._quote_author_lbl
 
         self.splitter.addWidget(right_widget)
-        self.splitter.setStretchFactor(0, 4)
-        self.splitter.setStretchFactor(1, 6)
+        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(1, 7)
+        self.splitter.setSizes([290, 710])
         self.splitter.splitterMoved.connect(self.state_changed)
 
         # Setup shortcut: Ctrl+Enter to commit

@@ -2211,6 +2211,24 @@ def is_unborn_repo(repo_path: Path | str) -> bool:
         raise WrenchRepoNotFoundError(str(exc)) from exc
 
 
+def get_repo_branch_summary(repo_path: Path | str) -> tuple[str | None, bool]:
+    """Return ``(branch_or_detached_label, is_unborn)`` safely for switcher metadata."""
+    target = Path(repo_path)
+    if not target.exists():
+        return (None, False)
+    try:
+        r = pygit2.Repository(str(target))
+        if r.head_is_unborn:
+            return ("unborn", True)
+        if r.head_is_detached:
+            short_sha = str(getattr(r.head, "target", "") or "")[:7]
+            return (f"HEAD ({short_sha})" if short_sha else "HEAD", False)
+        shorthand = str(getattr(r.head, "shorthand", "") or "")
+        return (shorthand or None, False)
+    except (KeyError, pygit2.GitError, OSError, TypeError):
+        return (None, False)
+
+
 def refresh_repo_handle(repo: RepoHandle | None) -> None:
     """Safely reload a RepoHandle's underlying pygit2.Repository if present and valid."""
     if repo is None or not hasattr(repo, "reload"):

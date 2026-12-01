@@ -283,6 +283,15 @@ def get_global_catppuccin_qss(theme_name: str = "mocha") -> str:
     QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {{
         border: 1px solid {accent_blue};
     }}
+    QPushButton:focus, QToolButton:focus, QComboBox:focus {{
+        border: 1px solid {accent_blue};
+    }}
+    QCheckBox::indicator:focus {{
+        border: 1px solid {accent_blue};
+    }}
+    QListWidget:focus {{
+        border: 1px solid {accent_blue};
+    }}
     QHeaderView::section {{
         background-color: {bg_crust};
         color: {fg_subtext0};
@@ -301,6 +310,15 @@ def get_global_catppuccin_qss(theme_name: str = "mocha") -> str:
     }}
     QSplitter::handle:hover {{
         background-color: {accent_blue};
+    }}
+    QSplitter#workspace_console_splitter::handle:vertical {{
+        background-color: {bg_window};
+        border-top: 1px solid {border_col};
+        height: 5px;
+    }}
+    QSplitter#workspace_console_splitter::handle:vertical:hover {{
+        background-color: {accent_blue};
+        border-top: 1px solid {accent_blue};
     }}
     QTabBar::tab:selected {{
         border-bottom: 2px solid {accent_blue};
@@ -1201,3 +1219,41 @@ REPO_SWITCHER_TOKENS: dict[str, dict[str, str]] = {
 def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]:
     """Return Catppuccin color token dict for RepoSwitcherPopover."""
     return REPO_SWITCHER_TOKENS["dark" if is_dark else "light"]
+
+
+UI_CONTROL_METRICS: dict[str, int] = {
+    "header_btn": 34,
+    "toolbar_ctrl": 26,
+    "commit_input": 28,
+    "commit_btn": 32,
+    "status_btn": 22,
+    "tab_close": 20,
+    "tab_add": 26,
+}
+
+
+def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str:
+    """Return uniform compact toolbar button QSS for drawer, switcher, and diff toolbars."""
+    t = get_repo_switcher_tokens(is_dark)
+    pad = "0px" if icon_only else "0px 10px"
+    return (
+        f"QToolButton, QPushButton {{ background-color: {t['surface0']}; color: {t['text']}; "
+        f"border: 1px solid {t['surface1']}; border-radius: 5px; padding: {pad}; }} "
+        f"QToolButton:hover, QPushButton:hover {{ background-color: {t['surface1']}; "
+        f"border-color: {t['blue']}; }} "
+        f"QToolButton:focus, QPushButton:focus {{ border: 1px solid {t['blue']}; }} "
+        f"QToolButton:pressed, QPushButton:pressed {{ background-color: {t['base']}; }} "
+        f"QToolButton:disabled, QPushButton:disabled {{ color: {t['subtext0']}; opacity: 0.6; }}"
+    )
+
+
+def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str:
+    """Return unified border QSS for #RepoSwitcherSearchBox wrapping icon + input."""
+    t = get_repo_switcher_tokens(is_dark)
+    border_col = t["blue"] if focused else t["surface1"]
+    return (
+        f"#RepoSwitcherSearchBox {{ background-color: {t['base']}; "
+        f"border: 1px solid {border_col}; border-radius: 6px; }} "
+        f"#RepoSwitcherSearchBox QLineEdit {{ background: transparent; border: none; "
+        f"color: {t['text']}; padding: 2px 4px; }}"
+    )

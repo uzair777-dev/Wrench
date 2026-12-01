@@ -11,19 +11,23 @@ from PySide6.QtCore import (
     QObject,
     QRunnable,
     QSignalBlocker,
+    QSize,
+    Qt,
     QThreadPool,
     QTimer,
     QUrl,
     Signal,
     Slot,
 )
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
+    QStyleOption,
     QTextBrowser,
     QTextEdit,
     QVBoxLayout,
@@ -34,6 +38,8 @@ from wrench.core import engine
 from wrench.core.engine import Diff, DiffLoadPayload, RepoHandle
 from wrench.storage.settings_registry import SettingsRegistry, peek_settings_registry
 from wrench.ui.theme import (
+    CONTEXT_BAR_BORDER_DARK,
+    CONTEXT_BAR_BORDER_LIGHT,
     DIFF_ADD_BAR,
     DIFF_DEL_BAR,
     DIFF_GUTTER_BG_DARK,
@@ -43,7 +49,9 @@ from wrench.ui.theme import (
     DIFF_STYLES,
     DIFF_TEXT_COLOR,
     SECONDARY_TEXT,
+    UI_CONTROL_METRICS,
     get_banner_style,
+    get_repo_switcher_tokens,
     get_secondary_button_style,
     is_dark_theme,
 )
@@ -54,6 +62,41 @@ DEFAULT_MAX_DIFF_LINES = 5000
 DEFAULT_DIFF_COALESCE_MS = 35
 _COLLAPSIBLE_CONTEXT_MIN_LINES = 12
 _COLLAPSIBLE_CONTEXT_EDGE_LINES = 3
+
+
+class _ElidedTitleLabel(QLabel):
+    """QLabel preserving full .text() for tests/a11y while painting middle-elided text when narrow."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(40)
+
+    def minimumSizeHint(self) -> QSize:
+        fm = self.fontMetrics()
+        return QSize(40, fm.height() + 4)
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: ARG002
+        opt = QStyleOption()
+        opt.initFrom(self)
+        painter = QPainter(self)
+        elided = self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideMiddle, max(0, self.width())
+        )
+        self.style().drawItemText(
+            painter,
+            self.rect(),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            self.palette(),
+            self.isEnabled(),
+            elided,
+            self.foregroundRole(),
+        )
 
 
 class _DiffLoadDispatcher(QObject):
@@ -181,27 +224,40 @@ class DiffWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        # Header toolbar
+        # Header toolbar (uniform 26px controls and elided file title)
         self.toolbar = QWidget(self)
+        self.toolbar.setObjectName("DiffWidgetToolbar")
         tb_layout = QHBoxLayout(self.toolbar)
-        tb_layout.setContentsMargins(4, 4, 4, 4)
+        tb_layout.setContentsMargins(10, 5, 10, 5)
+        tb_layout.setSpacing(6)
 
-        self.title_label = QLabel("No file selected", self)
+        ctrl_h = UI_CONTROL_METRICS["toolbar_ctrl"]
+
+        self.title_label = _ElidedTitleLabel("No file selected", self.toolbar)
         self.title_label.setStyleSheet("font-weight: bold;")
-        tb_layout.addWidget(self.title_label)
+        self.title_label.setAccessibleName(self.tr("Current diff file"))
+        tb_layout.addWidget(self.title_label, 1)
 
-        tb_layout.addStretch()
-
-        self.hunk_combo = QComboBox(self)
+        self.hunk_combo = QComboBox(self.toolbar)
+        self.hunk_combo.setFixedHeight(ctrl_h)
+        self.hunk_combo.setMaximumWidth(260)
+        self.hunk_combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.hunk_combo.setAccessibleName(self.tr("Diff hunk selector"))
         self.hunk_combo.setVisible(False)
         tb_layout.addWidget(self.hunk_combo)
 
-        self.stage_hunk_btn = QPushButton("Stage Hunk", self)
+        self.stage_hunk_btn = QPushButton("Stage Hunk", self.toolbar)
+        self.stage_hunk_btn.setFixedHeight(ctrl_h)
+        self.stage_hunk_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.stage_hunk_btn.setAccessibleName(self.tr("Stage selected diff hunk"))
         self.stage_hunk_btn.setVisible(False)
         self.stage_hunk_btn.clicked.connect(self._on_stage_hunk_clicked)
         tb_layout.addWidget(self.stage_hunk_btn)
 
-        self.file_action_btn = QPushButton("Stage File", self)
+        self.file_action_btn = QPushButton("Stage File", self.toolbar)
+        self.file_action_btn.setFixedHeight(ctrl_h)
+        self.file_action_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.file_action_btn.setAccessibleName(self.tr("Stage or unstage selected file"))
         self.file_action_btn.setVisible(False)
         self.file_action_btn.clicked.connect(self._on_file_action_clicked)
         tb_layout.addWidget(self.file_action_btn)
@@ -308,6 +364,19 @@ class DiffWidget(QWidget):
 
     def _apply_banner_theme(self, is_dark: bool) -> None:
         style = get_banner_style("warning", is_dark)
+        t = get_repo_switcher_tokens(is_dark)
+        tb_border = CONTEXT_BAR_BORDER_DARK if is_dark else CONTEXT_BAR_BORDER_LIGHT
+        self.toolbar.setStyleSheet(
+            f"#DiffWidgetToolbar {{ border-bottom: 1px solid {tb_border}; }}"
+        )
+        sec_qss = get_secondary_button_style(is_dark, compact=True)
+        self.stage_hunk_btn.setStyleSheet(sec_qss)
+        self.file_action_btn.setStyleSheet(sec_qss)
+        self.hunk_combo.setStyleSheet(
+            f"QComboBox {{ background-color: {t['surface0']}; color: {t['text']}; "
+            f"border: 1px solid {t['surface1']}; border-radius: 4px; padding: 0px 8px; }} "
+            f"QComboBox:focus {{ border: 1px solid {t['blue']}; }}"
+        )
         self.truncation_banner.setStyleSheet(
             f"QFrame {{ background-color: {style['bg']}; border: 1px solid {style['border']}; "
             f"border-radius: 4px; }}"
@@ -316,7 +385,7 @@ class DiffWidget(QWidget):
             f"color: {style['fg']}; font-weight: bold; border: none; background: transparent;"
         )
         if hasattr(self, "load_full_diff_btn"):
-            self.load_full_diff_btn.setStyleSheet(get_secondary_button_style(is_dark, compact=True))
+            self.load_full_diff_btn.setStyleSheet(sec_qss)
 
     def _on_load_full_diff_clicked(self) -> None:
         prev_diff = self._diff

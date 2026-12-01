@@ -8,8 +8,8 @@ import subprocess
 from pathlib import Path
 
 import pygit2
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplitter
 
 from wrench.core import engine
@@ -141,29 +141,36 @@ def test_terminal_drawer_drag_resize_maximize_and_persistence(qapp: QApplication
     try:
         assert drawer.minimumHeight() == 110
         assert drawer.maximumHeight() == 800
-        assert drawer.saved_height == 220
+        assert drawer.saved_height == 168
+        assert (
+            drawer.maximize_btn.height()
+            == drawer.clear_btn.height()
+            == drawer.close_btn.height()
+            == 26
+        )
+        assert not drawer.resize_grip.isHidden()
 
         drawer.show()
-        drawer.resize(640, 220)
+        drawer.resize(640, 168)
         qapp.processEvents()
 
         _simulate_grip_drag(drawer.resize_grip, delta_up_px=95)
-        assert drawer.height() == 315
-        assert drawer.saved_height == 315
+        assert drawer.height() == 263
+        assert drawer.saved_height == 263
 
         # Wait for 150ms debounced persistence into SettingsRegistry
-        qtbot.waitUntil(lambda: reg.get_int("ui.terminal_drawer_height_px") == 315, timeout=1500)
+        qtbot.waitUntil(lambda: reg.get_int("ui.terminal_drawer_height_px") == 263, timeout=1500)
 
         # Toggle maximize should not overwrite saved_height in registry
         drawer.maximize_btn.click()
         assert drawer._is_maximized is True
         assert drawer.height() >= 220
-        assert reg.get_int("ui.terminal_drawer_height_px") == 315
+        assert reg.get_int("ui.terminal_drawer_height_px") == 263
 
         # Toggle restore snaps back to saved height
         drawer.maximize_btn.click()
         assert drawer._is_maximized is False
-        assert drawer.height() == 315
+        assert drawer.height() == 263
     finally:
         drawer.close()
         conn.close()
@@ -225,6 +232,22 @@ def test_main_window_workspace_console_splitter_wiring(qapp: QApplication, tmp_p
         assert win.workspace_console_splitter.orientation() == Qt.Orientation.Vertical
         assert win.workspace_console_splitter.widget(0) is win.tab_container
         assert win.workspace_console_splitter.widget(1) is win.terminal_drawer
+        # Single draggable splitter handle (no redundant nested resize_grip bar)
+        assert win.workspace_console_splitter.handleWidth() == 5
+        assert win.terminal_drawer.resize_grip.isHidden()
+
+        # Uniform header, status strip, and changes-sidebar spacing
+        assert win.context_header_bar.cell_sync.btn.height() == 34
+        assert win.context_header_bar.quick_actions.btn_terminal.height() == 34
+        assert win._activity_dock.header_bar.minimumHeight() >= 28
+        assert (
+            win._activity_dock.maximize_btn.height()
+            == win._activity_dock.chevron_btn.height()
+            == 22
+        )
+        hdr_margins = win.changes_tab.files_header_bar.layout().contentsMargins()
+        assert hdr_margins.left() >= 8
+        assert hdr_margins.top() >= 4
 
         win._toggle_terminal_drawer()
         qapp.processEvents()
@@ -237,6 +260,13 @@ def test_main_window_workspace_console_splitter_wiring(qapp: QApplication, tmp_p
         reg.set("ui.terminal_drawer_height_px", 310)
         qapp.processEvents()
         assert win.workspace_console_splitter.sizes()[1] >= 300
+
+        # Compact viewport enforces >=50% workspace floor when not maximized
+        win.resize(960, 560)
+        reg.set("ui.terminal_drawer_height_px", 420)
+        qapp.processEvents()
+        compact_sizes = win.workspace_console_splitter.sizes()
+        assert compact_sizes[0] >= compact_sizes[1]
     finally:
         win.close()
         conn.close()
@@ -253,9 +283,15 @@ def test_repo_switcher_popover_sections_filtering_and_actions(
     missing_p.mkdir()
     (missing_p / ".git").mkdir()
 
+    unborn_p = tmp_path / "delta_unborn"
+    pygit2.init_repository(str(unborn_p), initial_head="main")
+    assert engine.get_repo_branch_summary(active_p) == ("main", False)
+    assert engine.get_repo_branch_summary(unborn_p) == ("unborn", True)
+
     repo_registry.add_repo(conn, str(active_p), "alpha_repo")
     repo_registry.add_repo(conn, str(recent_p), "beta_service")
     repo_registry.add_repo(conn, str(missing_p), "gamma_moved")
+    repo_registry.add_repo(conn, str(unborn_p), "delta_unborn")
     repo_registry.update_last_branch(conn, str(active_p), "main")
     shutil.rmtree(missing_p)
 
@@ -269,7 +305,18 @@ def test_repo_switcher_popover_sections_filtering_and_actions(
             is_open=True,
             forge_provider="github",
         ),
-        RepoSwitcherItem(record=records[str(recent_p)], is_active=False, is_open=False),
+        RepoSwitcherItem(
+            record=records[str(recent_p)],
+            is_active=False,
+            is_open=False,
+            is_unborn=False,
+        ),
+        RepoSwitcherItem(
+            record=records[str(unborn_p)],
+            is_active=False,
+            is_open=False,
+            is_unborn=True,
+        ),
         RepoSwitcherItem(record=records[str(missing_p)], is_active=False, is_open=False),
     ]
 
@@ -280,20 +327,33 @@ def test_repo_switcher_popover_sections_filtering_and_actions(
         qapp.processEvents()
 
         assert "OPEN IN WORKSPACE (1)" in popover.open_section_label.text()
-        assert "RECENT REPOSITORIES (1)" in popover.recent_section_label.text()
+        assert "RECENT REPOSITORIES (2)" in popover.recent_section_label.text()
         assert "MISSING / MOVED REPOSITORIES (1)" in popover.missing_section_label.text()
         assert not popover.missing_section_container.isHidden()
 
-        # Missing row exposes Locate... and Remove buttons; recent row exposes + Tab
+        # Footer uses crisp SVG icons at uniform height and unified search frame
+        for footer_btn in (
+            popover.btn_open_folder,
+            popover.btn_clone,
+            popover.btn_discover,
+            popover.btn_assisted_setup,
+        ):
+            assert not footer_btn.icon().isNull()
+            assert footer_btn.height() == 28
+        assert popover.search_input.parentWidget() is popover.search_frame
+
+        # Missing row exposes Locate... and Remove; unknown metadata does not falsely show unborn
         missing_row = next(r for r in popover._row_widgets if r.item.record.path == str(missing_p))
         recent_row = next(r for r in popover._row_widgets if r.item.record.path == str(recent_p))
+        unborn_row = next(r for r in popover._row_widgets if r.item.record.path == str(unborn_p))
         assert missing_row.locate_btn.isVisible()
         assert missing_row.remove_btn.isVisible()
         assert recent_row.open_tab_btn.isVisible()
-        assert "unborn" in recent_row.subtitle_label.text()
+        assert "unborn" not in recent_row.subtitle_label.text()
+        assert "unborn" in unborn_row.subtitle_label.text()
 
         # Instant fuzzy search filtering
-        popover.search_input.setText("beta")
+        popover.search_input.setText("beta_service")
         qapp.processEvents()
         assert "OPEN IN WORKSPACE (0)" in popover.open_section_label.text()
         assert "RECENT REPOSITORIES (1)" in popover.recent_section_label.text()
@@ -315,12 +375,60 @@ def test_repo_switcher_popover_sections_filtering_and_actions(
         assert "MISSING / MOVED REPOSITORIES (0)" in popover.missing_section_label.text()
         assert popover.isVisible()
 
-        # Clicking present row emits repo_selected
-        recent_row = next(r for r in popover._row_widgets if r.item.record.path == str(recent_p))
-        recent_row.activated.emit(str(recent_p))
+        # Keyboard Down + Return selects and emits repo_selected for the next visible row
+        down_ev = QKeyEvent(
+            QEvent.Type.KeyPress,
+            Qt.Key.Key_Down,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        ret_ev = QKeyEvent(
+            QEvent.Type.KeyPress,
+            Qt.Key.Key_Return,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        popover.keyPressEvent(down_ev)
+        popover.keyPressEvent(ret_ev)
         assert selected == [str(recent_p)]
     finally:
         popover.close()
+        conn.close()
+
+
+def test_repo_switcher_popover_clamps_inside_compact_window(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """Popover width stays compact and height never overlaps the bottom status bar."""
+    conn, _ = _make_conn_and_registry()
+    repos = []
+    for idx in range(10):
+        h = _init_committed_repo(tmp_path / f"repo_{idx}")
+        repo_registry.add_repo(conn, str(h.path), f"repo_{idx}")
+        repos.append(h)
+
+    win = MainWindow(conn=conn)
+    try:
+        win.resize(900, 540)
+        win.show()
+        win.changes_tab.load_repos(select_path=str(repos[0].path), opened_repo=repos[0])
+        qapp.processEvents()
+
+        win._on_repo_selector_menu()
+        qapp.processEvents()
+        pop = win._repo_switcher_popover
+        assert pop is not None and pop.isVisible()
+        assert 340 <= pop.width() <= 420
+
+        pop_bottom_global = pop.mapToGlobal(QPoint(0, pop.height())).y()
+        bar_top_global = win._activity_dock.mapToGlobal(QPoint(0, 0)).y()
+        assert pop_bottom_global <= bar_top_global + 6
+
+        # Live branch persisted for active repo instead of unborn
+        active_row = next(r for r in pop._row_widgets if r.item.is_active)
+        assert "main" in active_row.subtitle_label.text()
+        assert "unborn" not in active_row.subtitle_label.text()
+        pop.close()
+    finally:
+        win.close()
         conn.close()
 
 

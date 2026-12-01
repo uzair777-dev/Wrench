@@ -188,10 +188,14 @@ def test_activity_log_bar_drag_resize_maximize_and_persistence(qapp: QApplicatio
         assert not bar.resize_grip.isVisible()
 
         bar.show()
+        assert bar.layout().indexOf(bar.resize_grip) < bar.layout().indexOf(bar.scrollback)
+        assert bar.layout().indexOf(bar.scrollback) < bar.layout().indexOf(bar.header_bar)
         bar._toggle_expanded()
         qapp.processEvents()
         assert bar.resize_grip.isVisible()
         assert bar.scrollback.isVisible()
+        # Expanding opens upward ABOVE the bottom header strip (Ready never floats over a gap)
+        assert bar.scrollback.y() + bar.scrollback.height() <= bar.header_bar.y() + 2
 
         start_h = bar.scrollback.height()
         _simulate_grip_drag(bar.resize_grip, delta_up_px=70)
@@ -224,6 +228,8 @@ def test_main_window_workspace_console_splitter_wiring(qapp: QApplication, tmp_p
 
     win = MainWindow(conn=conn)
     try:
+        win.changes_tab.load_repos(select_path=str(handle.path), opened_repo=handle)
+        win.tab_container.set_current_index(0)
         win.resize(1100, 760)
         win.show()
         qapp.processEvents()
@@ -252,6 +258,7 @@ def test_main_window_workspace_console_splitter_wiring(qapp: QApplication, tmp_p
         win._toggle_terminal_drawer()
         qapp.processEvents()
         assert win.terminal_drawer.isVisible()
+        assert not win._activity_dock._expanded
         sizes = win.workspace_console_splitter.sizes()
         assert len(sizes) == 2
         assert sizes[1] >= 200
@@ -261,12 +268,27 @@ def test_main_window_workspace_console_splitter_wiring(qapp: QApplication, tmp_p
         qapp.processEvents()
         assert win.workspace_console_splitter.sizes()[1] >= 300
 
-        # Compact viewport enforces >=50% workspace floor when not maximized
+        # Compact viewport enforces >=50% workspace floor & non-overlapping commit inputs
         win.resize(960, 560)
         reg.set("ui.terminal_drawer_height_px", 420)
         qapp.processEvents()
         compact_sizes = win.workspace_console_splitter.sizes()
         assert compact_sizes[0] >= compact_sizes[1]
+
+        win._on_toggle_activity_dock()
+        qapp.processEvents()
+        assert win._activity_dock._expanded
+        assert (
+            win._activity_dock.scrollback.y() + win._activity_dock.scrollback.height()
+            <= win._activity_dock.header_bar.y() + 2
+        )
+        msg_rect = win.changes_tab.commit_msg_input.geometry()
+        desc_rect = win.changes_tab.commit_desc_input.geometry()
+        amend_rect = win.changes_tab.amend_cb.geometry()
+        commit_rect = win.changes_tab.commit_btn.geometry()
+        assert msg_rect.bottom() < desc_rect.top()
+        assert desc_rect.bottom() < amend_rect.top()
+        assert amend_rect.bottom() < commit_rect.top()
     finally:
         win.close()
         conn.close()

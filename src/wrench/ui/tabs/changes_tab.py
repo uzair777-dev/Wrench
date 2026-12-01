@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QTextEdit,
     QToolButton,
@@ -393,9 +394,9 @@ class ChangesTab(QWidget):
         self.large_list_notice_label.setVisible(False)
         left_layout.addWidget(self.large_list_notice_label)
 
-        # Unified changed files list
+        # Unified changed files list (flexes smoothly down without crushing commit box)
         self.files_list = ChangedFilesList(self)
-        self.files_list.setMinimumHeight(96)
+        self.files_list.setMinimumHeight(48)
         self.files_list.setAccessibleName(self.tr("Changed files list"))
         self.files_list.setUniformItemSizes(True)
         self.files_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -405,8 +406,9 @@ class ChangesTab(QWidget):
         self.files_list.itemChanged.connect(self._on_files_list_item_changed)
         left_layout.addWidget(self.files_list, 1)
 
-        # Commit section (no title text so avatar never overlaps 'Commit')
+        # Commit section (fixed vertical policy prevents controls from overlapping on tight splits)
         commit_group = QGroupBox("", self)
+        commit_group.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         commit_group.setStyleSheet(
             f"QGroupBox {{ border: none; border-top: 1px solid {CONTEXT_BAR_BORDER_DARK}; margin-top: 2px; padding-top: 2px; }}"
         )
@@ -436,10 +438,10 @@ class ChangesTab(QWidget):
         msg_row.addWidget(self.commit_msg_input, 1)
         commit_layout.addLayout(msg_row)
 
-        # Description text edit (adaptive compact range to keep file list readable)
+        # Description text edit (compact lower bound prevents overlap under tight windows)
         self.commit_desc_input = QTextEdit(commit_group)
         self.commit_desc_input.setPlaceholderText(self.tr("Description (optional)"))
-        self.commit_desc_input.setMinimumHeight(42)
+        self.commit_desc_input.setMinimumHeight(32)
         self.commit_desc_input.setMaximumHeight(64)
         self.commit_desc_input.setAccessibleName(self.tr("Commit description"))
         self.commit_desc_input.textChanged.connect(self._on_commit_text_changed)

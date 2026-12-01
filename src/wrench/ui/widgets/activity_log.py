@@ -27,6 +27,8 @@ from PySide6.QtWidgets import (
 from wrench.storage.settings_registry import peek_settings_registry
 from wrench.ui.icons import get_icon
 from wrench.ui.theme import (
+    CONTEXT_BAR_BORDER_DARK,
+    CONTEXT_BAR_BORDER_LIGHT,
     UI_CONTROL_METRICS,
     get_repo_switcher_tokens,
     get_toolbar_button_qss,
@@ -90,11 +92,13 @@ class _ResizableLogScrollback(QPlainTextEdit):
 
 
 class ActivityLogBar(QWidget):
-    """One-line activity log strip, docked above the status bar.
+    """One-line activity log strip, docked flush at window bottom.
 
     Shows the latest event with a level icon + elided text + timestamp.
-    A chevron click or Ctrl+` expands a drag-resizable scrollback drawer.
+    A chevron click or Ctrl+` expands a drag-resizable scrollback drawer upward.
     """
+
+    toggled = Signal(bool)
 
     def __init__(self, model: ActivityLogModel, parent: QWidget | None = None):
         super().__init__(parent)
@@ -157,15 +161,16 @@ class ActivityLogBar(QWidget):
         self.resize_grip = DrawerResizeGrip(
             self.scrollback,
             min_height=80,
-            max_height=600,
+            max_height=self._max_drag_height,
             parent=self,
         )
         self.resize_grip.setVisible(False)
         self.resize_grip.dragged_to_height.connect(self._on_grip_dragged)
         self.resize_grip.drag_released.connect(self._on_grip_released)
 
-        # ── Top row: icon + latest line + timestamp + chevron (guaranteed unclipped height) ──
+        # ── Bottom strip: icon + latest line + timestamp + actions (pinned flush at bottom) ──
         self.header_bar = QWidget(self)
+        self.header_bar.setObjectName("ActivityLogHeader")
         self.header_bar.setMinimumHeight(28)
         self.header_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         top_row = QHBoxLayout(self.header_bar)
@@ -197,7 +202,7 @@ class ActivityLogBar(QWidget):
         self.maximize_btn.setFixedSize(status_btn_sz, status_btn_sz)
         self.maximize_btn.setIconSize(QSize(12, 12))
         self.maximize_btn.setAutoRaise(True)
-        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.maximize_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.maximize_btn.setToolTip(self.tr("Maximize / restore activity log"))
         self.maximize_btn.setAccessibleName(self.tr("Maximize or restore activity log"))
@@ -208,22 +213,35 @@ class ActivityLogBar(QWidget):
         self.chevron_btn.setFixedSize(status_btn_sz, status_btn_sz)
         self.chevron_btn.setIconSize(QSize(12, 12))
         self.chevron_btn.setFlat(True)
-        self.chevron_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.chevron_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.chevron_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.chevron_btn.setToolTip(self.tr("Toggle activity history (Ctrl+`)"))
         self.chevron_btn.setAccessibleName(self.tr("Toggle activity log history"))
         self.chevron_btn.clicked.connect(self._toggle_expanded)
         top_row.addWidget(self.chevron_btn)
 
-        main_layout.addWidget(self.header_bar)
+        # Upward drawer stack: resize_grip -> scrollback -> pinned bottom header_bar
         main_layout.addWidget(self.resize_grip)
         main_layout.addWidget(self.scrollback)
+        main_layout.addWidget(self.header_bar)
 
         self._sync_action_icons()
 
-        # Keyboard shortcut: Ctrl+`
+        # Standalone Ctrl+` shortcut (disabled when MainWindow owns act_toggle_activity_dock)
         self._toggle_shortcut = QShortcut(QKeySequence("Ctrl+`"), self)
+        self._toggle_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._toggle_shortcut.activated.connect(self._toggle_expanded)
+
+    def set_shortcut_enabled(self, enabled: bool) -> None:
+        """Enable or disable the widget-local Ctrl+` shortcut."""
+        if hasattr(self, "_toggle_shortcut") and self._toggle_shortcut is not None:
+            self._toggle_shortcut.setEnabled(bool(enabled))
+
+    def _max_drag_height(self) -> int:
+        win = self.window()
+        if win is not None and win is not self and win.height() > 0:
+            return max(120, min(600, win.height() - 260))
+        return 600
 
     def _apply_level_style(self, level: str) -> None:
         level_colors = {
@@ -273,12 +291,15 @@ class ActivityLogBar(QWidget):
     def _sync_action_icons(self) -> None:
         is_dark = is_dark_theme(self)
         t = get_repo_switcher_tokens(is_dark)
+        border = CONTEXT_BAR_BORDER_DARK if is_dark else CONTEXT_BAR_BORDER_LIGHT
         btn_qss = get_toolbar_button_qss(is_dark, icon_only=True)
+        self.header_bar.setStyleSheet(f"#ActivityLogHeader {{ border-top: 1px solid {border}; }}")
         self.maximize_btn.setIcon(
             get_icon("minimize" if self._is_maximized else "maximize", color=t["text"], size=12)
         )
+        # Collapsed opens upward (chevron_up); expanded collapses downward (chevron_down)
         self.chevron_btn.setIcon(
-            get_icon("chevron_up" if self._expanded else "chevron_down", color=t["text"], size=12)
+            get_icon("chevron_down" if self._expanded else "chevron_up", color=t["text"], size=12)
         )
         self.maximize_btn.setStyleSheet(btn_qss)
         self.chevron_btn.setStyleSheet(btn_qss)
@@ -311,10 +332,10 @@ class ActivityLogBar(QWidget):
             self._toggle_expanded()
         if not self._is_maximized:
             win = self.window()
-            win_h = (
-                win.height() if (win is not None and win is not self and win.height() > 0) else 700
-            )
-            target_h = min(600, max(240, int(win_h * 0.50)))
+            if win is not None and win is not self and win.height() > 0:
+                target_h = min(self._max_drag_height(), max(160, int(win.height() * 0.45)))
+            else:
+                target_h = 350
             self._is_maximized = True
             self._sync_action_icons()
             self.scrollback.set_preferred_height(target_h)
@@ -400,10 +421,14 @@ class ActivityLogBar(QWidget):
         )
         if self._expanded:
             self.flush_pending()
+            if not self._is_maximized:
+                clamped = min(self._saved_height, self._max_drag_height())
+                self.scrollback.set_preferred_height(clamped)
         self.resize_grip.setVisible(self._expanded)
         self.scrollback.setVisible(self._expanded)
         self._sync_action_icons()
         self.updateGeometry()
+        self.toggled.emit(self._expanded)
 
     def set_max_lines(self, max_lines: int) -> None:
         clamped = max(50, min(5000, int(max_lines)))

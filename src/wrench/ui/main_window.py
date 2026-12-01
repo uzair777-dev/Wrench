@@ -374,7 +374,7 @@ class MainWindow(QMainWindow):
         tab_sp = self.tab_container.sizePolicy()
         tab_sp.setVerticalPolicy(QSizePolicy.Policy.Ignored)
         self.tab_container.setSizePolicy(tab_sp)
-        self.tab_container.setMinimumHeight(160)
+        self.tab_container.setMinimumHeight(210)
 
         # Embedded Git Terminal Drawer (VP-2.5 / VP-2.6a)
         self.terminal_drawer = GitTerminalDrawer(self)
@@ -407,11 +407,13 @@ class MainWindow(QMainWindow):
         )
         _central_layout.addWidget(self.workspace_console_splitter, 1)
 
-        QShortcut(QKeySequence("Ctrl+`"), self, activated=self._toggle_terminal_drawer)
+        QShortcut(QKeySequence("Ctrl+J"), self, activated=self._toggle_terminal_drawer)
         QShortcut(QKeySequence("Ctrl+~"), self, activated=self._toggle_terminal_drawer)
 
         self._activity_log = ActivityLogModel(maxlen=200, parent=self)
         self._activity_dock = ActivityLogBar(self._activity_log, parent=self)
+        self._activity_dock.set_shortcut_enabled(False)
+        self._activity_dock.toggled.connect(self._on_activity_dock_toggled)
         _central_layout.addWidget(self._activity_dock)
         set_activity_log(self._activity_log)
 
@@ -1782,6 +1784,15 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_activity_dock"):
             self._activity_dock._toggle_expanded()
 
+    @Slot(bool)
+    def _on_activity_dock_toggled(self, _expanded: bool) -> None:
+        if (
+            hasattr(self, "terminal_drawer")
+            and self.terminal_drawer.isVisible()
+            and not self.terminal_drawer._is_maximized
+        ):
+            self._apply_terminal_drawer_splitter_height(self.terminal_drawer.saved_height)
+
     def _on_new_repo(self) -> None:
         dir_path = QFileDialog.getExistingDirectory(
             self,
@@ -2509,9 +2520,9 @@ class MainWindow(QMainWindow):
         handle_w = max(0, self.workspace_console_splitter.handleWidth())
         avail_h = max(160, total_h - handle_w)
         if self.terminal_drawer._is_maximized:
-            min_workspace_h = 160
+            min_workspace_h = 210
         else:
-            min_workspace_h = 160 if avail_h < 420 else max(240, int(avail_h * 0.52))
+            min_workspace_h = 210 if avail_h < 420 else max(240, int(avail_h * 0.52))
         max_console_h = max(110, avail_h - min_workspace_h)
         clamped_h = max(110, min(max_console_h, int(target_h)))
         self._applying_console_splitter = True

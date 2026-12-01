@@ -281,7 +281,7 @@ class ZeroChangesLaunchpadWidget(QWidget):
             self.tr("Open Embedded Terminal"),
             self.tr("Run git CLI commands directly inside the embedded drawer"),
             self.tr("Open Terminal"),
-            shortcut_text="Ctrl+`",
+            shortcut_text="Ctrl+J",
             parent=cards_container,
         )
         self.terminal_card.action_clicked.connect(self.terminal_clicked.emit)

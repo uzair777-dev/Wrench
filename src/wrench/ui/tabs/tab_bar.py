@@ -95,7 +95,7 @@ class TabButton(QWidget):
         self._drag_start_pos: QPoint | None = None
 
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setMinimumHeight(max(30, self.fontMetrics().height() + 12))
 
         layout = QHBoxLayout(self)
@@ -116,7 +116,7 @@ class TabButton(QWidget):
         self.close_btn = QToolButton(self)
         self.close_btn.setFixedSize(close_sz, close_sz)
         self.close_btn.setIconSize(QSize(12, 12))
-        self.close_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.close_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.close_btn.setToolTip(self.tr("Close Tab"))
         self.close_btn.setAccessibleName(self.tr(f"Close {label} tab"))
         self.close_btn.clicked.connect(self.close_requested.emit)
@@ -536,7 +536,7 @@ class TabContainer(QWidget):
         self._add_btn = QToolButton(self)
         self._add_btn.setFixedSize(add_sz, add_sz)
         self._add_btn.setIconSize(QSize(14, 14))
-        self._add_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._add_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_btn.setToolTip(self.tr("Add new tab"))
         self._add_btn.setAccessibleName(self.tr("Add new tab"))

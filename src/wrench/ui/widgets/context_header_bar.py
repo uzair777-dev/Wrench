@@ -65,7 +65,7 @@ class RepoContextCell(QFrame):
         super().__init__(parent)
         self.setObjectName("RepoContextCell")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAccessibleName(self.tr("Current repository selector"))
         self.setAccessibleDescription(
             self.tr("Activate to switch, locate, clone, or discover repositories")
@@ -137,7 +137,7 @@ class BranchContextCell(QFrame):
         super().__init__(parent)
         self.setObjectName("BranchContextCell")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAccessibleName(self.tr("Current branch selector"))
         self.setAccessibleDescription(self.tr("Activate to switch or create branches"))
         self.setMinimumWidth(200)
@@ -241,7 +241,7 @@ class SyncActionCell(QFrame):
 
         self.btn = QPushButton(self)
         self.btn.setFixedHeight(UI_CONTROL_METRICS["header_btn"])
-        self.btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.btn.setAccessibleName(self.tr("Sync branch with remote"))
         self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn.clicked.connect(self._on_button_clicked)
@@ -378,7 +378,7 @@ class QuickActionsStrip(QWidget):
             btn.setIconSize(QSize(16, 16))
             btn.setToolTip(tooltip)
             btn.setAccessibleName(tooltip)
-            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             btn.setFixedSize(header_btn_sz, header_btn_sz)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(slot)
@@ -399,7 +399,7 @@ class QuickActionsStrip(QWidget):
         )
         self.btn_pop = _make_btn("pop", self.tr("Pop latest stash"), self.pop_clicked.emit)
         self.btn_terminal = _make_btn(
-            "terminal", self.tr("Toggle Git Terminal (` / Ctrl+`)"), self.terminal_toggled.emit
+            "terminal", self.tr("Toggle Git Terminal (Ctrl+J / Ctrl+~)"), self.terminal_toggled.emit
         )
         self.btn_palette = _make_btn(
             "search", self.tr("Command Palette (Ctrl+K)"), self.palette_clicked.emit
@@ -747,7 +747,7 @@ class GitTerminalDrawer(QFrame):
         self.maximize_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.maximize_btn.setIconSize(QSize(13, 13))
         self.maximize_btn.setFixedHeight(hdr_h)
-        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.maximize_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.maximize_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.maximize_btn.setText(self.tr("Maximize"))
         self.maximize_btn.setToolTip(self.tr("Maximize / restore terminal drawer"))
@@ -758,7 +758,7 @@ class GitTerminalDrawer(QFrame):
         self.clear_btn = QToolButton(body)
         self.clear_btn.setText(self.tr("Clear"))
         self.clear_btn.setFixedHeight(hdr_h)
-        self.clear_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.clear_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.clear_btn.setToolTip(self.tr("Clear log output"))
         self.clear_btn.setAccessibleName(self.tr("Clear terminal output"))
@@ -768,7 +768,7 @@ class GitTerminalDrawer(QFrame):
         self.close_btn = QToolButton(body)
         self.close_btn.setFixedSize(hdr_h, hdr_h)
         self.close_btn.setIconSize(QSize(13, 13))
-        self.close_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.close_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.close_btn.setToolTip(self.tr("Close terminal drawer"))
         self.close_btn.setAccessibleName(self.tr("Close terminal drawer"))

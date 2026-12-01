@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Changes Tab Component (ui-planning.md §3, SRS FR-1.x, FR-2.1).
 
 Provides:
@@ -18,8 +19,8 @@ from pathlib import Path
 from typing import Any
 
 import shiboken6
-from PySide6.QtCore import QByteArray, QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal, Slot
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QByteArray, QEvent, QPoint, QSignalBlocker, QSize, Qt, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -48,12 +49,14 @@ from wrench.core.engine import RepoHandle, RepoStatus
 from wrench.core.exceptions import NothingToCommitError
 from wrench.storage import forge_accounts, repo_registry, settings
 from wrench.storage.settings_registry import get_settings_registry, peek_settings_registry
+from wrench.ui.changes_view import ZeroChangesLaunchpadWidget
 from wrench.ui.diff_view.diff_widget import DiffView
 from wrench.ui.merge_tool.merge_dialog import MergeDialog
 from wrench.ui.quotes import CLEAN_STATE_QUOTES, random_quote
 from wrench.ui.theme import (
     ACCENT_COLORS,
     CONFLICT_BANNER_STYLES,
+    CONTEXT_BAR_BORDER_DARK,
     FORGE_LINK_STYLES,
     PRIMARY_BUTTON_STYLES,
     get_badge_colors,
@@ -68,6 +71,7 @@ from wrench.ui.workers import run_in_background
 logger = logging.getLogger(__name__)
 
 _HIGH_FILE_COUNT_THRESHOLD = 500
+_BADGE_QSS_CACHE: dict[tuple[str, bool], str] = {}
 
 
 class FileListItemWidget(QWidget):
@@ -150,11 +154,16 @@ class FileListItemWidget(QWidget):
             self._change_type = change_type
         ct = getattr(self, "_change_type", "M")
         resolved_dark = is_dark_theme(self) if is_dark is None else bool(is_dark)
-        fg, bg = get_badge_colors(ct, is_dark=resolved_dark)
-        self.badge.setStyleSheet(
-            f"QLabel {{ color: {fg}; background-color: {bg}; font-weight: bold; font-size: 11px; "
-            f"border-radius: 3px; padding: 2px 4px; }}"
-        )
+        cache_key = (ct, resolved_dark)
+        qss = _BADGE_QSS_CACHE.get(cache_key)
+        if qss is None:
+            fg, bg = get_badge_colors(ct, is_dark=resolved_dark)
+            qss = (
+                f"QLabel {{ color: {fg}; background-color: {bg}; font-weight: bold; font-size: 11px; "
+                f"border-radius: 3px; padding: 2px 4px; }}"
+            )
+            _BADGE_QSS_CACHE[cache_key] = qss
+        self.badge.setStyleSheet(qss)
 
     def is_checked(self) -> bool:
         return self.checkbox.isChecked()
@@ -225,6 +234,8 @@ class ChangesTab(QWidget):
         self._avatar_fetch_in_progress: set[int] = set()
         self._populating_files: bool = False
         self._avatar_loader_connected: bool = False
+        self._last_files_signature: tuple[tuple[tuple[str, str], ...], bool] | None = None
+        self._last_files_is_dark: bool | None = None
 
         self._init_ui()
         get_avatar_loader().avatar_ready.connect(self._on_avatar_ready)
@@ -273,31 +284,46 @@ class ChangesTab(QWidget):
         # -------------------------------------------------------------
         left_widget = QWidget(self)
         left_layout = QVBoxLayout(left_widget)
-        left_layout.setContentsMargins(8, 8, 8, 8)
-        left_layout.setSpacing(6)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(0)
 
-        # Top: Repo dropdown & Forge button
+        # Top: Repo dropdown & Forge button container
+        self.header_container = QWidget(left_widget)
+        header_container_layout = QVBoxLayout(self.header_container)
+        header_container_layout.setContentsMargins(6, 6, 6, 0)
+        header_container_layout.setSpacing(4)
+
         repo_bar = QHBoxLayout()
         repo_bar.setSpacing(4)
 
-        self.repo_combo = QComboBox(self)
+        self.repo_combo = QComboBox(self.header_container)
         self._update_repo_combo_theme()
         self.repo_combo.currentIndexChanged.connect(self._on_repo_combo_changed)
         repo_bar.addWidget(self.repo_combo, 1)
 
-        self.forge_btn = QToolButton(self)
+        self.forge_btn = QToolButton(self.header_container)
         self.forge_btn.setText("🌐")
         self.forge_btn.setToolTip(self.tr("Forge accounts and linked remotes"))
         self.forge_btn.clicked.connect(self._show_forge_menu)
         repo_bar.addWidget(self.forge_btn)
 
-        left_layout.addLayout(repo_bar)
+        header_container_layout.addLayout(repo_bar)
 
         # Branch switcher widget
-        self.branch_switcher = BranchSwitcherWidget(self)
+        self.branch_switcher = BranchSwitcherWidget(self.header_container)
         self.branch_switcher.branch_switched.connect(self._on_branch_switched)
         self.branch_switcher.branch_operation_completed.connect(self.refresh)
-        left_layout.addWidget(self.branch_switcher)
+        header_container_layout.addWidget(self.branch_switcher)
+
+        _reg = (
+            get_settings_registry(self._conn)
+            if self._conn is not None
+            else peek_settings_registry()
+        )
+        self.header_container.setVisible(
+            not (_reg.is_enabled("ui.show_context_header_bar") if _reg else True)
+        )
+        left_layout.addWidget(self.header_container)
 
         # Conflict alert banner (hidden by default)
         self.conflict_banner = QFrame(self)
@@ -363,14 +389,18 @@ class ChangesTab(QWidget):
         self.files_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.files_list.customContextMenuRequested.connect(self._show_file_context_menu)
         self.files_list.itemClicked.connect(self._on_file_item_clicked)
+        self.files_list.currentItemChanged.connect(self._on_current_file_changed)
         self.files_list.itemChanged.connect(self._on_files_list_item_changed)
         left_layout.addWidget(self.files_list, 1)
 
-        # Commit section
-        commit_group = QGroupBox(self.tr("Commit"), self)
+        # Commit section (no title text so avatar never overlaps 'Commit')
+        commit_group = QGroupBox("", self)
+        commit_group.setStyleSheet(
+            f"QGroupBox {{ border: none; border-top: 1px solid {CONTEXT_BAR_BORDER_DARK}; margin-top: 0px; padding-top: 4px; }}"
+        )
         commit_layout = QVBoxLayout(commit_group)
-        commit_layout.setContentsMargins(6, 6, 6, 6)
-        commit_layout.setSpacing(4)
+        commit_layout.setContentsMargins(8, 8, 8, 8)
+        commit_layout.setSpacing(6)
 
         # Message row (Account Icon + Subject line)
         msg_row = QHBoxLayout()
@@ -396,20 +426,20 @@ class ChangesTab(QWidget):
         self.commit_desc_input.textChanged.connect(self._on_commit_text_changed)
         commit_layout.addWidget(self.commit_desc_input)
 
-        # Commit button row (Amend + Commit Button)
+        # Amend row + Full-width Commit button
         btn_row = QHBoxLayout()
-        self.amend_cb = QCheckBox(self.tr("Amend"), commit_group)
+        self.amend_cb = QCheckBox(self.tr("Amend last commit"), commit_group)
         self.amend_cb.toggled.connect(self._on_amend_toggled)
         btn_row.addWidget(self.amend_cb)
-
         btn_row.addStretch()
+        commit_layout.addLayout(btn_row)
 
         self.commit_btn = QPushButton(self.tr("Commit"), commit_group)
+        self.commit_btn.setFixedHeight(34)
         self._update_commit_btn_theme()
         self.commit_btn.setEnabled(False)
         self.commit_btn.clicked.connect(self._on_commit_clicked)
-        btn_row.addWidget(self.commit_btn)
-        commit_layout.addLayout(btn_row)
+        commit_layout.addWidget(self.commit_btn)
 
         left_widget.setMinimumWidth(220)
         left_layout.addWidget(commit_group)
@@ -440,21 +470,18 @@ class ChangesTab(QWidget):
         self.clean_title.setAlignment(Qt.AlignCenter)
         clean_layout.addWidget(self.clean_title)
 
-        self.clean_quote = QLabel("", self.clean_state_widget)
-        self.clean_quote.setStyleSheet(
-            "font-size: 12px; font-style: italic; color: palette(placeholder-text);"
-        )
-        self.clean_quote.setAlignment(Qt.AlignCenter)
-        self.clean_quote.setWordWrap(True)
-        clean_layout.addWidget(self.clean_quote)
+        # Launchpad widget (VP-2.5)
+        self.launchpad_widget = ZeroChangesLaunchpadWidget(right_widget)
+        self.launchpad_widget.sync_clicked.connect(self._on_launchpad_sync_clicked)
+        self.launchpad_widget.terminal_clicked.connect(self._on_launchpad_terminal_clicked)
+        self.launchpad_widget.file_manager_clicked.connect(self._on_launchpad_file_manager_clicked)
+        self.launchpad_widget.history_clicked.connect(self._on_launchpad_history_clicked)
+        self.launchpad_widget.setVisible(False)
+        right_layout.addWidget(self.launchpad_widget)
 
-        self.clean_author = QLabel("", self.clean_state_widget)
-        self.clean_author.setStyleSheet("font-size: 11px; color: palette(placeholder-text);")
-        self.clean_author.setAlignment(Qt.AlignCenter)
-        clean_layout.addWidget(self.clean_author)
-
-        self.clean_state_widget.setVisible(False)
-        right_layout.addWidget(self.clean_state_widget)
+        # Wire clean_quote and clean_author to the launchpad's quote labels
+        self.clean_quote = self.launchpad_widget.quote_lbl
+        self.clean_author = self.launchpad_widget._quote_author_lbl
 
         self.splitter.addWidget(right_widget)
         self.splitter.setStretchFactor(0, 4)
@@ -963,6 +990,8 @@ class ChangesTab(QWidget):
 
     def _clear_files_list(self) -> None:
         """Detach and schedule deletion of all item widgets before clearing files_list."""
+        self._last_files_signature = None
+        self._last_files_is_dark = None
         for i in range(self.files_list.count()):
             item = self.files_list.item(i)
             if item is None:
@@ -974,19 +1003,25 @@ class ChangesTab(QWidget):
                 widget.deleteLater()
         self.files_list.clear()
 
+    def _select_and_show_current_file(self) -> None:
+        if self._selected_file:
+            for i in range(self.files_list.count()):
+                item = self.files_list.item(i)
+                if item.data(Qt.UserRole) == self._selected_file:
+                    with QSignalBlocker(self.files_list):
+                        self.files_list.setCurrentItem(item)
+                    self._show_file_diff(self._selected_file)
+                    return
+
+        if self.files_list.count() > 0:
+            first_item = self.files_list.item(0)
+            with QSignalBlocker(self.files_list):
+                self.files_list.setCurrentItem(first_item)
+            self._show_file_diff(first_item.data(Qt.UserRole))
+
     def _populate_files_list(self) -> None:
         if not self._current_status:
             return
-
-        # Keep existing checked state map: path -> checked
-        checked_map: dict[str, bool] = {}
-        for i in range(self.files_list.count()):
-            item = self.files_list.item(i)
-            path = self._item_path(item)
-            if path is not None:
-                checked_map[path] = self._is_item_checked(item)
-
-        self._clear_files_list()
 
         # Build list of all changed items (staged, unstaged, untracked)
         items: list[tuple[str, str]] = []  # (path, change_type)
@@ -1024,10 +1059,13 @@ class ChangesTab(QWidget):
         )
 
         if total_files == 0:
+            self._clear_files_list()
             self.large_list_notice_label.setVisible(False)
             self._show_clean_state()
             return
 
+        if hasattr(self, "launchpad_widget"):
+            self.launchpad_widget.setVisible(False)
         self.clean_state_widget.setVisible(False)
         self.diff_view.setVisible(True)
 
@@ -1040,11 +1078,36 @@ class ChangesTab(QWidget):
         else:
             self.large_list_notice_label.setVisible(False)
 
+        sorted_items = sorted(items, key=lambda x: x[0])
         is_dark = is_dark_theme(self)
+        new_sig = (tuple(sorted_items), use_compact)
+
+        # Fast path: reuse existing FileListItemWidgets when file set, codes, and mode match
+        if self._last_files_signature == new_sig and self.files_list.count() == total_files:
+            if self._last_files_is_dark != is_dark and not use_compact:
+                for i in range(total_files):
+                    w = self.files_list.itemWidget(self.files_list.item(i))
+                    if isinstance(w, FileListItemWidget):
+                        w._apply_badge_style(is_dark=is_dark)
+                self._last_files_is_dark = is_dark
+            self._update_select_all_state()
+            self._select_and_show_current_file()
+            return
+
+        # Keep existing checked state map: path -> checked before rebuilding rows
+        checked_map: dict[str, bool] = {}
+        for i in range(self.files_list.count()):
+            item = self.files_list.item(i)
+            path = self._item_path(item)
+            if path is not None:
+                checked_map[path] = self._is_item_checked(item)
+
+        self._clear_files_list()
+
         self._populating_files = True
         self.files_list.setUpdatesEnabled(False)
         try:
-            for path, code in sorted(items, key=lambda x: x[0]):
+            for path, code in sorted_items:
                 # Default to checked if newly detected, else respect previous checkbox state
                 is_chk = checked_map.get(path, True)
                 if not use_compact:
@@ -1072,21 +1135,10 @@ class ChangesTab(QWidget):
             self._populating_files = False
             self.files_list.setUpdatesEnabled(True)
 
+        self._last_files_signature = new_sig
+        self._last_files_is_dark = is_dark
         self._update_select_all_state()
-
-        # Reselect previous file or first file
-        if self._selected_file:
-            for i in range(self.files_list.count()):
-                item = self.files_list.item(i)
-                if item.data(Qt.UserRole) == self._selected_file:
-                    self.files_list.setCurrentItem(item)
-                    self._show_file_diff(self._selected_file)
-                    return
-
-        if self.files_list.count() > 0:
-            first_item = self.files_list.item(0)
-            self.files_list.setCurrentItem(first_item)
-            self._show_file_diff(first_item.data(Qt.UserRole))
+        self._select_and_show_current_file()
 
     def _is_humor_lines_enabled(self) -> bool:
         reg = (
@@ -1099,36 +1151,95 @@ class ChangesTab(QWidget):
         return True
 
     def refresh_humor_setting(self) -> None:
-        if self._repo is not None and not self.clean_state_widget.isHidden():
+        if self._repo is not None and (
+            (hasattr(self, "launchpad_widget") and self.launchpad_widget.isVisible())
+            or not self.clean_state_widget.isHidden()
+        ):
             self._show_clean_state()
 
     def _show_clean_state(self) -> None:
         self.diff_view.setVisible(False)
-        self.clean_state_widget.setVisible(True)
-        self.clean_title.setText(self.tr("No changes"))
-        if self._is_humor_lines_enabled():
-            quote, author = random_quote(CLEAN_STATE_QUOTES)
-            self.clean_quote.setText(f'"{self.tr(quote)}"')
-            self.clean_author.setText(f"— {author}")
-            self.clean_quote.setVisible(True)
-            self.clean_author.setVisible(True)
+        reg = (
+            get_settings_registry(self._conn)
+            if self._conn is not None
+            else peek_settings_registry()
+        )
+        use_launchpad = reg.is_enabled("ui.show_empty_state_launchpad") if reg is not None else True
+        humor_enabled = self._is_humor_lines_enabled()
+        if use_launchpad and hasattr(self, "launchpad_widget"):
+            self.clean_state_widget.setVisible(False)
+            self.launchpad_widget.setVisible(True)
+            if humor_enabled:
+                self.launchpad_widget.refresh_quote()
+                self.clean_quote.setVisible(True)
+                if hasattr(self, "clean_author") and shiboken6.isValid(self.clean_author):
+                    self.clean_author.setVisible(True)
+            else:
+                self.clean_quote.setText("")
+                self.clean_quote.setVisible(False)
+                if hasattr(self, "clean_author") and shiboken6.isValid(self.clean_author):
+                    self.clean_author.setText("")
+                    self.clean_author.setVisible(False)
+            if self._repo:
+                try:
+                    sync = engine.GitEngine(settings=reg).get_branch_sync_status(self._repo)
+                    self.launchpad_widget.update_sync_status(
+                        sync.ahead, sync.behind, sync.upstream_name
+                    )
+                except Exception as exc:
+                    logger.debug("Launchpad sync check skipped: %s", exc)
         else:
-            self.clean_quote.setText("")
-            self.clean_author.setText("")
-            self.clean_quote.setVisible(False)
-            self.clean_author.setVisible(False)
+            if hasattr(self, "launchpad_widget"):
+                self.launchpad_widget.setVisible(False)
+            self.clean_state_widget.setVisible(True)
+            self.clean_title.setText(self.tr("No changes"))
+            if humor_enabled:
+                quote, author = random_quote(CLEAN_STATE_QUOTES)
+                self.clean_quote.setText(f'"{self.tr(quote)}"')
+                self.clean_author.setText(f"— {author}")
+                self.clean_quote.setVisible(True)
+                self.clean_author.setVisible(True)
+            else:
+                self.clean_quote.setText("")
+                self.clean_author.setText("")
+                self.clean_quote.setVisible(False)
+                self.clean_author.setVisible(False)
 
     def _show_zero_repos_state(self) -> None:
         self._clear_files_list()
         self.large_list_notice_label.setVisible(False)
         self.files_count_label.setText(self.tr("No repository open"))
         self.diff_view.setVisible(False)
+        if hasattr(self, "launchpad_widget"):
+            self.launchpad_widget.setVisible(False)
         self.clean_state_widget.setVisible(True)
         self.clean_title.setText(self.tr("No repository open"))
         self.clean_quote.setText(self.tr("Open or clone a repository to get started."))
         self.clean_quote.setVisible(True)
         self.clean_author.setText("")
         self.clean_author.setVisible(False)
+
+    def _on_launchpad_sync_clicked(self) -> None:
+        win = self.window()
+        if hasattr(win, "_on_sync_requested"):
+            win._on_sync_requested()
+
+    def _on_launchpad_terminal_clicked(self) -> None:
+        win = self.window()
+        if hasattr(win, "_toggle_terminal_drawer"):
+            win._toggle_terminal_drawer()
+
+    def _on_launchpad_file_manager_clicked(self) -> None:
+        if self._repo:
+            try:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._repo.path)))
+            except Exception as exc:
+                logger.debug("Failed opening file manager: %s", exc)
+
+    def _on_launchpad_history_clicked(self) -> None:
+        win = self.window()
+        if hasattr(win, "tab_container"):
+            win.tab_container.set_current_index(1)
         self._update_account_btn()
 
     def _show_file_diff(self, path: str) -> None:
@@ -1140,8 +1251,29 @@ class ChangesTab(QWidget):
     def _on_file_item_clicked(self, item: QListWidgetItem) -> None:
         path = item.data(Qt.UserRole)
         if path:
-            self._show_file_diff(path)
+            if not self._repo:
+                return
+            self._selected_file = path
+            if hasattr(self.diff_view, "set_file_async"):
+                self.diff_view.set_file_async(path, staged=False)
+            else:
+                self._show_file_diff(path)
             self.state_changed.emit()
+
+    def _on_current_file_changed(
+        self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
+    ) -> None:
+        if self._populating_files or current is None or not self._repo:
+            return
+        path = current.data(Qt.UserRole)
+        if not path or path == self._selected_file:
+            return
+        self._selected_file = path
+        if hasattr(self.diff_view, "set_file_async"):
+            self.diff_view.set_file_async(path, staged=False)
+        else:
+            self._show_file_diff(path)
+        self.state_changed.emit()
 
     def _on_item_checked_changed(self) -> None:
         self._update_select_all_state()
@@ -1376,7 +1508,6 @@ class ChangesTab(QWidget):
             self.amend_cb.setChecked(False)
             self.refresh()
         except Exception as e:
-            logger.error("Commit failed: %s", e)
             report = diagnose_error(
                 e,
                 repo_path=self._repo.path,
@@ -1384,6 +1515,46 @@ class ChangesTab(QWidget):
                 stdout=getattr(e, "stdout", None),
                 command=["git", "commit", "-m", full_msg],
             )
+            primary = report.primary_action
+            if (
+                not is_amend
+                and primary is not None
+                and getattr(primary, "action_id", "") == "stage_hook_modifications_and_retry"
+            ):
+                from wrench.storage.settings_registry import (
+                    get_settings_registry,
+                    peek_settings_registry,
+                )
+
+                reg = (
+                    get_settings_registry(self._conn)
+                    if self._conn is not None
+                    else peek_settings_registry()
+                )
+                auto_stage = (
+                    reg.is_enabled("safety.auto_stage_hook_modifications", str(self._repo.path))
+                    if reg is not None
+                    else True
+                )
+                if auto_stage:
+                    retry_res = primary.execute(
+                        self._repo.path,
+                        context={
+                            "message": full_msg,
+                            "lock_path": getattr(guard, "lock_path", None),
+                        },
+                    )
+                    if retry_res.success:
+                        logger.info(
+                            "Auto-staged pre-commit formatter modifications and completed commit."
+                        )
+                        self.commit_msg_input.clear()
+                        self.commit_desc_input.clear()
+                        self.amend_cb.setChecked(False)
+                        self.refresh()
+                        return
+
+            logger.error("Commit failed: %s", e)
             recovery_dlg = RecoveryDialog(
                 report,
                 repo_path=self._repo.path,
@@ -1722,7 +1893,8 @@ class ChangesTab(QWidget):
             for i in range(self.files_list.count()):
                 item = self.files_list.item(i)
                 if item is not None and item.data(Qt.UserRole) == selected_file:
-                    self.files_list.setCurrentItem(item)
+                    with QSignalBlocker(self.files_list):
+                        self.files_list.setCurrentItem(item)
                     if (
                         self._selected_file != selected_file
                         or self.diff_view._current_path != selected_file

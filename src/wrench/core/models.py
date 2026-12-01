@@ -1,7 +1,9 @@
+# ruff: noqa: E501
 """Data models and dataclasses for Wrench core."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -52,6 +54,8 @@ class RepoStatus:
     merge_in_progress: bool = False
     rebase_in_progress: bool = False
     partially_staged: list[FileChange] = field(default_factory=list)
+    is_bare: bool = False
+    is_bare_hub: bool = False
 
     @property
     def partially_staged_paths(self) -> set[str]:
@@ -76,6 +80,21 @@ class FileStat:
     deletions: int
 
 
+class RefName(str):
+    """String wrapper supporting both prefixed ('local:main', 'tag:v1.0') and unprefixed equality."""
+
+    def __eq__(self, other: object) -> bool:
+        if super().__eq__(other):
+            return True
+        if isinstance(other, str):
+            for prefix in ("local:", "remote:", "tag:", "head:"):
+                if self.startswith(prefix) and self.removeprefix(prefix) == other:
+                    return True
+                if other.startswith(prefix) and other.removeprefix(prefix) == self:
+                    return True
+        return False
+
+
 @dataclass
 class RefLabel:
     """A badge rendered on the commit graph (branch, tag, or head)."""
@@ -92,10 +111,15 @@ class Commit:
     author_email: str
     author_date: str  # ISO 8601
     parent_shas: list[str]
+    refs: list[RefName] = field(default_factory=list)
 
     @property
     def author(self) -> str:
         return self.author_name
+
+    @property
+    def hex(self) -> str:
+        return self.sha
 
 
 @dataclass
@@ -295,3 +319,147 @@ class RebaseTodoEntry:
     summary: str
     author: str
     new_message: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# VP-2.5: Multi-Branch & Remote DAG Walk, Ref Sidebar & Sync Models (FR-3.16)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(slots=True, frozen=True)
+class BranchInfo:
+    """Metadata for a local or remote branch in the sidebar tree."""
+
+    name: str
+    is_head: bool
+    upstream_name: str | None = None
+    ahead: int = 0
+    behind: int = 0
+    target_oid: str = ""
+
+
+@dataclass(slots=True, frozen=True)
+class TagInfo:
+    """Metadata for an annotated or lightweight tag."""
+
+    name: str
+    target_oid: str
+    message: str | None = None
+    tagger_date: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class StashEntry:
+    """Metadata for a git stash item."""
+
+    index: int
+    message: str
+    oid: str
+    timestamp: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class BranchSyncStatus:
+    """Ahead/behind counts and tracking upstream for the active branch."""
+
+    branch_name: str
+    upstream_name: str | None
+    ahead: int = 0
+    behind: int = 0
+    is_detached: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class RefSidebarTree:
+    """Structured ref inventory for the History view left sidebar."""
+
+    local_branches: tuple[BranchInfo, ...] = ()
+    remote_branches: tuple[BranchInfo, ...] = ()
+    tags: tuple[TagInfo, ...] = ()
+    stashes: tuple[StashEntry, ...] = ()
+
+
+# ---------------------------------------------------------------------------
+# VP-3 / VP-18: Git Worktrees, Workspace Sessions & Cryptographic Signing
+# ---------------------------------------------------------------------------
+
+
+@dataclass(slots=True, frozen=True)
+class WorktreeInfo:
+    """Metadata for a git worktree entry (VP-3, FR-1.13, FR-1.17)."""
+
+    path: str
+    head_oid: str
+    branch_name: str | None
+    is_bare: bool
+    is_locked: bool
+    lock_reason: str | None = None
+    is_prunable: bool = False
+    is_main: bool = False
+    is_detached: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class WorkspaceSession:
+    """Named multi-tab workspace session saved in SQLite (VP-3, FR-1.15)."""
+
+    session_name: str
+    repo_paths: tuple[str, ...]
+    active_index: int
+    tabs: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(slots=True, frozen=True)
+class SignatureStatus:
+    """Cryptographic signature verification status for a commit or tag (FR-2.9, FR-2.10)."""
+
+    oid: str
+    state: str  # 'verified' | 'unverified_key' | 'bad' | 'unsigned' | 'expired' | 'revoked'
+    signer: str | None = None
+    key_fingerprint: str | None = None
+    key_type: str | None = None  # 'openpgp' | 'ssh' | 'x509'
+    validity_details: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class SigningKey:
+    """Discovered local GPG, SSH, or X.509 signing key for user configuration."""
+
+    key_id: str
+    key_type: str  # 'openpgp' | 'ssh' | 'x509'
+    display_name: str
+    fingerprint: str
+    email: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class RefCacheStats:
+    """Diagnostic counters for the in-memory repository ref metadata cache."""
+
+    hits: int
+    misses: int
+    evictions: int
+    entry_count: int
+
+
+@dataclass(slots=True, frozen=True)
+class DiffLoadPayload:
+    """Immutable background-worker payload for async diff loading (OPT-6, FLASH-6)."""
+
+    request_id: int
+    path: str
+    staged: bool
+    diff: Diff | None
+    error_message: str | None = None
+    commit_sha: str | None = None
+    title: str = ""
+    read_only: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class SyncStatusPayload:
+    """Immutable background-worker payload for ContextHeaderBar ahead/behind updates."""
+
+    request_id: int
+    repo_path: str
+    status: BranchSyncStatus

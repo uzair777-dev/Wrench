@@ -59,3 +59,18 @@ def resolve_git_dir(repo_path: Path | str) -> Path:
         return p
 
     raise WrenchRepoNotFoundError(f"Not a git repository: {p}")
+
+
+def resolve_common_git_dir(repo_path: Path | str) -> Path:
+    """Resolve the shared common gitdir (follows ``commondir`` for linked worktrees)."""
+    git_dir = resolve_git_dir(repo_path)
+    commondir_file = git_dir / "commondir"
+    if commondir_file.is_file():
+        raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
+        if raw:
+            common = Path(raw)
+            if not common.is_absolute():
+                common = (git_dir / common).resolve()
+            if common.is_dir():
+                return common
+    return git_dir

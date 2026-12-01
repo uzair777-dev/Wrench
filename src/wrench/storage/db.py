@@ -14,6 +14,16 @@ logger = logging.getLogger(__name__)
 _db_lock = threading.Lock()
 
 
+def _apply_connection_pragmas(conn: sqlite3.Connection) -> None:
+    """Apply WAL and performance PRAGMAs to an open SQLite connection (OPT-4)."""
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA temp_store = MEMORY")
+    conn.execute("PRAGMA cache_size = -16000")
+
+
 def get_connection() -> sqlite3.Connection:
     """Open (or create) the Wrench database."""
     db_path = data_dir() / "wrench.db"
@@ -22,8 +32,7 @@ def get_connection() -> sqlite3.Connection:
     try:
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
+        _apply_connection_pragmas(conn)
         conn.execute("SELECT 1")
     except sqlite3.DatabaseError:
         logger.error("Database file is corrupt: %s", db_path)
@@ -33,8 +42,7 @@ def get_connection() -> sqlite3.Connection:
         logger.warning("Corrupt DB backed up to: %s", corrupt_path)
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
+        _apply_connection_pragmas(conn)
 
     run_migrations(conn)
     return conn
@@ -48,9 +56,9 @@ def run_migrations(conn: sqlite3.Connection) -> None:
         if current_version == 0:
             schema_sql = resources.files("wrench.storage").joinpath("schema.sql").read_text()
             conn.executescript(schema_sql)
-            conn.execute("PRAGMA user_version = 3")
+            conn.execute("PRAGMA user_version = 4")
             conn.commit()
-            logger.info("Applied initial schema (version 3)")
+            logger.info("Applied initial schema (version 4)")
             return
 
         if current_version == 1:
@@ -94,3 +102,18 @@ def run_migrations(conn: sqlite3.Connection) -> None:
             conn.execute("PRAGMA user_version = 3")
             conn.commit()
             logger.info("Applied schema migration to version 3 (Universal settings registry)")
+            current_version = 3
+
+        if current_version == 3:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS workspace_sessions (
+                    session_name    TEXT PRIMARY KEY,
+                    repo_paths_json TEXT NOT NULL,
+                    active_index    INTEGER NOT NULL DEFAULT 0,
+                    updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """)
+            conn.execute("PRAGMA user_version = 4")
+            conn.commit()
+            logger.info("Applied schema migration to version 4 (Workspace sessions)")
+            current_version = 4

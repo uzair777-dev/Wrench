@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import stat
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import pygit2
@@ -12,7 +15,7 @@ import pygit2
 from . import write_ops
 from .exceptions import GitCommandError, WrenchRepoNotFoundError
 from .models import SparseCheckoutState, TreeDirectoryEntry
-from .paths import resolve_git_dir
+from .paths import resolve_common_git_dir, resolve_git_dir
 from .security_sanitizer import redact_secrets
 
 logger = logging.getLogger(__name__)
@@ -21,6 +24,38 @@ _FORBIDDEN_GLOB_CHARS = frozenset({"*", "?", "[", "]"})
 _MAX_SPARSE_FILE_BYTES = 2 * 1024 * 1024
 _CONE_INCLUDE_RE = re.compile(r'^/([^\x00*?#"\\]+)/$')
 _CONE_EXCLUDE_RE = re.compile(r'^!/([^\x00*?#"\\]+)/\*/$')
+
+_SPARSE_CACHE_LOCK = threading.Lock()
+_SPARSE_CACHE_MAX = 64
+_SPARSE_STATE_CACHE: OrderedDict[str, tuple[tuple[int, ...], SparseCheckoutState]] = OrderedDict()
+
+
+def invalidate_sparse_state_cache(repo_path: Path | str | None = None) -> None:
+    """Invalidate cached SparseCheckoutState for one repository or all repositories."""
+    with _SPARSE_CACHE_LOCK:
+        if repo_path is None:
+            _SPARSE_STATE_CACHE.clear()
+            return
+        try:
+            key = str(Path(repo_path).resolve())
+        except OSError:
+            key = str(Path(repo_path))
+        _SPARSE_STATE_CACHE.pop(key, None)
+
+
+def _sparse_state_fingerprint(git_dir: Path, common_dir: Path) -> tuple[int, ...]:
+    sig: list[int] = []
+    for p in (
+        git_dir / "info" / "sparse-checkout",
+        git_dir / "config",
+        common_dir / "config",
+    ):
+        try:
+            st = os.stat(p)
+            sig.extend((st.st_ino, st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.extend((0, 0, -1))
+    return tuple(sig)
 
 
 def _validate_sparse_dir(rel_dir: str) -> str:
@@ -64,16 +99,20 @@ def _open_pygit2_repo(repo_path: Path | str) -> pygit2.Repository:
 def _read_bool_config(repo: pygit2.Repository, key: str, default: bool = False) -> bool:
     try:
         return bool(repo.config.get_bool(key))
-    except (KeyError, pygit2.GitError, ValueError) as exc:
-        logger.debug("Git config bool lookup missed '%s': %s", key, exc)
+    except KeyError:
+        return default
+    except (pygit2.GitError, ValueError) as exc:
+        logger.debug("Git config bool lookup failed for '%s': %s", key, exc)
         return default
 
 
 def _read_str_config(repo: pygit2.Repository, key: str) -> str | None:
     try:
         return str(repo.config[key])
-    except (KeyError, pygit2.GitError, ValueError) as exc:
-        logger.debug("Git config string lookup missed '%s': %s", key, exc)
+    except KeyError:
+        return None
+    except (pygit2.GitError, ValueError) as exc:
+        logger.debug("Git config string lookup failed for '%s': %s", key, exc)
         return None
 
 
@@ -181,6 +220,19 @@ def is_sparse_checkout_enabled(repo_path: Path | str) -> bool:
 def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState:
     """Inspect current sparse-checkout enablement, cone mode, selected dirs, and filter."""
     git_dir = resolve_git_dir(repo_path)
+    common_dir = resolve_common_git_dir(repo_path)
+    try:
+        cache_key = str(Path(repo_path).resolve())
+    except OSError:
+        cache_key = str(Path(repo_path))
+    fp = _sparse_state_fingerprint(git_dir, common_dir)
+
+    with _SPARSE_CACHE_LOCK:
+        cached = _SPARSE_STATE_CACHE.get(cache_key)
+        if cached is not None and cached[0] == fp:
+            _SPARSE_STATE_CACHE.move_to_end(cache_key)
+            return cached[1]
+
     r = _open_pygit2_repo(repo_path)
     sparse_file = git_dir / "info" / "sparse-checkout"
     enabled = sparse_file.is_file() and _read_bool_config(r, "core.sparsecheckout", default=False)
@@ -205,12 +257,18 @@ def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState:
         if enabled
         else ()
     )
-    return SparseCheckoutState(
+    state = SparseCheckoutState(
         enabled=enabled,
         cone_mode=cone_mode,
         directories=directories,
         partial_filter=partial_filter,
     )
+    with _SPARSE_CACHE_LOCK:
+        _SPARSE_STATE_CACHE[cache_key] = (fp, state)
+        _SPARSE_STATE_CACHE.move_to_end(cache_key)
+        while len(_SPARSE_STATE_CACHE) > _SPARSE_CACHE_MAX:
+            _SPARSE_STATE_CACHE.popitem(last=False)
+    return state
 
 
 def init_sparse_checkout(repo_path: Path | str, *, cone: bool = True) -> None:
@@ -219,6 +277,7 @@ def init_sparse_checkout(repo_path: Path | str, *, cone: bool = True) -> None:
     resolve_git_dir(p)
     flag = "--cone" if cone else "--no-cone"
     write_ops.run_git(p, ["sparse-checkout", "init", flag], check=True)
+    invalidate_sparse_state_cache(p)
 
 
 def list_sparse_directories(
@@ -297,6 +356,7 @@ def set_sparse_directories(
         input_text=stdin_payload,
         check=True,
     )
+    invalidate_sparse_state_cache(p)
     if warnings_out is not None:
         warn = _extract_git_warnings(res.stderr or "")
         if warn:
@@ -313,6 +373,7 @@ def disable_sparse_checkout(
     if not is_sparse_checkout_enabled(p):
         return
     res = write_ops.run_git(p, ["sparse-checkout", "disable"], check=True)
+    invalidate_sparse_state_cache(p)
     if warnings_out is not None:
         warn = _extract_git_warnings(res.stderr or "")
         if warn:

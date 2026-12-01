@@ -10,7 +10,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal, Slot
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from wrench.storage.settings_registry import peek_settings_registry
 from wrench.ui.theme import repolish_widget
 
 
@@ -73,9 +74,24 @@ class ActivityLogBar(QWidget):
         self._model = model
         self._expanded = False
         self._last_level = "info"
+        self._applied_level: str | None = None
         self._refreshing_theme = False
+        self._pending_lines: deque[str] = deque(maxlen=5000)
+        self._flush_timer = QTimer(self)
+        self._flush_timer.setSingleShot(True)
+        self._flush_timer.setInterval(50)
+        self._flush_timer.timeout.connect(self.flush_pending)
         self._init_ui()
         self._model.entry_added.connect(self._on_entry_added)
+        reg = peek_settings_registry()
+        if reg is not None:
+            try:
+                reg.setting_changed.connect(
+                    self._on_setting_changed,
+                    type=Qt.ConnectionType.UniqueConnection,
+                )
+            except (RuntimeError, TypeError):
+                pass
 
     def _init_ui(self) -> None:
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -140,16 +156,51 @@ class ActivityLogBar(QWidget):
         }
         color = level_colors.get(level, "palette(text)")
         self.level_icon.setStyleSheet(f"color: {color};")
+        self._applied_level = level
+
+    @staticmethod
+    def _is_batch_flush_enabled() -> bool:
+        reg = peek_settings_registry()
+        if reg is None:
+            return True
+        return reg.is_enabled("performance.activity_log_batch_flush.enabled")
+
+    @Slot(str, object, object)
+    def _on_setting_changed(self, key: str, _value: object, _repo_path: object) -> None:
+        if (
+            key == "performance.activity_log_batch_flush.enabled"
+            and not self._is_batch_flush_enabled()
+        ):
+            self.flush_pending()
+
+    @Slot()
+    def flush_pending(self) -> None:
+        """Immediately flush any queued scrollback lines in a single document append (OPT-5)."""
+        if self._flush_timer.isActive():
+            self._flush_timer.stop()
+        if not self._pending_lines:
+            return
+        batch = "\n".join(self._pending_lines)
+        self._pending_lines.clear()
+        self.scrollback.appendPlainText(batch)
 
     @Slot(object)
     def _on_entry_added(self, entry: LogEntry) -> None:
         self._last_level = entry.level
-        self._apply_level_style(entry.level)
+        if self._applied_level != entry.level:
+            self._apply_level_style(entry.level)
 
         self.latest_label.setText(entry.text)
         self.time_label.setText(entry.time_str)
 
-        self.scrollback.appendPlainText(f"[{entry.time_str}] {entry.text}")
+        line = f"[{entry.time_str}] {entry.text}"
+        if self._is_batch_flush_enabled():
+            self._pending_lines.append(line)
+            if not self._flush_timer.isActive():
+                self._flush_timer.start()
+        else:
+            self.flush_pending()
+            self.scrollback.appendPlainText(line)
 
     def refresh_theme(self) -> None:
         """Re-applies palette-aware styles and repolishes child widgets on theme switch."""
@@ -185,6 +236,8 @@ class ActivityLogBar(QWidget):
     @Slot()
     def _toggle_expanded(self) -> None:
         self._expanded = not self._expanded
+        if self._expanded:
+            self.flush_pending()
         self.scrollback.setVisible(self._expanded)
         self.chevron_btn.setText("▴" if self._expanded else "▾")
 

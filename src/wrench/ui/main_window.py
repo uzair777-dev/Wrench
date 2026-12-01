@@ -37,7 +37,14 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QActionGroup, QGuiApplication, QKeySequence, QPixmapCache
+from PySide6.QtGui import (
+    QActionGroup,
+    QCursor,
+    QGuiApplication,
+    QKeySequence,
+    QPixmapCache,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -45,6 +52,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QToolButton,
     QVBoxLayout,
@@ -73,7 +81,7 @@ from wrench.core.exceptions import (
 )
 from wrench.core.remote_urls import host_of_instance_url, parse_remote_url
 from wrench.forge.registry import close_avatar_http_client
-from wrench.storage import forge_accounts, get_connection, repo_registry, settings
+from wrench.storage import forge_accounts, get_connection, repo_registry, session_storage, settings
 from wrench.storage.settings_registry import SettingScope, SettingsRegistry, get_settings_registry
 from wrench.ui.dialogs.about_dialog import AboutDialog
 from wrench.ui.dialogs.accounts_dialog import AccountsDialog
@@ -108,6 +116,8 @@ from wrench.ui.theme import (
 )
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
 from wrench.ui.widgets.avatar import clear_author_avatar_cache
+from wrench.ui.widgets.context_header_bar import ContextHeaderBar, GitTerminalDrawer
+from wrench.ui.widgets.worktree_panel import WorktreePanel
 from wrench.ui.workers import clear_activity_log, run_in_background, set_activity_log
 from wrench.watcher.inotify_watcher import RepoWatcher
 
@@ -207,6 +217,69 @@ class _CommitGraphWorker(QRunnable):
             self._dispatcher.finished.emit(self._window_ref, self._generation_id, stats)
 
 
+class _SyncStatusDispatcher(QObject):
+    """Application-lifetime queued dispatcher routing background branch sync status updates."""
+
+    finished = Signal(object, object)  # (window_ref, SyncStatusPayload)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.finished.connect(self._deliver_finished, Qt.ConnectionType.QueuedConnection)
+
+    @Slot(object, object)
+    def _deliver_finished(self, window_ref: Any, payload: Any) -> None:
+        win = window_ref() if callable(window_ref) else None
+        if win is not None and win._is_alive():
+            win._on_sync_status_loaded(payload)
+
+
+_sync_status_dispatcher: _SyncStatusDispatcher | None = None
+
+
+def _get_sync_status_dispatcher() -> _SyncStatusDispatcher:
+    global _sync_status_dispatcher
+    if _sync_status_dispatcher is None or not shiboken6.isValid(_sync_status_dispatcher):
+        _sync_status_dispatcher = _SyncStatusDispatcher(parent=QCoreApplication.instance())
+    return _sync_status_dispatcher
+
+
+class _SyncStatusWorker(QRunnable):
+    """Computes branch ahead/behind status on QThreadPool without blocking the GUI thread."""
+
+    def __init__(
+        self,
+        *,
+        request_id: int,
+        repo_path: Path,
+        use_cache: bool,
+        window_ref: weakref.ref[MainWindow],
+        dispatcher: _SyncStatusDispatcher,
+    ) -> None:
+        super().__init__()
+        self._request_id = request_id
+        self._repo_path = Path(repo_path)
+        self._use_cache = use_cache
+        self._window_ref = window_ref
+        self._dispatcher = dispatcher
+        self.setAutoDelete(True)
+
+    def run(self) -> None:
+        if self._window_ref() is None:
+            return
+        try:
+            status = engine.get_branch_sync_status(self._repo_path, use_cache=self._use_cache)
+        except Exception as exc:
+            logger.debug("Background branch sync status failed: %s", exc)
+            status = engine.BranchSyncStatus(branch_name="unknown", upstream_name=None)
+        payload = engine.SyncStatusPayload(
+            request_id=self._request_id,
+            repo_path=str(self._repo_path),
+            status=status,
+        )
+        if self._window_ref() is not None and shiboken6.isValid(self._dispatcher):
+            self._dispatcher.finished.emit(self._window_ref, payload)
+
+
 class MainWindow(QMainWindow):
     """Main application shell."""
 
@@ -233,6 +306,7 @@ class MainWindow(QMainWindow):
         self._sparse_dialog: SparseCheckoutDialog | None = None
         self._interactive_rebase_dialog: InteractiveRebaseDialog | None = None
         self._active_settings_dialog: QDialog | None = None
+        self._sync_status_request_id: int = 0
 
         # 1000ms debounce timer for coalescing auto-save writes
         self._auto_save_timer = QTimer(self)
@@ -277,8 +351,37 @@ class MainWindow(QMainWindow):
         _central_layout.setContentsMargins(0, 0, 0, 0)
         _central_layout.setSpacing(0)
 
+        # Context Header Bar (VP-2.5)
+        self.context_header_bar = ContextHeaderBar(self)
+        self.context_header_bar.repo_selector_clicked.connect(self._on_repo_selector_menu)
+        self.context_header_bar.branch_selector_clicked.connect(self._on_branch_selector_clicked)
+        self.context_header_bar.sync_requested.connect(self._on_sync_requested)
+        self.context_header_bar.terminal_toggled.connect(self._toggle_terminal_drawer)
+        self.context_header_bar.undo_requested.connect(self._on_undo_last_commit)
+        self.context_header_bar.pull_requested.connect(self._on_pull_remote)
+        self.context_header_bar.push_requested.connect(self._on_push_remote)
+        self.context_header_bar.stash_requested.connect(self._on_stash_changes)
+        self.context_header_bar.pop_requested.connect(self._on_pop_stash)
+        _central_layout.addWidget(self.context_header_bar)
+
         self.tab_container = TabContainer(orientation=Qt.Vertical, parent=self)
         _central_layout.addWidget(self.tab_container)
+
+        # Embedded Git Terminal Drawer (VP-2.5)
+        self.terminal_drawer = GitTerminalDrawer(self)
+        self.terminal_drawer.setVisible(False)
+        self.terminal_drawer.set_command_runner(self._run_terminal_git_command)
+        self.terminal_drawer.closed.connect(
+            lambda: (
+                self.context_header_bar.quick_actions.set_terminal_active(False)
+                if hasattr(self, "context_header_bar")
+                else None
+            )
+        )
+        _central_layout.addWidget(self.terminal_drawer)
+
+        QShortcut(QKeySequence("Ctrl+`"), self, activated=self._toggle_terminal_drawer)
+        QShortcut(QKeySequence("Ctrl+~"), self, activated=self._toggle_terminal_drawer)
 
         self._activity_log = ActivityLogModel(maxlen=200, parent=self)
         self._activity_dock = ActivityLogBar(self._activity_log, parent=self)
@@ -312,6 +415,7 @@ class MainWindow(QMainWindow):
         self.history_tab.merge_requested.connect(self._on_history_merge)
         self.history_tab.create_branch_requested.connect(self._on_history_create_branch)
         self.history_tab.create_tag_requested.connect(self._on_history_create_tag)
+        self.history_tab.cherry_pick_to_worktree_requested.connect(self._on_cherry_pick_to_worktree)
         self.tab_container.add_tab(
             widget=self.history_tab,
             label=self.tr("History"),
@@ -321,6 +425,12 @@ class MainWindow(QMainWindow):
 
         # 3. Snapshots panel instance
         self.snapshots_panel = SnapshotsPanel(self._conn, self)
+        self.snapshots_panel.hide()
+
+        # 4. Worktree panel instance (VP-3)
+        self.worktree_panel = WorktreePanel(self._engine, self._settings_registry, self)
+        self.worktree_panel.hide()
+        self.worktree_panel.open_worktree_requested.connect(self._on_open_worktree_tab)
 
         # Connect add category tab request from (+) menu
         self.tab_container.add_category_tab_requested.connect(self._on_add_category_tab)
@@ -341,6 +451,7 @@ class MainWindow(QMainWindow):
 
         # Status bar (always reuse QMainWindow's single built-in bar)
         self.status_bar = self.statusBar()
+        self.status_bar.setVisible(False)
         self.status_label = QLabel(self.tr("Ready"), self.status_bar)
         self.status_bar.addWidget(self.status_label)
 
@@ -429,6 +540,15 @@ class MainWindow(QMainWindow):
 
         file_menu.addSeparator()
 
+        # Workspace Sessions (VP-3, FR-1.15)
+        self.menu_workspace_sessions = file_menu.addMenu(self.tr("Workspace &Sessions"))
+        act_save_session = self.menu_workspace_sessions.addAction(self.tr("Save Current Session…"))
+        act_save_session.triggered.connect(self._on_save_workspace_session)
+        self.menu_workspace_sessions.addSeparator()
+        self.menu_workspace_sessions.aboutToShow.connect(self._populate_workspace_sessions_menu)
+
+        file_menu.addSeparator()
+
         act_close = file_menu.addAction(self.tr("&Close Repository"))
         act_close.setShortcut(QKeySequence("Ctrl+W"))
         act_close.triggered.connect(self._on_close_repo)
@@ -513,6 +633,9 @@ class MainWindow(QMainWindow):
         self.act_toggle_activity_dock.setShortcut(QKeySequence("Ctrl+`"))
         self.act_toggle_activity_dock.triggered.connect(self._on_toggle_activity_dock)
 
+        self.act_view_worktrees = view_menu.addAction(self.tr("Worktree &Manager"))
+        self.act_view_worktrees.triggered.connect(self._on_manage_worktrees)
+
         self.act_humor_lines = view_menu.addAction(self.tr("Show &Humor / Personality Lines"))
         self.act_humor_lines.setCheckable(True)
         self.act_humor_lines.toggled.connect(self._set_humor_lines)
@@ -538,6 +661,9 @@ class MainWindow(QMainWindow):
 
         self.act_remotes = repo_menu.addAction(self.tr("&Remotes…"))
         self.act_remotes.triggered.connect(self._on_manage_remotes)
+
+        self.act_worktrees = repo_menu.addAction(self.tr("&Worktree Manager…"))
+        self.act_worktrees.triggered.connect(self._on_manage_worktrees)
 
         self.act_sparse_checkout = repo_menu.addAction(self.tr("&Sparse-Checkout Directories…"))
         self.act_sparse_checkout.triggered.connect(self._on_manage_sparse_checkout)
@@ -760,6 +886,15 @@ class MainWindow(QMainWindow):
                                     is_pinned=is_pinned,
                                     activate=False,
                                 )
+                        elif t_type == "worktrees":
+                            self.tab_container.add_tab(
+                                widget=self.worktree_panel,
+                                label=label or self.tr("Worktrees"),
+                                tab_type="worktrees",
+                                closable=closable,
+                                is_pinned=is_pinned,
+                                activate=False,
+                            )
                         else:
                             placeholder = QWidget(self)
                             layout = QVBoxLayout(placeholder)
@@ -819,6 +954,21 @@ class MainWindow(QMainWindow):
 
         self._sync_humor_lines_action()
         self._sync_auto_fetch_action()
+
+        if hasattr(self, "context_header_bar"):
+            self.context_header_bar.setVisible(
+                self._settings_registry.is_enabled("ui.show_context_header_bar")
+            )
+        if hasattr(self, "act_worktrees"):
+            self.act_worktrees.setVisible(self._settings_registry.is_enabled("worktrees.enabled"))
+        if hasattr(self, "act_view_worktrees"):
+            self.act_view_worktrees.setVisible(
+                self._settings_registry.is_enabled("worktrees.enabled")
+            )
+        if hasattr(self, "menu_workspace_sessions"):
+            self.menu_workspace_sessions.menuAction().setVisible(
+                self._settings_registry.is_enabled("workspace.named_sessions.enabled")
+            )
 
         # Mark restoration complete and ensure no lingering auto-save timer
         self._is_restoring = False
@@ -1126,6 +1276,9 @@ class MainWindow(QMainWindow):
         clear_activity_log(getattr(self, "_activity_log", None))
         close_avatar_http_client()
 
+        if hasattr(self, "terminal_drawer") and self.terminal_drawer is not None:
+            self.terminal_drawer.set_command_runner(None)
+
         super().closeEvent(event)
 
     def _reload_active_repo_handles(self) -> None:
@@ -1227,6 +1380,8 @@ class MainWindow(QMainWindow):
             self._sync_sparse_ui_visibility()
             self._apply_status_bar_theme()
             self._maybe_write_commit_graph(path)
+            if hasattr(self, "worktree_panel"):
+                self.worktree_panel.set_repo_path(path)
 
             status = getattr(self.changes_tab, "_current_status", None)
             if status:
@@ -1239,6 +1394,19 @@ class MainWindow(QMainWindow):
                 except Exception:
                     branch = "main"
             self.status_label.setText(self.tr(f"Opened: {Path(path).name} ({branch})"))
+            self._update_context_header_bar()
+
+            # Dynamic window title (ui-planning.md §1.1, VP-3)
+            p_path = Path(path)
+            is_linked_wt = (p_path / ".git").is_file()
+            if is_linked_wt:
+                parent_repo_name = p_path.parent.name
+                folder_name = p_path.name
+                self.setWindowTitle(
+                    f"Wrench — {parent_repo_name} [worktree: {folder_name}] ({branch})"
+                )
+            else:
+                self.setWindowTitle(f"Wrench — {p_path.name} ({branch})")
 
             # Restore cached draft/selections if available for this repo (skip duplicate
             # restore when ChangesTab._open_repo_by_path already restored _commit_drafts)
@@ -1250,12 +1418,6 @@ class MainWindow(QMainWindow):
             # --- Phase 4.2: Ensure active tab is loaded and refresh it ---
             active_idx = self.tab_container.current_index()
             self.tab_container.ensure_loaded(active_idx)
-
-            # Trigger background reachability probing for all remotes
-            try:
-                engine.probe_remotes_async(self._current_repo, db_conn=self._conn)
-            except Exception as probe_err:
-                logger.debug("Remotes reachability probe skipped: %s", probe_err)
 
             # Notify LOADED open tabs of repo change (skip unloaded placeholders)
             for i in range(self.tab_container.count()):
@@ -1281,8 +1443,14 @@ class MainWindow(QMainWindow):
             # Phase 4.1: Open-time forge link resolution (runs before auto-fetch)
             self._maybe_offer_forge_link(path)
 
-            # Phase 4.2: Auto-fetch after link resolution
+            # Phase 4.2: Auto-fetch after link resolution (marks default remote inflight)
             self._maybe_auto_fetch(current_gen)
+
+            # Trigger background reachability probing for remotes (skips remote already fetching)
+            try:
+                engine.probe_remotes_async(self._current_repo, db_conn=self._conn)
+            except Exception as probe_err:
+                logger.debug("Remotes reachability probe skipped: %s", probe_err)
             self._reclaim_heap_after_switch()
             if hasattr(self, "_heap_trim_timer") and shiboken6.isValid(self._heap_trim_timer):
                 self._heap_trim_timer.start(150)
@@ -1486,10 +1654,12 @@ class MainWindow(QMainWindow):
             return
 
         self._fetch_in_progress.add(repo_key)
+        engine.mark_remote_fetch_inflight(self._current_repo.path, remote)
         run_in_background(
             engine.fetch,
             self._current_repo,
             remote,
+            db_conn=self._conn,
             on_finished=lambda _res: self._on_auto_fetch_finished(remote, gen, repo_key),
             on_failed=lambda exc: self._on_auto_fetch_failed(exc, gen, repo_key),
         )
@@ -1603,6 +1773,68 @@ class MainWindow(QMainWindow):
             return
 
         self._start_directory_discovery(Path(dir_path))
+
+    def _on_repo_selector_menu(self) -> None:
+        """Show a dropdown menu of known repositories below the repo context cell."""
+        menu = QMenu(self)
+
+        repos = repo_registry.list_repos(self._conn)
+        current_path = str(self._current_repo.path) if self._current_repo else None
+
+        for rec in repos:
+            if rec.is_missing:
+                continue
+            if not Path(rec.path).exists():
+                try:
+                    repo_registry.mark_missing(self._conn, rec.id)
+                except Exception as mark_err:
+                    logger.debug("Could not mark deleted repo missing: %s", mark_err)
+                continue
+            action = menu.addAction(
+                getattr(rec, "display_name", None)
+                or getattr(rec, "name", None)
+                or Path(rec.path).name
+            )
+            action.setCheckable(True)
+            if current_path and str(Path(rec.path).resolve()) == str(Path(current_path).resolve()):
+                action.setChecked(True)
+            repo_path = rec.path
+            action.triggered.connect(lambda checked, p=repo_path: self._switch_to_repo(p))
+
+        menu.addSeparator()
+        act_open = menu.addAction(self.tr("Open Folder…"))
+        act_open.triggered.connect(self._on_open_repo)
+        act_clone = menu.addAction(self.tr("Clone Repository…"))
+        act_clone.triggered.connect(self._on_clone_repo)
+
+        cell = getattr(self.context_header_bar, "cell_repo", None)
+        if cell is not None:
+            pos = cell.mapToGlobal(cell.rect().bottomLeft())
+            menu.exec(pos)
+        else:
+            menu.exec(QCursor.pos())
+
+    def _switch_to_repo(self, path: str) -> None:
+        """Switch the active repository to the given path, pruning stale/deleted worktrees."""
+        if not Path(path).exists():
+            try:
+                repo_registry.mark_missing(self._conn, path)
+            except Exception as mark_err:
+                logger.debug("Could not mark missing repo '%s': %s", path, mark_err)
+            if self._current_repo is not None:
+                try:
+                    engine.prune_worktrees(self._current_repo)
+                except Exception as prune_err:
+                    logger.debug("Worktree prune skipped after missing path: %s", prune_err)
+                if hasattr(self, "worktree_panel"):
+                    self.worktree_panel.refresh()
+            self.changes_tab.load_repos(select_path=path)
+            return
+        try:
+            opened_repo = engine.open_repo(path)
+            self.changes_tab.load_repos(select_path=path, opened_repo=opened_repo)
+        except Exception as exc:
+            logger.debug("Failed switching to repo %s: %s", path, exc)
 
     def _start_directory_discovery(self, root_path: Path) -> None:
         self._discovery_cancel_event = threading.Event()
@@ -1894,6 +2126,7 @@ class MainWindow(QMainWindow):
             self.history_tab.refresh()
         if hasattr(self, "snapshots_panel"):
             self.snapshots_panel.refresh_if_visible()
+        self._update_context_header_bar()
         if self._current_repo:
             try:
                 status = getattr(self.changes_tab, "_current_status", None)
@@ -1912,6 +2145,235 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 logger.debug("Failed updating status label: %s", e)
         self._sync_sparse_ui_visibility()
+
+    def _update_context_header_bar(self) -> None:
+        """Update ContextHeaderBar repository, branch, and sync status."""
+        if not hasattr(self, "context_header_bar"):
+            return
+        if not self._current_repo:
+            self.context_header_bar.update_repo(None, "", False)
+            self.context_header_bar.update_sync_status(0, 0, False)
+            return
+
+        repo_path = self._current_repo.path
+        is_detached = False
+        branch_name = "main"
+        try:
+            is_detached = self._current_repo.pygit2_repo.head_is_detached
+            if is_detached:
+                branch_name = self._current_repo.pygit2_repo.head.target.hex[:7]
+            else:
+                branch_name = self._current_repo.pygit2_repo.head.shorthand
+        except Exception:
+            branch_name = "main"
+
+        self.context_header_bar.update_repo(repo_path, branch_name, is_detached)
+
+        try:
+            sync = self._engine.get_branch_sync_status(self._current_repo, branch_name)
+            self.context_header_bar.update_sync_status(sync.ahead, sync.behind, False)
+        except Exception as exc:
+            logger.debug("Branch sync status check skipped: %s", exc)
+            self.context_header_bar.update_sync_status(0, 0, False)
+
+    def _request_async_sync_status_refresh(self) -> int:
+        """Dispatch an async ahead/behind sync check on QThreadPool (OPT-6, FLASH-6)."""
+        if not self._current_repo:
+            return self._sync_status_request_id
+        self._sync_status_request_id += 1
+        req_id = self._sync_status_request_id
+        repo_path = Path(self._current_repo.path)
+        use_cache = self._engine.is_feature_enabled(
+            "performance.ref_metadata_cache.enabled",
+            str(repo_path),
+        )
+        worker = _SyncStatusWorker(
+            request_id=req_id,
+            repo_path=repo_path,
+            use_cache=use_cache,
+            window_ref=weakref.ref(self),
+            dispatcher=_get_sync_status_dispatcher(),
+        )
+        QThreadPool.globalInstance().start(worker)
+        return req_id
+
+    def _on_sync_status_loaded(self, payload: Any) -> None:
+        """Apply background SyncStatusPayload if request_id and active repository still match."""
+        if not self._is_alive() or not isinstance(payload, engine.SyncStatusPayload):
+            return
+        if payload.request_id != self._sync_status_request_id:
+            return
+        if not self._current_repo or not _same_repo_path(
+            self._current_repo.path,
+            payload.repo_path,
+        ):
+            return
+        if hasattr(self, "context_header_bar"):
+            self.context_header_bar.update_sync_status(
+                payload.status.ahead,
+                payload.status.behind,
+                False,
+            )
+
+    def _on_branch_selector_clicked(self) -> None:
+        """Handle click on branch context cell in ContextHeaderBar."""
+        if not self._current_repo:
+            return
+        try:
+            branches = engine.list_branches(self._current_repo, local=True, remote=False)
+            branch_names = list(branches)
+        except Exception as exc:
+            logger.debug("Failed listing local branches: %s", exc)
+            branch_names = []
+
+        current_branch = self._get_current_branch() or ""
+        menu = QMenu(self)
+
+        act_new = menu.addAction(self.tr("New Branch…"))
+        act_new.triggered.connect(self._on_context_new_branch)
+        menu.addSeparator()
+
+        for name in branch_names:
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            if name == current_branch:
+                action.setChecked(True)
+            action.triggered.connect(lambda checked, b=name: self._checkout_selected_branch(b))
+
+        cell = getattr(self.context_header_bar, "cell_branch", None)
+        if cell is not None:
+            pos = cell.mapToGlobal(cell.rect().bottomLeft())
+            menu.exec(pos)
+        else:
+            menu.exec(QCursor.pos())
+
+    def _checkout_selected_branch(self, branch_name: str) -> None:
+        current_branch = self._get_current_branch() or ""
+        if branch_name == current_branch:
+            return
+        try:
+            self._engine.checkout_branch(branch_name, repo=self._current_repo)
+            self._on_checkout_branch(branch_name)
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                self.tr("Checkout Failed"),
+                self.tr(f"Could not switch to branch '{branch_name}': {e}"),
+            )
+
+    def _on_context_new_branch(self) -> None:
+        if not self._current_repo:
+            return
+        name, ok = QInputDialog.getText(
+            self,
+            self.tr("New Branch"),
+            self.tr("Branch name:"),
+        )
+        if not ok or not name.strip():
+            return
+        branch_name = name.strip()
+        try:
+            self._engine.create_branch(branch_name, repo=self._current_repo)
+            self._engine.checkout_branch(branch_name, repo=self._current_repo)
+            self._on_checkout_branch(branch_name)
+        except Exception as e:
+            logger.exception("Create branch failed: %s", e)
+            QMessageBox.critical(self, self.tr("Create Branch Failed"), str(e))
+
+    def _on_sync_requested(self, kind: str = "") -> None:
+        """Handle click on SyncActionCell in ContextHeaderBar."""
+        if not self._current_repo:
+            return
+        branch = self._get_current_branch()
+        if not branch:
+            QMessageBox.warning(
+                self,
+                self.tr("Detached HEAD"),
+                self.tr("Cannot synchronize while HEAD is detached."),
+            )
+            return
+        try:
+            sync = self._engine.get_branch_sync_status(self._current_repo, branch)
+        except Exception:
+            sync = None
+
+        if sync and sync.behind > 0 and sync.ahead == 0:
+            self._on_pull_remote()
+        elif sync and sync.ahead > 0 and sync.behind == 0:
+            self._on_push_remote()
+        elif sync and sync.ahead > 0 and sync.behind > 0:
+            self._on_pull_remote()
+        else:
+            self._on_fetch_remote()
+
+    def _toggle_terminal_drawer(self) -> None:
+        """Toggle visibility of the embedded git terminal drawer."""
+        if hasattr(self, "terminal_drawer"):
+            self.terminal_drawer.toggle()
+            if hasattr(self, "context_header_bar"):
+                self.context_header_bar.quick_actions.set_terminal_active(
+                    self.terminal_drawer.isVisible()
+                )
+
+    def _run_terminal_git_command(self, cmd_line: str | list[str]) -> tuple[int, str, str, float]:
+        """Execute a git command in the embedded terminal drawer."""
+        if not self._current_repo:
+            return (1, "", self.tr("No repository open"), 0.0)
+        if isinstance(cmd_line, (list, tuple)):
+            args = list(cmd_line)
+        else:
+            args = cmd_line.strip().split()
+        if not args:
+            return (0, "", "", 0.0)
+        code, out, err, dur = self._engine.run_git_terminal_command(
+            args, repo=self._current_repo.path
+        )
+        first_cmd = args[0].lower()
+        if first_cmd in (
+            "commit",
+            "checkout",
+            "switch",
+            "branch",
+            "merge",
+            "rebase",
+            "reset",
+            "stash",
+            "pull",
+            "push",
+            "cherry-pick",
+            "revert",
+        ):
+            self._refresh_after_git_op()
+        return (code, out, err, dur)
+
+    def _on_undo_last_commit(self) -> None:
+        """Undo the most recent commit (git reset --soft HEAD~1)."""
+        if not self._current_repo:
+            return
+        res = QMessageBox.question(
+            self,
+            self.tr("Undo Last Commit"),
+            self.tr(
+                "Are you sure you want to undo the last commit?\n\n"
+                "Your changes will be kept staged in the working area."
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if res == QMessageBox.StandardButton.Yes:
+            code, stdout, stderr = self._engine.run_git_terminal_command(
+                ["reset", "--soft", "HEAD~1"],
+                cwd=self._current_repo.path,
+            )
+            if code == 0:
+                self.status_label.setText(self.tr("Last commit undone (changes kept staged)."))
+                self._refresh_after_git_op()
+            else:
+                QMessageBox.critical(
+                    self,
+                    self.tr("Undo Commit Failed"),
+                    self.tr(f"git reset failed: {stderr or stdout}"),
+                )
 
     def _on_manage_remotes(self) -> None:
         if not self._current_repo:
@@ -2673,6 +3135,8 @@ class MainWindow(QMainWindow):
             self.changes_tab.set_repo(None)
             self.history_tab.set_repo(None)
             self.snapshots_panel.set_repo(None)
+            if hasattr(self, "worktree_panel"):
+                self.worktree_panel.set_repo_path(None)
             self.watcher_mode_label.setVisible(False)
             self._sync_sparse_ui_visibility()
             self.status_label.setText(self.tr("Repository closed"))
@@ -3040,6 +3504,29 @@ class MainWindow(QMainWindow):
         elif key == "maintenance.auto_commit_graph.enabled":
             if not self._settings_registry.is_enabled(key, eff_repo):
                 self._commit_graph_generation += 1
+        elif key == "ui.show_context_header_bar":
+            enabled = self._settings_registry.is_enabled(key, eff_repo)
+            if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
+                self.context_header_bar.setVisible(enabled)
+        elif key == "worktrees.enabled":
+            if (
+                not value
+                and hasattr(self, "tab_container")
+                and shiboken6.isValid(self.tab_container)
+            ):
+                for i in reversed(range(self.tab_container.count())):
+                    meta = self.tab_container.tab_metadata(i)
+                    if meta and meta.tab_type == "worktrees":
+                        self.tab_container.remove_tab(i)
+            if hasattr(self, "act_worktrees") and shiboken6.isValid(self.act_worktrees):
+                self.act_worktrees.setVisible(bool(value))
+            if hasattr(self, "act_view_worktrees") and shiboken6.isValid(self.act_view_worktrees):
+                self.act_view_worktrees.setVisible(bool(value))
+        elif key == "workspace.named_sessions.enabled":
+            if hasattr(self, "menu_workspace_sessions") and shiboken6.isValid(
+                self.menu_workspace_sessions
+            ):
+                self.menu_workspace_sessions.menuAction().setVisible(bool(value))
 
     @Slot(str, str)
     def _on_watcher_mode_changed(self, mode: str, reason: str) -> None:
@@ -3172,6 +3659,22 @@ class MainWindow(QMainWindow):
                 )
             else:
                 self.tab_container.set_current_index(idx)
+        elif tab_type == "worktrees":
+            if hasattr(self, "worktree_panel") and self._current_repo:
+                self.worktree_panel.set_repo_path(str(self._current_repo.path))
+            idx = self.tab_container.find_tab("worktrees", "")
+            if idx is not None and self.tab_container.widget(idx) is not self.worktree_panel:
+                self.tab_container.remove_tab(idx)
+                idx = None
+            if idx is None:
+                self.tab_container.add_tab(
+                    widget=self.worktree_panel,
+                    label=self.tr("Worktrees"),
+                    tab_type="worktrees",
+                    closable=True,
+                )
+            else:
+                self.tab_container.set_current_index(idx)
         else:
             placeholder = QWidget(self)
             layout = QVBoxLayout(placeholder)
@@ -3264,6 +3767,7 @@ class MainWindow(QMainWindow):
 
     def _on_checkout_branch(self, branch_name: str) -> None:
         self.status_label.setText(self.tr(f"Switched to branch: {branch_name}"))
+        self._update_context_header_bar()
         self.changes_tab.refresh()
         self.history_tab.refresh()
 
@@ -3496,3 +4000,292 @@ class MainWindow(QMainWindow):
         from PySide6.QtGui import QDesktopServices
 
         QDesktopServices.openUrl(QUrl("https://github.com/uzair777-dev/Wrench/issues"))
+
+    # -----------------------------------------------------------------------
+    # VP-3: Git Worktrees & Workspace Sessions
+    # -----------------------------------------------------------------------
+
+    @Slot(str)
+    def _on_open_worktree_tab(self, worktree_path: str) -> None:
+        """Open a worktree directory as a repository in Wrench (VP-3, FR-1.13)."""
+        if not worktree_path:
+            return
+        if not Path(worktree_path).exists():
+            try:
+                repo_registry.mark_missing(self._conn, worktree_path)
+            except Exception as mark_err:
+                logger.debug("Could not mark missing worktree '%s': %s", worktree_path, mark_err)
+            if self._current_repo is not None:
+                try:
+                    engine.prune_worktrees(self._current_repo)
+                except Exception as prune_err:
+                    logger.debug("Worktree prune skipped: %s", prune_err)
+                if hasattr(self, "worktree_panel"):
+                    self.worktree_panel.refresh()
+            self.status_label.setText(
+                self.tr(f"Pruned missing worktree: {Path(worktree_path).name}")
+            )
+            return
+        try:
+            opened_repo = engine.open_repo(worktree_path)
+            repo_registry.add_repo(self._conn, worktree_path, Path(worktree_path).name)
+            self.changes_tab.load_repos(select_path=worktree_path, opened_repo=opened_repo)
+        except Exception as e:
+            logger.exception("Failed to open worktree: %s", e)
+            QMessageBox.critical(
+                self,
+                self.tr("Open Worktree Failed"),
+                self.tr(f"Could not open worktree at '{worktree_path}':\n{e}"),
+            )
+
+    def _on_manage_worktrees(self) -> None:
+        """Open or activate the Worktrees tab."""
+        if hasattr(self, "worktree_panel") and self._current_repo:
+            self.worktree_panel.set_repo_path(str(self._current_repo.path))
+        idx = self.tab_container.find_tab("worktrees", "")
+        if idx is not None and self.tab_container.widget(idx) is not self.worktree_panel:
+            self.tab_container.remove_tab(idx)
+            idx = None
+        if idx is None:
+            self.tab_container.add_tab(
+                widget=self.worktree_panel,
+                label=self.tr("Worktrees"),
+                tab_type="worktrees",
+                closable=True,
+            )
+        else:
+            self.tab_container.set_current_index(idx)
+
+    def _on_save_workspace_session(self) -> None:
+        """Prompt user for a session name and save current open tabs/repos (VP-3, FR-1.15)."""
+        if not self._settings_registry.is_enabled("workspace.named_sessions.enabled"):
+            return
+        name, ok = QInputDialog.getText(
+            self,
+            self.tr("Save Workspace Session"),
+            self.tr("Session name:"),
+        )
+        if not ok or not name.strip():
+            return
+
+        repo_paths: list[str] = []
+        for i in range(self.tab_container.count()):
+            meta = self.tab_container.tab_metadata(i)
+            if meta and meta.repo_path and meta.repo_path not in repo_paths:
+                repo_paths.append(meta.repo_path)
+        if not repo_paths and self._current_repo:
+            repo_paths.append(str(self._current_repo.path))
+
+        tabs_dict = self.tab_container.serialize_tabs()
+        tabs_serialized = tabs_dict.get("items") or tabs_dict.get("tabs") or []
+        active_idx = self.tab_container.current_index()
+        session_storage.save_session(
+            self._conn, name.strip(), repo_paths, active_idx, tabs=tabs_serialized
+        )
+        self.status_label.setText(self.tr(f"Session '{name.strip()}' saved"))
+
+    def _populate_workspace_sessions_menu(self) -> None:
+        """Dynamically populate Workspace Sessions menu with saved sessions."""
+        self.menu_workspace_sessions.clear()
+        act_save = self.menu_workspace_sessions.addAction(self.tr("Save Current Session…"))
+        act_save.triggered.connect(self._on_save_workspace_session)
+        self.menu_workspace_sessions.addSeparator()
+
+        sessions = session_storage.list_sessions(self._conn)
+        if not sessions:
+            act_none = self.menu_workspace_sessions.addAction(self.tr("(No saved sessions)"))
+            act_none.setEnabled(False)
+            return
+
+        for session_name in sessions:
+            sub = self.menu_workspace_sessions.addMenu(session_name)
+            act_restore = sub.addAction(self.tr("Restore Session"))
+            act_restore.triggered.connect(
+                lambda _checked=False, n=session_name: self._on_restore_workspace_session(n)
+            )
+            act_delete = sub.addAction(self.tr("Delete Session"))
+            act_delete.triggered.connect(
+                lambda _checked=False, n=session_name: self._on_delete_workspace_session(n)
+            )
+
+    def _on_restore_workspace_session(self, session_name: str) -> None:
+        """Restore all repositories from a named workspace session (VP-3, FR-1.15)."""
+        session = session_storage.load_session(self._conn, session_name)
+        if not session or not session.repo_paths:
+            QMessageBox.information(
+                self,
+                self.tr("Restore Session"),
+                self.tr(
+                    f"Session '{session_name}' has no saved repositories or paths cannot be found."
+                ),
+            )
+            return
+
+        for p in session.repo_paths:
+            if Path(p).exists():
+                try:
+                    opened_repo = engine.open_repo(p)
+                    repo_registry.add_repo(self._conn, p, Path(p).name)
+                    self.changes_tab.load_repos(select_path=p, opened_repo=opened_repo)
+                except Exception as e:
+                    logger.warning("Could not restore repo '%s' from session: %s", p, e)
+
+        # Restore open tabs if saved in session (VP-3, FR-1.15)
+        if getattr(session, "tabs", None):
+            self._restore_session_tabs(session.tabs)
+
+        if 0 <= session.active_index < self.tab_container.count():
+            self.tab_container.set_current_index(session.active_index)
+        self.status_label.setText(self.tr(f"Restored session '{session_name}'"))
+
+    def _restore_session_tabs(
+        self, tabs_data: tuple[dict[str, Any], ...] | list[dict[str, Any]]
+    ) -> None:
+        """Recreate open category and detail tabs from saved workspace session data."""
+        for item in tabs_data:
+            t_type = item.get("tab_type", "")
+            tab_repo = item.get("repo_path") or (
+                str(self._current_repo.path) if self._current_repo else ""
+            )
+            entity_id = item.get("entity_id")
+            label = item.get("label", "")
+            closable = item.get("closable", True)
+            is_pinned = item.get("is_pinned", False)
+
+            if t_type == "changes":
+                self.tab_container.add_tab(
+                    widget=self.changes_tab,
+                    label=self.tr("Changes"),
+                    tab_type="changes",
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+            elif t_type == "history":
+                self.tab_container.add_tab(
+                    widget=self.history_tab,
+                    label=self.tr("History"),
+                    tab_type="history",
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+            elif t_type == "worktrees":
+                self.tab_container.add_tab(
+                    widget=self.worktree_panel,
+                    label=self.tr("Worktrees"),
+                    tab_type="worktrees",
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+            elif t_type == "snapshots":
+                if hasattr(self, "snapshots_panel"):
+                    self.tab_container.add_tab(
+                        widget=self.snapshots_panel,
+                        label=label or self.tr("Snapshots"),
+                        tab_type="snapshots",
+                        closable=closable,
+                        is_pinned=is_pinned,
+                        activate=False,
+                    )
+            elif t_type == "pr_list":
+
+                def _make_pr_list(repo=tab_repo):
+                    pr_tab = PRListTab(repo, self)
+                    pr_tab.pr_selected.connect(self._open_pr_detail_tab)
+                    pr_tab.link_requested.connect(self._on_link_forge)
+                    return pr_tab
+
+                self.tab_container.add_tab(
+                    widget=_make_pr_list,
+                    label=label or self.tr("Pull Requests"),
+                    tab_type="pr_list",
+                    repo_path=tab_repo,
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+            elif t_type in ("issues_list", "issue_list"):
+
+                def _make_issue_list(repo=tab_repo):
+                    issue_tab = IssueListTab(repo, self)
+                    issue_tab.issue_selected.connect(self._open_issue_detail_tab)
+                    issue_tab.link_requested.connect(self._on_link_forge)
+                    return issue_tab
+
+                self.tab_container.add_tab(
+                    widget=_make_issue_list,
+                    label=label or self.tr("Issues"),
+                    tab_type="issues_list",
+                    repo_path=tab_repo,
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+            elif t_type == "pr_detail" and entity_id:
+                parts = entity_id.split(":", 1)
+                r_name = parts[0] if len(parts) == 2 else "origin"
+                p_id = parts[1] if len(parts) == 2 else parts[0]
+
+                def _make_pr_detail(repo=tab_repo, remote=r_name, pr_id=p_id):
+                    detail_tab = PRDetailTab(repo, remote, pr_id, self)
+                    detail_tab.branch_checkout_requested.connect(self._on_checkout_branch)
+                    if self._current_repo:
+                        detail_tab.set_active_repository(str(self._current_repo.path))
+                    return detail_tab
+
+                self.tab_container.add_tab(
+                    widget=_make_pr_detail,
+                    label=label or f"PR #{p_id}",
+                    tab_type="pr_detail",
+                    repo_path=tab_repo,
+                    entity_id=entity_id,
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+            elif t_type == "issue_detail" and entity_id:
+                parts = entity_id.split(":", 1)
+                r_name = parts[0] if len(parts) == 2 else "origin"
+                i_id = parts[1] if len(parts) == 2 else parts[0]
+
+                def _make_issue_detail(repo=tab_repo, remote=r_name, issue_id=i_id):
+                    dt = IssueDetailTab(repo, remote, issue_id, self)
+                    if self._current_repo:
+                        dt.set_active_repository(str(self._current_repo.path))
+                    return dt
+
+                self.tab_container.add_tab(
+                    widget=_make_issue_detail,
+                    label=label or f"Issue #{i_id}",
+                    tab_type="issue_detail",
+                    repo_path=tab_repo,
+                    entity_id=entity_id,
+                    closable=closable,
+                    is_pinned=is_pinned,
+                    activate=False,
+                )
+
+    def _on_delete_workspace_session(self, session_name: str) -> None:
+        """Delete a named workspace session from SQLite."""
+        session_storage.delete_session(self._conn, session_name)
+        self.status_label.setText(self.tr(f"Session '{session_name}' deleted"))
+
+    @Slot(str, str)
+    def _on_cherry_pick_to_worktree(self, sha: str, worktree_path: str) -> None:
+        """Execute cross-worktree cherry-pick (VP-3, FR-1.17)."""
+        if not self._current_repo:
+            return
+        try:
+            self._engine.cross_worktree_cherry_pick(worktree_path, sha)
+            self.status_label.setText(
+                self.tr(f"Cherry-picked {sha[:8]} into worktree at {Path(worktree_path).name}")
+            )
+        except Exception as e:
+            logger.exception("Cross-worktree cherry-pick failed: %s", e)
+            QMessageBox.critical(
+                self,
+                self.tr("Cherry-Pick Failed"),
+                self.tr(f"Could not cherry-pick {sha[:8]} into '{worktree_path}':\n{e}"),
+            )

@@ -22,15 +22,24 @@ from .exceptions import (
     WrenchRepoNotFoundError,
 )
 from .models import (
+    BranchSyncStatus,
     BundleInfo,
     CommitGraphStats,
+    DiffLoadPayload,  # noqa: F401
     LfsFileStatus,
     LFSLock,
     LogPage,
     RebaseTodoEntry,
+    RefCacheStats,
+    RefName,
+    RefSidebarTree,
+    SignatureStatus,
+    SigningKey,
     SparseCheckoutState,
+    SyncStatusPayload,  # noqa: F401
     TreeDirectoryEntry,
     WatcherStatusInfo,  # noqa: F401
+    WorktreeInfo,
 )
 
 logger = logging.getLogger(__name__)
@@ -84,6 +93,8 @@ class RepoStatus:
     merge_in_progress: bool = False
     rebase_in_progress: bool = False
     partially_staged: list[FileChange] = field(default_factory=list)
+    is_bare: bool = False
+    is_bare_hub: bool = False
 
     @property
     def branch_name(self) -> str | None:
@@ -124,10 +135,15 @@ class Commit:
     author_email: str
     author_date: str  # ISO 8601
     parent_shas: list[str]
+    refs: list[RefName] = field(default_factory=list)
 
     @property
     def author(self) -> str:
         return self.author_name
+
+    @property
+    def hex(self) -> str:
+        return self.sha
 
 
 @dataclass
@@ -252,6 +268,7 @@ class RepoHandle:
             self.pygit2_repo = pygit2_repo
             self.path = Path(path) if path is not None else Path(pygit2_repo.path).parent
         self._generation: int = 0
+        self._owner_tid: int = threading.get_ident()
 
     def reload(self) -> None:
         """Reopen pygit2.Repository so external config/ref/sparse changes take effect."""
@@ -260,11 +277,21 @@ class RepoHandle:
         except pygit2.GitError as exc:
             raise WrenchRepoNotFoundError(str(exc)) from exc
         self._generation += 1
+        self._owner_tid = threading.get_ident()
         self.pygit2_repo = new_repo
 
 
 # Import read_ops, write_ops, identity, reflog after all dataclasses are defined
-from . import identity, read_ops, rebase_sequencer, reflog, sparse_checkout, write_ops  # noqa: E402
+from . import (  # noqa: E402
+    identity,
+    read_ops,
+    rebase_sequencer,
+    reflog,
+    signing_ops,
+    sparse_checkout,
+    worktrees,
+    write_ops,
+)
 from .bundles import (  # noqa: E402
     create_bundle,
     get_bundle_info,
@@ -363,12 +390,22 @@ def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHa
             logger.debug("Failed configuring credential helper: %s", e)
 
         # Ensure Git LFS filter is installed locally if repo uses LFS
+        # (check config & content BEFORE probing git-lfs binary)
         try:
             gitattributes = p / ".gitattributes"
-            if gitattributes.exists() and lfs_available():
-                content = gitattributes.read_text(encoding="utf-8", errors="replace")
-                if "filter=lfs" in content:
-                    write_ops.run_git(p, ["lfs", "install", "--local"], check=False)
+            if gitattributes.is_file():
+                lfs_already_configured = False
+                try:
+                    cfg = pygit2_repo.config
+                    lfs_already_configured = ("filter.lfs.process" in cfg) or (
+                        "filter.lfs.smudge" in cfg
+                    )
+                except (pygit2.GitError, KeyError, OSError) as cfg_exc:
+                    logger.debug("Unable to inspect LFS filter config: %s", cfg_exc)
+                if not lfs_already_configured:
+                    content = gitattributes.read_text(encoding="utf-8", errors="replace")
+                    if "filter=lfs" in content and lfs_available():
+                        write_ops.run_git(p, ["lfs", "install", "--local"], check=False)
         except Exception as e:
             logger.debug("Failed configuring local LFS filter: %s", e)
 
@@ -600,8 +637,37 @@ def commit(repo: RepoHandle, message: str, *, amend: bool = False) -> str:
     return sha
 
 
-def list_branches(repo: RepoHandle) -> list[str]:
-    return list(repo.pygit2_repo.branches.local)
+def list_branches(
+    repo: RepoHandle,
+    *,
+    local: bool | None = None,
+    remote: bool | None = None,
+    include_remote: bool = False,
+) -> list[str]:
+    # Determine which sets to include based on parameters
+    want_local = True
+    want_remote = include_remote
+
+    if remote is True and local is False:
+        # Caller explicitly wants only remote branches
+        want_local = False
+        want_remote = True
+    elif remote is True and local is True:
+        # Caller wants both
+        want_remote = True
+    elif remote is False:
+        # Caller explicitly excludes remote
+        want_remote = False
+    elif local is True:
+        # Only local
+        want_remote = False
+
+    result: list[str] = []
+    if want_local:
+        result.extend(repo.pygit2_repo.branches.local)
+    if want_remote:
+        result.extend(repo.pygit2_repo.branches.remote)
+    return result
 
 
 def create_branch(repo: RepoHandle, name: str, *, from_ref: str = "HEAD") -> None:
@@ -731,6 +797,64 @@ def pull(
     )
 
 
+_FETCH_PROBE_LOCK = threading.Lock()
+_INFLIGHT_FETCHES: set[tuple[str, str]] = set()
+_RECENT_FETCH_TIMESTAMPS: dict[tuple[str, str], float] = {}
+
+
+def _norm_repo_remote_key(repo_path: Path | str, remote_name: str) -> tuple[str, str]:
+    try:
+        return (str(Path(repo_path).resolve()), remote_name)
+    except OSError:
+        return (str(Path(repo_path)), remote_name)
+
+
+def mark_remote_fetch_inflight(repo_path: Path | str, remote_name: str) -> None:
+    """Record that a background fetch is scheduled/running for (repo_path, remote_name)."""
+    import time
+
+    key = _norm_repo_remote_key(repo_path, remote_name)
+    with _FETCH_PROBE_LOCK:
+        _INFLIGHT_FETCHES.add(key)
+        _RECENT_FETCH_TIMESTAMPS[key] = time.monotonic()
+
+
+def _clear_remote_fetch_inflight(
+    repo_path: Path | str,
+    remote_name: str,
+    *,
+    succeeded: bool,
+) -> None:
+    import time
+
+    key = _norm_repo_remote_key(repo_path, remote_name)
+    with _FETCH_PROBE_LOCK:
+        _INFLIGHT_FETCHES.discard(key)
+        if succeeded:
+            _RECENT_FETCH_TIMESTAMPS[key] = time.monotonic()
+        else:
+            _RECENT_FETCH_TIMESTAMPS.pop(key, None)
+
+
+def _is_remote_fetch_active_or_recent(
+    repo_path: Path | str,
+    remote_name: str,
+    *,
+    ttl_seconds: float = 10.0,
+) -> bool:
+    import time
+
+    key = _norm_repo_remote_key(repo_path, remote_name)
+    now = time.monotonic()
+    with _FETCH_PROBE_LOCK:
+        if key in _INFLIGHT_FETCHES:
+            return True
+        ts = _RECENT_FETCH_TIMESTAMPS.get(key)
+        if ts is not None and (now - ts) <= ttl_seconds:
+            return True
+    return False
+
+
 def fetch(
     repo: RepoHandle,
     remote: str,
@@ -739,13 +863,19 @@ def fetch(
     progress_cb=None,
     cancel_event=None,
 ) -> None:
-    write_ops.fetch(
-        repo.path,
-        remote,
-        db_conn=db_conn,
-        progress_cb=progress_cb,
-        cancel_event=cancel_event,
-    )
+    mark_remote_fetch_inflight(repo.path, remote)
+    succeeded = False
+    try:
+        write_ops.fetch(
+            repo.path,
+            remote,
+            db_conn=db_conn,
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
+        succeeded = True
+    finally:
+        _clear_remote_fetch_inflight(repo.path, remote, succeeded=succeeded)
 
 
 _REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -843,8 +973,19 @@ def list_remotes(
 
 
 def _probe_reachability(
-    repo_path: Path, remote_name: str, db_conn: sqlite3.Connection | None = None
+    repo_path: Path,
+    remote_name: str,
+    db_conn: sqlite3.Connection | None = None,
+    *,
+    skip_if_fetching: bool = False,
 ) -> None:
+    if skip_if_fetching and _is_remote_fetch_active_or_recent(repo_path, remote_name):
+        logger.debug(
+            "Skipping redundant ls-remote probe for '%s' in '%s' (auto-fetch active/recent)",
+            remote_name,
+            repo_path,
+        )
+        return
     res = write_ops.run_git(repo_path, ["ls-remote", remote_name, "HEAD"], timeout=15, check=False)
     reachable = res.returncode == 0
     conn = db_conn
@@ -885,12 +1026,26 @@ def probe_remotes_async(
     on_complete: Callable[[], None] | None = None,
 ) -> threading.Thread:
     """Probe reachability for all remotes of the repo in a background daemon thread."""
+    repo_path = Path(repo.path)
+    try:
+        snapshot_remotes: list[str] | None = [r.name for r in repo.pygit2_repo.remotes]
+    except Exception:
+        snapshot_remotes = None
+    skip_if_fetching = on_complete is None
 
     def _worker():
         try:
-            remotes = [r.name for r in repo.pygit2_repo.remotes]
+            remotes = snapshot_remotes
+            if remotes is None:
+                fresh = pygit2.Repository(str(repo_path))
+                remotes = [r.name for r in fresh.remotes]
             for name in remotes:
-                _probe_reachability(repo.path, name, db_conn=db_conn)
+                _probe_reachability(
+                    repo_path,
+                    name,
+                    db_conn=db_conn,
+                    skip_if_fetching=skip_if_fetching,
+                )
         finally:
             if on_complete:
                 try:
@@ -1340,6 +1495,26 @@ class GitEngine:
             all_refs=all_refs,
         )
 
+    def list_branches(
+        self,
+        *,
+        local: bool | None = None,
+        remote: bool | None = None,
+        include_remote: bool = False,
+        repo: RepoHandle | str | Path | None = None,
+    ) -> list[str]:
+        if isinstance(repo, (str, Path)):
+            repo = open_repo(repo)
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        return list_branches(
+            target,
+            local=local,
+            remote=remote,
+            include_remote=include_remote,
+        )
+
     def create_branch(
         self,
         name: str,
@@ -1721,6 +1896,312 @@ class GitEngine:
             conn=conn,
         )
 
+    def get_branch_sync_status(
+        self, repo: RepoHandle | Path | str | None = None, branch_name: str | None = None
+    ) -> BranchSyncStatus:
+        """Return ahead/behind sync status for the active branch (FR-3.16)."""
+        target = repo or self.repo
+        if target is None:
+            return BranchSyncStatus(branch_name="unknown", upstream_name=None)
+        target_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        use_cache = self.is_feature_enabled(
+            "performance.ref_metadata_cache.enabled",
+            str(target_path),
+        )
+        return read_ops.get_branch_sync_status(target, use_cache=use_cache)
+
+    def get_ref_sidebar_tree(self, repo: RepoHandle | Path | str | None = None) -> RefSidebarTree:
+        """Return structured local/remote/tag/stash inventory for sidebar (FR-3.16)."""
+        target = repo or self.repo
+        if target is None:
+            return RefSidebarTree()
+        target_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        use_cache = self.is_feature_enabled(
+            "performance.ref_metadata_cache.enabled",
+            str(target_path),
+        )
+        return read_ops.get_ref_sidebar_tree(target, use_cache=use_cache)
+
+    @staticmethod
+    def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
+        """Invalidate cached ref metadata for one repository or all repositories."""
+        read_ops.invalidate_ref_metadata_cache(repo_path)
+
+    @staticmethod
+    def get_ref_metadata_cache_stats() -> RefCacheStats:
+        """Return ref metadata cache diagnostic counters."""
+        return read_ops.get_ref_metadata_cache_stats()
+
+    def get_commit(self, sha: str, repo: RepoHandle | Path | str | None = None) -> Commit | None:
+        """Return Commit model for sha or None."""
+        target = repo or self.repo
+        if target is None:
+            return None
+        return read_ops.get_commit(target, sha)
+
+    def get_commit_details(
+        self, sha: str, repo: RepoHandle | Path | str | None = None
+    ) -> Commit | None:
+        """Return Commit model with diffstats, parent list, and touched files."""
+        target = repo or self.repo
+        if target is None:
+            return None
+        return read_ops.get_commit_details(target, sha)
+
+    def list_worktrees(self, repo: RepoHandle | Path | str | None = None) -> list[WorktreeInfo]:
+        """List active worktrees for the repository (VP-3, FR-1.13)."""
+        target = repo or self.repo
+        if target is None:
+            return []
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        if not self.is_feature_enabled("worktrees.enabled", str(repo_path)):
+            return []
+        return worktrees.list_worktrees(repo_path)
+
+    def format_worktree_path(
+        self,
+        branch_name: str,
+        template: str | None = None,
+        repo: RepoHandle | Path | str | None = None,
+    ) -> Path:
+        """Resolve destination worktree directory from template (VP-3, FR-1.17)."""
+        target = repo or self.repo
+        if target is None:
+            raise ValueError("No repository provided")
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        tmpl = (
+            template
+            or self.get_settings().get_str("worktrees.path_template", str(repo_path))
+            or "../{repo_name}-{branch_slug}"
+        )
+        return worktrees.format_worktree_path(repo_path, branch_name, tmpl)
+
+    def add_worktree(
+        self,
+        target_path: Path | str,
+        branch: str | None = None,
+        *,
+        branch_name: str | None = None,
+        create_branch: bool = False,
+        new_branch: bool = False,
+        commit: str | None = None,
+        repo: RepoHandle | Path | str | None = None,
+    ) -> WorktreeInfo:
+        """Add a linked worktree (VP-3, FR-1.13)."""
+        target = repo or self.repo
+        if target is None:
+            raise ValueError("No repository provided")
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        if not self.is_feature_enabled("worktrees.enabled", str(repo_path)):
+            raise WrenchGitError("Worktrees feature is disabled in Settings (worktrees.enabled).")
+        eff_branch = branch or branch_name or ""
+        eff_create = create_branch or new_branch
+        return worktrees.add_worktree(
+            repo_path,
+            target_path,
+            eff_branch,
+            create_branch=eff_create,
+            commit=commit,
+        )
+
+    def lock_worktree(
+        self,
+        worktree_path: Path | str,
+        reason: str = "",
+        repo: RepoHandle | Path | str | None = None,
+    ) -> None:
+        """Lock a worktree (VP-3, FR-1.13)."""
+        target = repo or self.repo
+        if target is None:
+            raise ValueError("No repository provided")
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        worktrees.lock_worktree(repo_path, worktree_path, reason=reason)
+
+    def unlock_worktree(
+        self,
+        worktree_path: Path | str,
+        repo: RepoHandle | Path | str | None = None,
+    ) -> None:
+        """Unlock a worktree (VP-3, FR-1.13)."""
+        target = repo or self.repo
+        if target is None:
+            raise ValueError("No repository provided")
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        worktrees.unlock_worktree(repo_path, worktree_path)
+
+    def remove_worktree(
+        self,
+        worktree_path: Path | str,
+        *,
+        force: bool = False,
+        repo: RepoHandle | Path | str | None = None,
+    ) -> None:
+        """Remove a worktree (VP-3, FR-1.13)."""
+        target = repo or self.repo
+        if target is None:
+            raise ValueError("No repository provided")
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        worktrees.remove_worktree(repo_path, worktree_path, force=force)
+
+    def prune_worktrees(self, repo: RepoHandle | Path | str | None = None) -> None:
+        """Prune stale worktree references (VP-3, FR-1.13)."""
+        target = repo or self.repo
+        if target is None:
+            raise ValueError("No repository provided")
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        worktrees.prune_worktrees(repo_path)
+
+    def cross_worktree_cherry_pick(
+        self,
+        target_worktree_path: Path | str,
+        commit_oid: str,
+        repo: RepoHandle | Path | str | None = None,
+    ) -> None:
+        """Cherry-pick a commit into another worktree (VP-3, FR-1.17)."""
+        target = repo or self.repo
+        repo_path = (
+            str(target.path if isinstance(target, RepoHandle) else target) if target else None
+        )
+        if repo_path and not self.is_feature_enabled(
+            "worktrees.cross_cherry_pick.enabled", repo_path
+        ):
+            raise WrenchGitError("Cross-worktree cherry-pick is disabled in Settings.")
+        worktrees.cross_worktree_cherry_pick(target_worktree_path, commit_oid)
+
+    def verify_commit_signatures(
+        self,
+        commit_oids: list[str],
+        repo: RepoHandle | Path | str | None = None,
+    ) -> dict[str, SignatureStatus]:
+        """Batch verify commit/tag signatures (VP-18, FR-2.9, FR-2.10)."""
+        target = repo or self.repo
+        if not target:
+            return {}
+        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        return signing_ops.verify_commit_signatures_batch(repo_path, commit_oids)
+
+    def list_signing_keys(self) -> list[SigningKey]:
+        """List local GPG, SSH, or X.509 keys for commit signing (FR-2.9)."""
+        return signing_ops.list_available_signing_keys()
+
+    def run_terminal_command(
+        self, subcommand_args: list[str] | str, repo: RepoHandle | Path | str | None = None
+    ) -> tuple[int, str, str, float]:
+        """Execute non-interactive git CLI command safely under SEC-1..7."""
+        target = repo or self.repo
+        if target is None:
+            return (-1, "", "No active repository", 0.0)
+        target_path = target.path if isinstance(target, RepoHandle) else Path(target)
+        return run_git_terminal_command(target_path, subcommand_args)
+
+    def run_git_terminal_command(
+        self, subcommand_args: list[str] | str, repo: RepoHandle | Path | str | None = None
+    ) -> tuple[int, str, str, float]:
+        """Alias for run_terminal_command."""
+        return self.run_terminal_command(subcommand_args, repo)
+
+
+def run_git_terminal_command(
+    repo_path: Path | str,
+    subcommand_args: list[str] | str,
+    timeout: float = 15.0,
+) -> tuple[int, str, str, float]:
+    """Execute non-interactive git CLI command safely under SEC-1..7.
+
+    Returns (returncode, stdout, stderr, duration_ms).
+    """
+    import os
+    import shlex
+    import subprocess
+    import time
+
+    clean_path = Path(repo_path)
+    if not clean_path.is_dir():
+        return (-1, "", f"Directory not found: {clean_path}", 0.0)
+
+    # Filter out empty or whitespace-only args
+    if isinstance(subcommand_args, str):
+        try:
+            tokens = shlex.split(subcommand_args)
+        except ValueError as exc:
+            return (-1, "", f"Invalid command syntax: {exc}", 0.0)
+        if tokens and tokens[0] == "git":
+            tokens = tokens[1:]
+        args = tokens
+    else:
+        args = [arg for arg in subcommand_args if arg]
+        if args and args[0] == "git":
+            args = args[1:]
+
+    if not args:
+        return (0, "", "", 0.0)
+
+    cmd = ["git", *args]
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
+        "LC_ALL": "C",
+    }
+
+    start = time.perf_counter()
+    try:
+        res = subprocess.run(
+            cmd,
+            cwd=str(clean_path),
+            capture_output=True,
+            text=True,
+            shell=False,
+            timeout=timeout,
+            env=env,
+        )
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        return (res.returncode, res.stdout, res.stderr, duration_ms)
+    except subprocess.TimeoutExpired:
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        return (-1, "", f"Command timed out after {timeout:.1f}s: {' '.join(cmd)}", duration_ms)
+    except Exception as exc:
+        duration_ms = (time.perf_counter() - start) * 1000.0
+        return (-1, "", f"Command failed: {exc}", duration_ms)
+
+
+def get_branch_sync_status(
+    repo: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> BranchSyncStatus:
+    """Module-level entry point for active branch ahead/behind status."""
+    return read_ops.get_branch_sync_status(repo, use_cache=use_cache)
+
+
+def get_ref_sidebar_tree(
+    repo: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> RefSidebarTree:
+    """Module-level entry point for ref sidebar tree."""
+    return read_ops.get_ref_sidebar_tree(repo, use_cache=use_cache)
+
+
+def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
+    """Module-level entry point to clear cached ref metadata."""
+    read_ops.invalidate_ref_metadata_cache(repo_path)
+
+
+def get_ref_metadata_cache_stats() -> RefCacheStats:
+    """Module-level entry point for ref metadata cache statistics."""
+    return read_ops.get_ref_metadata_cache_stats()
+
+
+def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
+    """Module-level entry point for get_commit."""
+    return read_ops.get_commit(repo, sha)
+
+
+def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
+    """Module-level entry point for get_commit_details."""
+    return read_ops.get_commit_details(repo, sha)
+
 
 def is_unborn_repo(repo_path: Path | str) -> bool:
     """Return True if the repository exists and has an unborn HEAD."""
@@ -1736,6 +2217,7 @@ def refresh_repo_handle(repo: RepoHandle | None) -> None:
         return
     try:
         repo.reload()
+        read_ops.invalidate_ref_metadata_cache(repo.path)
     except WrenchRepoNotFoundError as exc:
         logger.debug("RepoHandle reload skipped for '%s': %s", getattr(repo, "path", "?"), exc)
 
@@ -1817,6 +2299,14 @@ def maybe_write_commit_graph(
         "maintenance.auto_commit_graph.enabled", str(repo_path)
     ):
         return CommitGraphStats(written=False, duration_ms=0, skipped_reason="disabled")
+    is_fresh, size_bytes = write_ops.is_commit_graph_fresh(repo_path)
+    if is_fresh:
+        return CommitGraphStats(
+            written=False,
+            duration_ms=0,
+            skipped_reason="up_to_date",
+            graph_file_size_bytes=size_bytes,
+        )
     return write_commit_graph(repo_path)
 
 
@@ -1890,3 +2380,84 @@ def interactive_rebase(
     )
     refresh_repo_handle(repo)
     return result
+
+
+def list_worktrees(repo: RepoHandle | Path | str) -> list[WorktreeInfo]:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return worktrees.list_worktrees(repo_path)
+
+
+def format_worktree_path(
+    repo: RepoHandle | Path | str,
+    branch_name: str,
+    template: str | None = None,
+) -> Path:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return worktrees.format_worktree_path(repo_path, branch_name, template)
+
+
+def add_worktree(
+    repo: RepoHandle | Path | str,
+    target_path: Path | str,
+    branch: str | None = None,
+    *,
+    branch_name: str | None = None,
+    create_branch: bool = False,
+    new_branch: bool = False,
+    commit: str | None = None,
+) -> WorktreeInfo:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    eff_branch = branch or branch_name or ""
+    eff_create = create_branch or new_branch
+    return worktrees.add_worktree(
+        repo_path,
+        target_path,
+        eff_branch,
+        create_branch=eff_create,
+        commit=commit,
+    )
+
+
+def lock_worktree(
+    repo: RepoHandle | Path | str,
+    worktree_path: Path | str,
+    reason: str = "",
+) -> None:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    worktrees.lock_worktree(repo_path, worktree_path, reason=reason)
+
+
+def unlock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str) -> None:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    worktrees.unlock_worktree(repo_path, worktree_path)
+
+
+def remove_worktree(
+    repo: RepoHandle | Path | str,
+    worktree_path: Path | str,
+    *,
+    force: bool = False,
+) -> None:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    worktrees.remove_worktree(repo_path, worktree_path, force=force)
+
+
+def prune_worktrees(repo: RepoHandle | Path | str) -> None:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    worktrees.prune_worktrees(repo_path)
+
+
+def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None:
+    worktrees.cross_worktree_cherry_pick(target_worktree_path, commit_oid)
+
+
+def verify_commit_signatures(
+    repo: RepoHandle | Path | str,
+    commit_oids: list[str],
+) -> dict[str, SignatureStatus]:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return signing_ops.verify_commit_signatures_batch(repo_path, commit_oids)
+
+
+def list_signing_keys() -> list[SigningKey]:
+    return signing_ops.list_available_signing_keys()

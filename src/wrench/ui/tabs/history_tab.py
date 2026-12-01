@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """History Tab Component (ui-planning.md §4, Phase 2).
 
 Provides:
@@ -12,12 +13,14 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QByteArray, QEvent, QSignalBlocker, Qt, QTimer, Signal
+import shiboken6
+from PySide6.QtCore import QByteArray, QEvent, QSignalBlocker, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QScrollBar,
@@ -29,9 +32,13 @@ from PySide6.QtWidgets import (
 
 from wrench.core import engine
 from wrench.core.engine import Commit, LogFilter, RepoHandle
-from wrench.storage.settings_registry import SettingsRegistry
+from wrench.storage.settings_registry import SettingsRegistry, peek_settings_registry
 from wrench.ui.commit_graph.detail_panel import CommitDetailPanel
 from wrench.ui.commit_graph.graph_widget import CommitGraphWidget
+from wrench.ui.history_view import (
+    RefsSidebarWidget,
+)
+from wrench.ui.widgets.avatar import get_avatar_loader
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +53,7 @@ class HistoryTab(QWidget):
     merge_requested = Signal(str)
     create_branch_requested = Signal(str)
     create_tag_requested = Signal(str)
+    cherry_pick_to_worktree_requested = Signal(str, str)
 
     def __init__(
         self,
@@ -129,25 +137,46 @@ class HistoryTab(QWidget):
         main_layout.addWidget(line)
 
         # -------------------------------------------------------------
-        # 2. Main Content Splitter (Vertical: Graph on top, Detail on bottom)
+        # 2. Main Content Splitter (3-Column Horizontal or 2-Pane Vertical)
         # -------------------------------------------------------------
-        self.content_splitter = QSplitter(Qt.Vertical, self)
+        reg = self._settings_registry or peek_settings_registry()
+        use_3col = reg.is_enabled("ui.history_three_column_layout") if reg else True
+
+        self.content_splitter = QSplitter(
+            Qt.Orientation.Horizontal if use_3col else Qt.Orientation.Vertical, self
+        )
         main_layout.addWidget(self.content_splitter, 1)
 
-        # Graph Container
+        # Col 1: Refs Sidebar (230px)
+        self.sidebar = RefsSidebarWidget(self.content_splitter)
+        self.sidebar.ref_selected.connect(self._on_sidebar_ref_selected)
+        self.sidebar.branch_checkout_requested.connect(self._on_sidebar_branch_checkout)
+        self.sidebar.setVisible(use_3col)
+        self.content_splitter.addWidget(self.sidebar)
+
+        # Col 2: Graph Container
         self.graph_container = QWidget(self)
         self.graph_layout = QVBoxLayout(self.graph_container)
         self.graph_layout.setContentsMargins(0, 0, 0, 0)
 
         # Commit Graph Widget
         self.graph_widget = CommitGraphWidget(self.graph_container)
+        self.graph_widget._conn = getattr(self, "_conn", getattr(self.parent(), "_conn", None))
+        self.graph_widget.set_three_column_mode(use_3col)
         self.graph_placeholder = self.graph_widget  # Backwards-compatible alias
+        try:
+            get_avatar_loader().avatar_ready.connect(self._on_avatar_ready)
+        except Exception as e:
+            logger.debug("Failed connecting avatar loader in history tab: %s", e)
         self.graph_widget.commit_selected.connect(self._on_commit_selected)
         self.graph_widget.rebase_requested.connect(self.rebase_requested)
         self.graph_widget.interactive_rebase_requested.connect(self.interactive_rebase_requested)
         self.graph_widget.merge_requested.connect(self.merge_requested)
         self.graph_widget.create_branch_requested.connect(self.create_branch_requested)
         self.graph_widget.create_tag_requested.connect(self.create_tag_requested)
+        self.graph_widget.cherry_pick_to_worktree_requested.connect(
+            self.cherry_pick_to_worktree_requested
+        )
         self.graph_layout.addWidget(self.graph_widget)
 
         # Empty state (no commits / unborn branch)
@@ -176,12 +205,22 @@ class HistoryTab(QWidget):
 
         self.content_splitter.addWidget(self.graph_container)
 
-        # Detail panel
+        # Col 3: Detail panel
         self.detail_panel = CommitDetailPanel(self)
         self.content_splitter.addWidget(self.detail_panel)
 
-        self.content_splitter.setStretchFactor(0, 3)
-        self.content_splitter.setStretchFactor(1, 2)
+        if use_3col:
+            self.graph_container.setMinimumWidth(420)
+            self.detail_panel.set_compact_vertical_layout(True)
+            self.detail_panel.setMinimumWidth(320)
+            self.content_splitter.setSizes([220, 680, 480])
+            self.content_splitter.setStretchFactor(0, 0)
+            self.content_splitter.setStretchFactor(1, 3)
+            self.content_splitter.setStretchFactor(2, 2)
+            self.content_splitter.setChildrenCollapsible(False)
+        else:
+            self.content_splitter.setStretchFactor(0, 3)
+            self.content_splitter.setStretchFactor(1, 2)
 
     def set_repo(self, repo: RepoHandle | None) -> None:
         self._repo = repo
@@ -228,8 +267,31 @@ class HistoryTab(QWidget):
 
             self._populate_authors()
             self._last_refs_signature = sig
+
+            if self._repo and hasattr(self, "sidebar"):
+                try:
+                    tree = engine.GitEngine(settings=self._settings_registry).get_ref_sidebar_tree(
+                        self._repo
+                    )
+                    self.sidebar.set_tree_data(tree)
+                except Exception as exc:
+                    logger.debug("Failed refreshing ref sidebar tree: %s", exc)
         except Exception as e:
             logger.error("Failed to refresh history tab: %s", e)
+
+    def _on_sidebar_ref_selected(self, name: str, oid: str) -> None:
+        self.graph_widget.select_and_scroll_to_commit(oid)
+
+    def _on_sidebar_branch_checkout(self, branch_name: str) -> None:
+        if self._repo:
+            try:
+                engine.checkout_branch(self._repo, branch_name)
+                win = self.window()
+                if hasattr(win, "_on_checkout_branch"):
+                    win._on_checkout_branch(branch_name)
+                self.refresh(force=True)
+            except Exception as exc:
+                logger.debug("Checkout from sidebar failed: %s", exc)
 
     def _show_no_repo_state(self) -> None:
         self.graph_widget.setVisible(False)
@@ -303,11 +365,18 @@ class HistoryTab(QWidget):
         return self.graph_widget.horizontalHeader().saveState().toHex().data().decode("utf-8")
 
     def restore_header_state(self, hex_str: str) -> None:
-        """Restores commit graph column sizes and header state from hex string."""
+        """Restores commit graph column sizes while guarding 6-column 3-col layout."""
         if hex_str:
             try:
                 byte_array = QByteArray.fromHex(hex_str.encode("utf-8"))
-                self.graph_widget.horizontalHeader().restoreState(byte_array)
+                hdr = self.graph_widget.horizontalHeader()
+                hdr.restoreState(byte_array)
+                hdr.setStretchLastSection(False)
+                for _col in range(hdr.count()):
+                    hdr.setSectionResizeMode(_col, QHeaderView.ResizeMode.Interactive)
+                if hdr.count() == 6 and hdr.sectionSize(2) < 120:
+                    for _c, _w in ((0, 250), (1, 160), (2, 350), (3, 140), (4, 160), (5, 85)):
+                        self.graph_widget.setColumnWidth(_c, _w)
                 self.graph_widget._update_scrollbar_range()
                 self.graph_widget._update_graph_scrollbar_geom()
             except Exception as e:
@@ -318,22 +387,46 @@ class HistoryTab(QWidget):
         return self.content_splitter.saveState().toHex().data().decode("utf-8")
 
     def restore_splitter_state(self, hex_str: str) -> None:
-        """Restores history content splitter position from hex string."""
+        """Restores history content splitter position while preserving 3-column Horizontal orientation."""
+        reg = self._settings_registry or peek_settings_registry()
+        use_3col = reg.is_enabled("ui.history_three_column_layout") if reg else True
         if hex_str:
             try:
                 byte_array = QByteArray.fromHex(hex_str.encode("utf-8"))
                 self.content_splitter.restoreState(byte_array)
             except Exception as e:
                 logger.warning("Could not restore history splitter state: %s", e)
+        if use_3col:
+            self.content_splitter.setOrientation(Qt.Orientation.Horizontal)
+            self.graph_container.setMinimumWidth(420)
+            self.detail_panel.set_compact_vertical_layout(True)
+            self.detail_panel.setMinimumWidth(320)
+            self.content_splitter.setStretchFactor(0, 0)
+            self.content_splitter.setStretchFactor(1, 3)
+            self.content_splitter.setStretchFactor(2, 2)
+            self.content_splitter.setChildrenCollapsible(False)
+            sizes = self.content_splitter.sizes()
+            if len(sizes) == 3 and (sizes[1] < 350 or sizes[2] < 150 or sum(sizes) < 400):
+                self.content_splitter.setSizes([220, 680, 480])
 
     def closeEvent(self, event) -> None:
         if hasattr(self, "_debounce_timer"):
             self._debounce_timer.stop()
+        try:
+            get_avatar_loader().avatar_ready.disconnect(self._on_avatar_ready)
+        except (RuntimeError, TypeError, AttributeError):
+            pass
         if hasattr(self, "graph_widget"):
             self.graph_widget.close()
         if hasattr(self, "detail_panel"):
             self.detail_panel.close()
         super().closeEvent(event)
+
+    @Slot(str, int)
+    @Slot()
+    def _on_avatar_ready(self, _url: str = "", _size: int = 0) -> None:
+        if hasattr(self, "graph_widget") and shiboken6.isValid(self.graph_widget):
+            self.graph_widget.invalidate_paint_caches()
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)

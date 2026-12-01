@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Git read operations — pygit2-backed.
 
 All read operations (status, diff, log, blame) go through this module.
@@ -32,8 +33,18 @@ from .engine import (
     RepoHandle,
     RepoStatus,
 )
-from .models import LogPage
-from .paths import resolve_git_dir
+from .exceptions import WrenchRepoNotFoundError
+from .models import (
+    BranchInfo,
+    BranchSyncStatus,
+    LogPage,
+    RefCacheStats,
+    RefName,
+    RefSidebarTree,
+    StashEntry,
+    TagInfo,
+)
+from .paths import resolve_common_git_dir, resolve_git_dir
 
 logger = logging.getLogger(__name__)
 
@@ -230,9 +241,34 @@ def configure_libgit2_cache_limits(*, force: bool = False) -> None:
         _libgit2_limits_applied = True
 
 
+def configure_libgit2_memory_limits(max_cache_mb: int = 32) -> None:
+    """Enforce OPT-11 libgit2 32MB cache cap and mwindow limit."""
+    global _LIBGIT2_CACHE_MAX_BYTES
+    _LIBGIT2_CACHE_MAX_BYTES = max_cache_mb * 1024 * 1024
+    configure_libgit2_cache_limits(force=True)
+
+
 def get_status(repo: RepoHandle) -> RepoStatus:
     """Get the full working-tree and index status of a repo."""
     r = repo.pygit2_repo
+    if r.is_bare:
+        from wrench.storage.settings_registry import peek_settings_registry
+
+        reg = peek_settings_registry()
+        is_hub = reg.is_enabled("worktrees.bare_hub.enabled", str(repo.path)) if reg else True
+        return RepoStatus(
+            staged=[],
+            unstaged=[],
+            untracked=[],
+            current_branch=None,
+            is_detached=False,
+            ahead=0,
+            behind=0,
+            has_conflicts=False,
+            is_bare=True,
+            is_bare_hub=is_hub,
+        )
+
     try:
         r.index.read()
     except Exception as e:
@@ -961,6 +997,72 @@ def get_diff(
         )
 
 
+def _lookup_commit_diff_single_path(
+    r: pygit2.Repository,
+    repo_path: Path,
+    parent_tree: pygit2.Tree | None,
+    commit_tree: pygit2.Tree,
+    path: str,
+    *,
+    max_lines: int | None,
+    max_bytes: int | None,
+) -> Diff | None:
+    """Resolve a single-path commit diff in O(1) via tree lookup + Patch.create_from.
+
+    Returns None when the path requires full-tree diffing (e.g. renames, diff filters,
+    or mode changes), or raises _FallbackDiffNeeded when objects are missing locally.
+    """
+    norm = path.replace("\\", "/")
+    if norm.startswith("/") or any(seg in ("", ".", "..") for seg in norm.split("/")):
+        return Diff(path=path, is_binary=False, hunks=[])
+    if _repo_uses_diff_filters(r, repo_path):
+        return None
+
+    old_entry = _lookup_tree_entry(r, parent_tree, norm) if parent_tree is not None else None
+    new_entry = _lookup_tree_entry(r, commit_tree, norm)
+    if old_entry is None and new_entry is None:
+        return None
+    if (
+        old_entry is not None
+        and new_entry is not None
+        and old_entry.id == new_entry.id
+        and old_entry.filemode == new_entry.filemode
+    ):
+        return Diff(path=path, is_binary=False, hunks=[])
+    if old_entry is not None and old_entry.filemode not in _REGULAR_BLOB_MODES:
+        return None
+    if new_entry is not None and new_entry.filemode not in _REGULAR_BLOB_MODES:
+        return None
+    if old_entry is not None and new_entry is not None and old_entry.filemode != new_entry.filemode:
+        return None
+
+    old_blob = None
+    if old_entry is not None:
+        if not r.odb.exists(old_entry.id):
+            raise _FallbackDiffNeeded()
+        obj = r[old_entry.id]
+        if not isinstance(obj, pygit2.Blob) or obj.size > _MAX_IN_MEMORY_BLOB_BYTES:
+            raise _FallbackDiffNeeded()
+        old_blob = obj
+
+    new_blob = None
+    if new_entry is not None:
+        if not r.odb.exists(new_entry.id):
+            raise _FallbackDiffNeeded()
+        obj = r[new_entry.id]
+        if not isinstance(obj, pygit2.Blob) or obj.size > _MAX_IN_MEMORY_BLOB_BYTES:
+            raise _FallbackDiffNeeded()
+        new_blob = obj
+
+    patch = pygit2.Patch.create_from(
+        old_blob,
+        new_blob,
+        old_as_path=path,
+        new_as_path=path,
+    )
+    return _patch_to_diff(patch, path, max_lines=max_lines, max_bytes=max_bytes)
+
+
 def get_commit_diff(
     repo: RepoHandle,
     sha: str,
@@ -970,15 +1072,27 @@ def get_commit_diff(
     max_bytes: int | None = None,
 ) -> Diff:
     """Get diff of a historical commit against its first parent (or empty tree for root)."""
-    r = repo.pygit2_repo
+    r, owns_repo, repo_path = _borrow_or_open_repo(repo)
     try:
         commit = r.get(sha)
         if not commit or not isinstance(commit, pygit2.Commit):
             return Diff(path=path or "", is_binary=False, hunks=[])
 
-        if commit.parents:
-            parent_tree = commit.parents[0].tree
-        else:
+        parent_tree = commit.parents[0].tree if commit.parents else None
+        if path is not None:
+            o1_diff = _lookup_commit_diff_single_path(
+                r,
+                repo_path,
+                parent_tree,
+                commit.tree,
+                path,
+                max_lines=max_lines,
+                max_bytes=max_bytes,
+            )
+            if o1_diff is not None:
+                return o1_diff
+
+        if parent_tree is None:
             empty_tree_id = r.TreeBuilder().write()
             parent_tree = r[empty_tree_id]
 
@@ -997,69 +1111,76 @@ def get_commit_diff(
             )
 
         return Diff(path=path or "", is_binary=False, hunks=[])
-    except (KeyError, pygit2.GitError) as exc:
+    except (_FallbackDiffNeeded, KeyError, pygit2.GitError) as exc:
         logger.debug("pygit2 get_commit_diff fallback for %s (%s): %s", sha[:8], path, exc)
         git_args = ["diff-tree", "-p", "--no-commit-id", "--root", sha]
         if path:
             git_args.extend(["--", path])
         return _run_git_diff_fallback(
-            repo.path,
+            repo_path,
             git_args,
             path or "",
             max_lines=max_lines,
             max_bytes=max_bytes,
         )
+    finally:
+        if owns_repo:
+            del r
 
 
 def get_commit_file_stats(repo: RepoHandle, sha: str) -> list[FileStat]:
     """Get list of changed files with +additions / -deletions for a commit."""
-    r = repo.pygit2_repo
-    commit = r.get(sha)
-    if not commit or not isinstance(commit, pygit2.Commit):
-        return []
-
-    diff = None
+    r, owns_repo, repo_path = _borrow_or_open_repo(repo)
     try:
-        if commit.parents:
-            parent_tree = commit.parents[0].tree
-        else:
-            empty_tree_id = r.TreeBuilder().write()
-            parent_tree = r[empty_tree_id]
+        commit = r.get(sha)
+        if not commit or not isinstance(commit, pygit2.Commit):
+            return []
 
-        diff = r.diff(parent_tree, commit.tree)
-        stats: list[FileStat] = []
+        diff = None
+        try:
+            if commit.parents:
+                parent_tree = commit.parents[0].tree
+            else:
+                empty_tree_id = r.TreeBuilder().write()
+                parent_tree = r[empty_tree_id]
 
-        for patch in diff:
-            delta = patch.delta
-            file_path = delta.new_file.path or delta.old_file.path
-            change_type = _DELTA_STATUS_MAP.get(delta.status, "modified")
-            additions = patch.line_stats[1]
-            deletions = patch.line_stats[2]
-            stats.append(
-                FileStat(
-                    path=file_path,
-                    change_type=change_type,
-                    additions=additions,
-                    deletions=deletions,
+            diff = r.diff(parent_tree, commit.tree)
+            stats: list[FileStat] = []
+
+            for patch in diff:
+                delta = patch.delta
+                file_path = delta.new_file.path or delta.old_file.path
+                change_type = _DELTA_STATUS_MAP.get(delta.status, "modified")
+                additions = patch.line_stats[1]
+                deletions = patch.line_stats[2]
+                stats.append(
+                    FileStat(
+                        path=file_path,
+                        change_type=change_type,
+                        additions=additions,
+                        deletions=deletions,
+                    )
                 )
+
+            return stats
+        except (KeyError, pygit2.GitError) as exc:
+            logger.debug(
+                "pygit2 get_commit_file_stats fallback for %s (partial clone): %s", sha[:8], exc
             )
-
-        return stats
-    except (KeyError, pygit2.GitError) as exc:
-        logger.debug(
-            "pygit2 get_commit_file_stats fallback for %s (partial clone): %s", sha[:8], exc
-        )
-        if diff is not None:
-            return [
-                FileStat(
-                    path=delta.new_file.path or delta.old_file.path,
-                    change_type=_DELTA_STATUS_MAP.get(delta.status, "modified"),
-                    additions=0,
-                    deletions=0,
-                )
-                for delta in diff.deltas
-            ]
-        return _git_commit_file_stats_fallback(repo.path, sha)
+            if diff is not None:
+                return [
+                    FileStat(
+                        path=delta.new_file.path or delta.old_file.path,
+                        change_type=_DELTA_STATUS_MAP.get(delta.status, "modified"),
+                        additions=0,
+                        deletions=0,
+                    )
+                    for delta in diff.deltas
+                ]
+            return _git_commit_file_stats_fallback(repo_path, sha)
+    finally:
+        if owns_repo:
+            del r
 
 
 def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]:
@@ -1075,11 +1196,27 @@ def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]:
         branch = r.branches.local[branch_name]
         try:
             target_commit = branch.peel(pygit2.Commit)
-            add_label(str(target_commit.id), RefLabel(name=branch_name, kind="branch"))
+            add_label(
+                str(target_commit.id), RefLabel(name=RefName(f"local:{branch_name}"), kind="branch")
+            )
         except Exception as e:
             logger.debug("Failed resolving branch commit for label: %s", e)
 
-    # 2. Tags
+    # 2. Remote tracking branches (omit /HEAD symrefs per FR-3.16)
+    for branch_name in r.branches.remote:
+        if branch_name.endswith("/HEAD"):
+            continue
+        branch = r.branches.remote[branch_name]
+        try:
+            target_commit = branch.peel(pygit2.Commit)
+            add_label(
+                str(target_commit.id),
+                RefLabel(name=RefName(f"remote:{branch_name}"), kind="remote_branch"),
+            )
+        except Exception as e:
+            logger.debug("Failed resolving remote branch commit for label: %s", e)
+
+    # 3. Tags
     for ref_name in r.references:
         if ref_name.startswith("refs/tags/"):
             tag_name = ref_name.removeprefix("refs/tags/")
@@ -1095,18 +1232,18 @@ def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]:
                     obj = r.get(obj.target)
                     depth += 1
                 if isinstance(obj, pygit2.Commit):
-                    add_label(str(obj.id), RefLabel(name=tag_name, kind="tag"))
+                    add_label(str(obj.id), RefLabel(name=RefName(f"tag:{tag_name}"), kind="tag"))
             except (KeyError, pygit2.GitError, ValueError) as e:
                 logger.debug("Failed resolving tag commit for label: %s", e)
 
-    # 3. HEAD
+    # 4. HEAD
     if not r.head_is_unborn:
         try:
             head_target = r.head.target
             if r.head_is_detached:
-                add_label(str(head_target), RefLabel(name="HEAD", kind="head"))
+                add_label(str(head_target), RefLabel(name=RefName("HEAD"), kind="head"))
             else:
-                add_label(str(head_target), RefLabel(name="HEAD", kind="head"))
+                add_label(str(head_target), RefLabel(name=RefName("HEAD"), kind="head"))
         except Exception as e:
             logger.debug("Failed resolving HEAD target for label: %s", e)
 
@@ -1116,27 +1253,13 @@ def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]:
 def iter_commits(repo: RepoHandle, *, all_refs: bool = False) -> Iterator[Commit]:
     """Yield commits in topological/time order.
 
-    When all_refs=True, seeds from local branches and HEAD for fast, deterministic DAG traversal.
+    When all_refs=True, seeds from local branches, remote branches, tags, and HEAD.
     """
     r = repo.pygit2_repo
     if r.head_is_unborn:
         return
 
-    walker = r.walk(r.head.target, pygit2.GIT_SORT_TOPOLOGICAL | pygit2.GIT_SORT_TIME)
-
-    if all_refs:
-        # Push HEAD first
-        pushed_oids: set[pygit2.Oid] = {r.head.target}
-        # Push all local branches
-        for branch_name in r.branches.local:
-            try:
-                b = r.branches.local[branch_name]
-                target = b.peel(pygit2.Commit).id
-                if target not in pushed_oids:
-                    walker.push(target)
-                    pushed_oids.add(target)
-            except Exception as e:
-                logger.debug("Failed peeling branch commit in walker: %s", e)
+    walker = _create_walker(r, all_refs=all_refs)
 
     for git_commit in walker:
         author_date = datetime.fromtimestamp(
@@ -1237,9 +1360,17 @@ def _repo_refs_digest(r: pygit2.Repository, all_refs: bool) -> str:
         for branch_name in sorted(r.branches.local):
             try:
                 tip = r.branches.local[branch_name].peel(pygit2.Commit).id
-                h.update(f"{branch_name}:{tip};".encode("utf-8"))
+                h.update(f"local:{branch_name}:{tip};".encode("utf-8"))
             except (KeyError, pygit2.GitError) as exc:
                 logger.debug("Skipping branch '%s' in refs digest: %s", branch_name, exc)
+        for branch_name in sorted(r.branches.remote):
+            if branch_name.endswith("/HEAD"):
+                continue
+            try:
+                tip = r.branches.remote[branch_name].peel(pygit2.Commit).id
+                h.update(f"remote:{branch_name}:{tip};".encode("utf-8"))
+            except (KeyError, pygit2.GitError) as exc:
+                logger.debug("Skipping remote branch '%s' in refs digest: %s", branch_name, exc)
     return h.hexdigest()
 
 
@@ -1247,6 +1378,7 @@ def _create_walker(r: pygit2.Repository, *, all_refs: bool):
     walker = r.walk(r.head.target, pygit2.GIT_SORT_TOPOLOGICAL | pygit2.GIT_SORT_TIME)
     if all_refs:
         pushed_oids: set[pygit2.Oid] = {r.head.target}
+        # 1. Local branches
         for branch_name in r.branches.local:
             try:
                 b = r.branches.local[branch_name]
@@ -1256,6 +1388,36 @@ def _create_walker(r: pygit2.Repository, *, all_refs: bool):
                     pushed_oids.add(target)
             except (KeyError, pygit2.GitError) as exc:
                 logger.debug("Failed peeling branch commit in walker: %s", exc)
+
+        # 2. Remote tracking branches (sorted newest-first, capped at 150 tips per OPT-11)
+        remote_tips: list[tuple[int, pygit2.Oid]] = []
+        for branch_name in r.branches.remote:
+            if branch_name.endswith("/HEAD"):
+                continue
+            try:
+                b = r.branches.remote[branch_name]
+                commit = b.peel(pygit2.Commit)
+                remote_tips.append((getattr(commit, "commit_time", 0), commit.id))
+            except (KeyError, pygit2.GitError, ValueError) as exc:
+                logger.debug("Failed peeling remote branch in walker: %s", exc)
+
+        remote_tips.sort(key=lambda x: x[0], reverse=True)
+        for _, tip_oid in remote_tips[:150]:
+            if tip_oid not in pushed_oids:
+                walker.push(tip_oid)
+                pushed_oids.add(tip_oid)
+
+        # 3. Peeled tags
+        for ref_name in r.references:
+            if ref_name.startswith("refs/tags/"):
+                try:
+                    ref = r.references[ref_name]
+                    obj = ref.peel(pygit2.Commit)
+                    if obj.id not in pushed_oids:
+                        walker.push(obj.id)
+                        pushed_oids.add(obj.id)
+                except (KeyError, pygit2.GitError, ValueError):
+                    pass
     return walker
 
 
@@ -1412,6 +1574,180 @@ def get_log(
     return commits
 
 
+_REF_CACHE_MAX_ENTRIES = 64
+_REF_CACHE_LOCK = threading.Lock()
+_REF_METADATA_CACHE: OrderedDict[tuple[str, str], tuple[bytes, object]] = OrderedDict()
+_ref_cache_hits = 0
+_ref_cache_misses = 0
+_ref_cache_evictions = 0
+
+
+def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
+    """Invalidate cached ref metadata for one repository or all repositories."""
+    with _REF_CACHE_LOCK:
+        if repo_path is None:
+            _REF_METADATA_CACHE.clear()
+            return
+        try:
+            target = str(Path(repo_path).resolve())
+        except OSError:
+            target = str(Path(repo_path))
+        stale_keys = [k for k in _REF_METADATA_CACHE if k[0] == target]
+        for k in stale_keys:
+            _REF_METADATA_CACHE.pop(k, None)
+
+
+def get_ref_metadata_cache_stats() -> RefCacheStats:
+    """Return diagnostic hit/miss/eviction counters for the ref metadata cache."""
+    with _REF_CACHE_LOCK:
+        return RefCacheStats(
+            hits=_ref_cache_hits,
+            misses=_ref_cache_misses,
+            evictions=_ref_cache_evictions,
+            entry_count=len(_REF_METADATA_CACHE),
+        )
+
+
+def _compute_refs_fingerprint(repo_path: Path) -> bytes | None:
+    """Compute a fast, collision-resistant fingerprint of HEAD, config, and refs."""
+    try:
+        git_dir = resolve_git_dir(repo_path)
+        common_dir = resolve_common_git_dir(repo_path)
+    except (WrenchRepoNotFoundError, OSError) as exc:
+        logger.debug("Skipping ref fingerprint for '%s': %s", repo_path, exc)
+        return None
+
+    h = hashlib.blake2b(digest_size=16)
+
+    head_path = git_dir / "HEAD"
+    head_bytes = b""
+    try:
+        head_bytes = head_path.read_bytes()
+        h.update(b"HEAD:")
+        h.update(head_bytes)
+    except OSError:
+        h.update(b"HEAD:<missing>")
+
+    # If HEAD is a symbolic ref, hash the loose ref file's bytes directly so
+    # rapid back-to-back commits within the same timestamp tick always invalidate.
+    if head_bytes.startswith(b"ref:"):
+        ref_rel = head_bytes[4:].strip().decode("utf-8", errors="replace")
+        if ref_rel:
+            target_ref_path = common_dir / ref_rel
+            try:
+                h.update(b"|HEAD_REF:")
+                h.update(target_ref_path.read_bytes())
+            except OSError:
+                h.update(b"|HEAD_REF:<packed-or-unborn>")
+
+    for label, p in (
+        (b"|CFG:", common_dir / "config"),
+        (b"|PKD:", common_dir / "packed-refs"),
+        (b"|STASH:", common_dir / "refs" / "stash"),
+    ):
+        h.update(label)
+        try:
+            st = os.stat(p)
+            h.update(f"{st.st_ino}:{st.st_mtime_ns}:{st.st_size}".encode())
+            if label == b"|STASH:":
+                h.update(p.read_bytes())
+        except OSError:
+            h.update(b"<missing>")
+
+    refs_root = common_dir / "refs"
+    if refs_root.is_dir():
+        stack: list[tuple[Path, str]] = [(refs_root, "")]
+        while stack:
+            cur_dir, prefix = stack.pop()
+            try:
+                with os.scandir(cur_dir) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except OSError:
+                continue
+            for entry in entries:
+                rel = f"{prefix}/{entry.name}" if prefix else entry.name
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode):
+                    h.update(f"|D:{rel}:{st.st_mtime_ns}".encode())
+                    stack.append((Path(entry.path), rel))
+                else:
+                    h.update(f"|F:{rel}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}".encode())
+
+    return h.digest()
+
+
+def _borrow_or_open_repo(
+    repo_or_path: RepoHandle | Path | str,
+) -> tuple[pygit2.Repository, bool, Path]:
+    """Safely reuse RepoHandle.pygit2_repo on its owning thread, else open fresh."""
+    if isinstance(repo_or_path, RepoHandle):
+        repo_path = Path(repo_or_path.path)
+        owner_tid = getattr(repo_or_path, "_owner_tid", None)
+        pygit2_repo = getattr(repo_or_path, "pygit2_repo", None)
+        if pygit2_repo is not None and owner_tid == threading.get_ident():
+            return pygit2_repo, False, repo_path
+        return pygit2.Repository(str(repo_path)), True, repo_path
+
+    repo_path = Path(repo_or_path)
+    return pygit2.Repository(str(repo_path)), True, repo_path
+
+
+def _cache_get(repo_path: Path, kind: str, fp: bytes) -> tuple[bool, object]:
+    global _ref_cache_hits
+    try:
+        key = (str(repo_path.resolve()), kind)
+    except OSError:
+        key = (str(repo_path), kind)
+    with _REF_CACHE_LOCK:
+        cached = _REF_METADATA_CACHE.get(key)
+        if cached is not None and cached[0] == fp:
+            _REF_METADATA_CACHE.move_to_end(key)
+            _ref_cache_hits += 1
+            return True, cached[1]
+    return False, None
+
+
+def _cache_put(repo_path: Path, kind: str, fp: bytes, value: object) -> None:
+    global _ref_cache_misses, _ref_cache_evictions
+    try:
+        key = (str(repo_path.resolve()), kind)
+    except OSError:
+        key = (str(repo_path), kind)
+    with _REF_CACHE_LOCK:
+        _ref_cache_misses += 1
+        _REF_METADATA_CACHE[key] = (fp, value)
+        _REF_METADATA_CACHE.move_to_end(key)
+        while len(_REF_METADATA_CACHE) > _REF_CACHE_MAX_ENTRIES:
+            _REF_METADATA_CACHE.popitem(last=False)
+            _ref_cache_evictions += 1
+
+
+def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
+    """Retrieve Commit details for a specific sha."""
+    r: pygit2.Repository | None = None
+    owned = False
+    try:
+        r, owned, _ = _borrow_or_open_repo(repo)
+        raw = r.get(sha)
+        if isinstance(raw, pygit2.Commit):
+            return _commit_from_pygit2(raw)
+        return None
+    except (KeyError, ValueError, pygit2.GitError, OSError) as exc:
+        logger.debug("Failed getting commit for sha %s: %s", sha, exc)
+        return None
+    finally:
+        if owned and r is not None:
+            del r
+
+
+def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None:
+    """Alias for get_commit."""
+    return get_commit(repo, sha)
+
+
 def blame_file(repo: RepoHandle, path: str) -> list[BlameLine]:
     """Get per-line blame for a file."""
     r = repo.pygit2_repo
@@ -1499,3 +1835,230 @@ def get_repo_refs_signature(
             "Unable to compute refs signature for '%s': %s", getattr(repo, "path", "?"), exc
         )
         return None
+
+
+# ---------------------------------------------------------------------------
+# VP-2.5: Multi-Branch & Remote DAG Walk, Ref Sidebar & Sync (FR-3.16)
+# ---------------------------------------------------------------------------
+
+
+def get_branch_sync_status(
+    repo_path: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> BranchSyncStatus:
+    """Calculates ahead/behind commits between active branch and its upstream (FR-3.16).
+
+    // LO, checked this six times so you never wonder if you're out of sync
+    """
+    raw_path = Path(repo_path.path) if isinstance(repo_path, RepoHandle) else Path(repo_path)
+    fp: bytes | None = None
+    if use_cache:
+        fp = _compute_refs_fingerprint(raw_path)
+        if fp is not None:
+            hit, cached_val = _cache_get(raw_path, "sync", fp)
+            if hit and isinstance(cached_val, BranchSyncStatus):
+                return cached_val
+
+    r: pygit2.Repository | None = None
+    owned = False
+    try:
+        r, owned, _ = _borrow_or_open_repo(repo_path)
+    except (pygit2.GitError, OSError, ValueError) as exc:
+        logger.debug("Failed opening repository for sync status: %s", exc)
+        return BranchSyncStatus(
+            branch_name="unknown", upstream_name=None, ahead=0, behind=0, is_detached=False
+        )
+
+    result: BranchSyncStatus
+    try:
+        if r.head_is_unborn:
+            result = BranchSyncStatus(
+                branch_name="main", upstream_name=None, ahead=0, behind=0, is_detached=False
+            )
+        elif r.head_is_detached:
+            head_oid = str(r.head.target)
+            result = BranchSyncStatus(
+                branch_name=f"(detached at {head_oid[:7]})",
+                upstream_name=None,
+                ahead=0,
+                behind=0,
+                is_detached=True,
+            )
+        else:
+            branch_name = r.head.shorthand
+            branch = r.branches.local.get(branch_name)
+            if branch is None:
+                result = BranchSyncStatus(
+                    branch_name=branch_name,
+                    upstream_name=None,
+                    ahead=0,
+                    behind=0,
+                    is_detached=False,
+                )
+            else:
+                upstream = branch.upstream
+                if upstream is None:
+                    result = BranchSyncStatus(
+                        branch_name=branch_name,
+                        upstream_name=None,
+                        ahead=0,
+                        behind=0,
+                        is_detached=False,
+                    )
+                else:
+                    upstream_name = upstream.shorthand
+                    ahead, behind = r.ahead_behind(branch.target, upstream.target)
+                    result = BranchSyncStatus(
+                        branch_name=branch_name,
+                        upstream_name=upstream_name,
+                        ahead=ahead,
+                        behind=behind,
+                        is_detached=False,
+                    )
+    except (pygit2.GitError, KeyError, ValueError, OSError) as exc:
+        logger.debug("Error computing ahead/behind for '%s': %s", raw_path, exc)
+        fallback_branch = "main"
+        try:
+            if not r.head_is_unborn:
+                fallback_branch = getattr(r.head, "shorthand", "unknown")
+        except (pygit2.GitError, KeyError, AttributeError):
+            fallback_branch = "unknown"
+        return BranchSyncStatus(
+            branch_name=fallback_branch,
+            upstream_name=None,
+            ahead=0,
+            behind=0,
+            is_detached=False,
+        )
+    finally:
+        if owned and r is not None:
+            del r
+
+    if use_cache and fp is not None:
+        _cache_put(raw_path, "sync", fp, result)
+    return result
+
+
+def get_ref_sidebar_tree(
+    repo_path: RepoHandle | Path | str,
+    *,
+    use_cache: bool = True,
+) -> RefSidebarTree:
+    """Collect structured branch, tag, and stash inventory for History sidebar (FR-3.16)."""
+    raw_path = Path(repo_path.path) if isinstance(repo_path, RepoHandle) else Path(repo_path)
+    fp: bytes | None = None
+    if use_cache:
+        fp = _compute_refs_fingerprint(raw_path)
+        if fp is not None:
+            hit, cached_val = _cache_get(raw_path, "sidebar", fp)
+            if hit and isinstance(cached_val, RefSidebarTree):
+                return cached_val
+
+    r: pygit2.Repository | None = None
+    owned = False
+    try:
+        r, owned, _ = _borrow_or_open_repo(repo_path)
+    except (pygit2.GitError, OSError, ValueError) as exc:
+        logger.debug("Failed opening repository for sidebar tree: %s", exc)
+        return RefSidebarTree()
+
+    try:
+        if r.head_is_unborn:
+            result = RefSidebarTree()
+        else:
+            head_shorthand = r.head.shorthand if not r.head_is_detached else None
+
+            # 1. Local branches
+            local_branches: list[BranchInfo] = []
+            for name in sorted(r.branches.local):
+                b = r.branches.local[name]
+                upstream_name = b.upstream.shorthand if b.upstream else None
+                ahead = 0
+                behind = 0
+                if b.upstream:
+                    try:
+                        ahead, behind = r.ahead_behind(b.target, b.upstream.target)
+                    except (KeyError, pygit2.GitError, ValueError) as exc:
+                        logger.debug("Failed ahead_behind for '%s': %s", name, exc)
+                local_branches.append(
+                    BranchInfo(
+                        name=name,
+                        is_head=(name == head_shorthand),
+                        upstream_name=upstream_name,
+                        ahead=ahead,
+                        behind=behind,
+                        target_oid=str(b.target),
+                    )
+                )
+
+            # 2. Remote tracking branches (skip /HEAD symrefs)
+            remote_branches: list[BranchInfo] = []
+            for name in sorted(r.branches.remote):
+                if name.endswith("/HEAD"):
+                    continue
+                b = r.branches.remote[name]
+                remote_branches.append(
+                    BranchInfo(
+                        name=name,
+                        is_head=False,
+                        upstream_name=None,
+                        ahead=0,
+                        behind=0,
+                        target_oid=str(b.target),
+                    )
+                )
+
+            # 3. Tags
+            tags: list[TagInfo] = []
+            for ref_name in sorted(r.references):
+                if ref_name.startswith("refs/tags/"):
+                    tag_name = ref_name.removeprefix("refs/tags/")
+                    ref = r.references[ref_name]
+                    try:
+                        obj = ref.peel()
+                        oid = str(obj.id)
+                        msg = getattr(obj, "message", None)
+                        tagger_date = None
+                        tagger = getattr(obj, "tagger", None)
+                        if tagger:
+                            tagger_date = str(tagger.time)
+                        tags.append(
+                            TagInfo(
+                                name=tag_name,
+                                target_oid=oid,
+                                message=msg,
+                                tagger_date=tagger_date,
+                            )
+                        )
+                    except (KeyError, pygit2.GitError, ValueError) as exc:
+                        logger.debug("Failed peeling tag '%s': %s", tag_name, exc)
+                        tags.append(TagInfo(name=tag_name, target_oid=str(ref.target)))
+
+            # 4. Stashes (O(1) short-circuit when no refs/stash exists)
+            stashes: list[StashEntry] = []
+            try:
+                if "refs/stash" in r.references:
+                    for idx, stash_obj in enumerate(r.listall_stashes()):
+                        stash_idx = getattr(stash_obj, "index", idx)
+                        stash_msg = str(getattr(stash_obj, "message", "") or "").strip()
+                        stash_oid = str(getattr(stash_obj, "commit_id", ""))
+                        stashes.append(
+                            StashEntry(index=stash_idx, message=stash_msg, oid=stash_oid)
+                        )
+            except (pygit2.GitError, KeyError, ValueError, OSError) as exc:
+                logger.debug("Failed listing stashes: %s", exc)
+
+            result = RefSidebarTree(
+                local_branches=tuple(local_branches),
+                remote_branches=tuple(remote_branches),
+                tags=tuple(tags),
+                stashes=tuple(stashes),
+            )
+    finally:
+        if owned and r is not None:
+            del r
+
+    if use_cache and fp is not None:
+        _cache_put(raw_path, "sidebar", fp, result)
+    return result

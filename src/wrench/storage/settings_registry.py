@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Universal settings registry with SQLite persistence, live Qt signals, and undo stack.
 
 Implements VP-0: Total User Configurability.
@@ -226,6 +227,16 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         min_value=100,
         max_value=2000,
         parent_toggle_key="help.tooltip_mode",
+        scope=SettingScope.GLOBAL_ONLY,
+    ),
+    "workspace.named_sessions.enabled": SettingSpec(
+        key="workspace.named_sessions.enabled",
+        category="General & UI",
+        label="Named Workspace Sessions",
+        description="Enable saving and restoring named multi-tab repository workspace sessions.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        tier=SettingTier.ADVANCED,
         scope=SettingScope.GLOBAL_ONLY,
     ),
     # 2. Staging & Commits
@@ -496,6 +507,29 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         default=True,
         parent_toggle_key="worktrees.enabled",
     ),
+    "worktrees.path_template": SettingSpec(
+        key="worktrees.path_template",
+        category="Worktrees & Submodules",
+        label="Default Worktree Path Template",
+        description=(
+            "Directory naming template for newly created worktrees ({repo_name}, {branch_slug})."
+        ),
+        setting_type=SettingType.STR,
+        default="../{repo_name}-{branch_slug}",
+        parent_toggle_key="worktrees.enabled",
+        scope=SettingScope.REPO_OVERRIDABLE,
+        tier=SettingTier.ADVANCED,
+    ),
+    "worktrees.cross_cherry_pick.enabled": SettingSpec(
+        key="worktrees.cross_cherry_pick.enabled",
+        category="Worktrees & Submodules",
+        label="Cross-Worktree Cherry-Pick",
+        description="Allow cherry-picking commits directly from history into another linked worktree.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="worktrees.enabled",
+        tier=SettingTier.ADVANCED,
+    ),
     "submodules.enabled": SettingSpec(
         key="submodules.enabled",
         category="Worktrees & Submodules",
@@ -695,6 +729,61 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         setting_type=SettingType.BOOL,
         default=False,
     ),
+    "signing.format": SettingSpec(
+        key="signing.format",
+        category="Hooks & Signing",
+        label="Signing Key Format (gpg.format)",
+        description="Cryptographic format used by git for commit and tag signatures.",
+        setting_type=SettingType.CHOICE,
+        default="auto",
+        choices=("auto", "openpgp", "ssh", "x509"),
+        parent_toggle_key="signing.enabled",
+        scope=SettingScope.REPO_OVERRIDABLE,
+        tier=SettingTier.ADVANCED,
+    ),
+    "signing.key_id_or_path": SettingSpec(
+        key="signing.key_id_or_path",
+        category="Hooks & Signing",
+        label="Signing Key ID or Public Key Path",
+        description="Signing GPG Key ID or SSH Public Key Path (~/.ssh/id_ed25519.pub).",
+        setting_type=SettingType.STR,
+        default="",
+        parent_toggle_key="signing.enabled",
+        scope=SettingScope.REPO_OVERRIDABLE,
+        tier=SettingTier.ADVANCED,
+    ),
+    "signing.sign_commits_by_default": SettingSpec(
+        key="signing.sign_commits_by_default",
+        category="Hooks & Signing",
+        label="Sign Commits by Default (-S)",
+        description="Automatically pass -S when committing changes.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="signing.enabled",
+        scope=SettingScope.REPO_OVERRIDABLE,
+        tier=SettingTier.ADVANCED,
+    ),
+    "signing.sign_tags_by_default": SettingSpec(
+        key="signing.sign_tags_by_default",
+        category="Hooks & Signing",
+        label="Sign Tags by Default (-s)",
+        description="Automatically sign newly created tags.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="signing.enabled",
+        scope=SettingScope.REPO_OVERRIDABLE,
+        tier=SettingTier.ADVANCED,
+    ),
+    "signing.gui_askpass_fallback.enabled": SettingSpec(
+        key="signing.gui_askpass_fallback.enabled",
+        category="Hooks & Signing",
+        label="GUI Passphrase Prompt Fallback",
+        description="Prompt for GPG/SSH key passphrase in GUI dialog if agent is locked.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="signing.enabled",
+        tier=SettingTier.ADVANCED,
+    ),
     "signing.verify_badges_in_graph.enabled": SettingSpec(
         key="signing.verify_badges_in_graph.enabled",
         category="Hooks & Signing",
@@ -828,6 +917,54 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         setting_type=SettingType.BOOL,
         default=True,
     ),
+    "performance.async_diff_loading.enabled": SettingSpec(
+        key="performance.async_diff_loading.enabled",
+        category="Watcher & Performance",
+        label="Async Coalesced Diff Loading",
+        description=(
+            "Load file diffs off the UI thread and coalesce rapid file selection "
+            "changes to keep scrolling and keyboard navigation responsive."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "performance.diff_switch_coalesce_ms": SettingSpec(
+        key="performance.diff_switch_coalesce_ms",
+        category="Watcher & Performance",
+        label="Diff Switch Coalesce Delay (ms)",
+        description=(
+            "Delay in milliseconds before dispatching an async diff load when "
+            "rapidly navigating between changed files."
+        ),
+        setting_type=SettingType.INT,
+        default=35,
+        min_value=0,
+        max_value=250,
+        parent_toggle_key="performance.async_diff_loading.enabled",
+    ),
+    "performance.ref_metadata_cache.enabled": SettingSpec(
+        key="performance.ref_metadata_cache.enabled",
+        category="Watcher & Performance",
+        label="In-Memory Ref Metadata Cache",
+        description=(
+            "Cache branch ahead/behind sync status and ref sidebar trees in memory, "
+            "automatically invalidating whenever repository refs change."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "performance.activity_log_batch_flush.enabled": SettingSpec(
+        key="performance.activity_log_batch_flush.enabled",
+        category="Watcher & Performance",
+        label="Batch Activity Log Scrollback Flushes",
+        description=(
+            "Coalesce bursts of Activity Log scrollback lines into 50ms flush ticks "
+            "to avoid GUI thread repaint stalls during verbose Git output."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+        scope=SettingScope.GLOBAL_ONLY,
+    ),
     # 12. Safety & Backups
     "safety.commit_partially_staged_mode": SettingSpec(
         key="safety.commit_partially_staged_mode",
@@ -946,6 +1083,47 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         setting_type=SettingType.BOOL,
         default=True,
     ),
+    # VP-2.5 Signature Visual Identity & Graph IDE Settings
+    "graph.include_remote_branches": SettingSpec(
+        key="graph.include_remote_branches",
+        category="Commit Graph",
+        label="Include Remote Branch Tips & Tags",
+        description="Walk remote tracking branches (up to 150 newest) and peeled tags in graph.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "graph.show_wip_row": SettingSpec(
+        key="graph.show_wip_row",
+        category="Commit Graph",
+        label="Show // WIP Virtual Row",
+        description="Prepend virtual row 0 with dashed connector to HEAD when uncommitted changes exist.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "ui.history_three_column_layout": SettingSpec(
+        key="ui.history_three_column_layout",
+        category="General & UI",
+        label="3-Column History IDE Layout",
+        description="Displays RefsSidebarWidget, Center Neon Commit Graph with dedicated Branch/Tag column, and CommitInspectorDock.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "ui.show_context_header_bar": SettingSpec(
+        key="ui.show_context_header_bar",
+        category="General & UI",
+        label="4-Cell Context Header Bar",
+        description="Displays top context header bar with repository switcher, branch switcher, smart sync button, and quick actions.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "ui.show_empty_state_launchpad": SettingSpec(
+        key="ui.show_empty_state_launchpad",
+        category="General & UI",
+        label="Empty State Action Launchpad",
+        description="Shows 4 action cards and Linus quote in Changes view when working tree has zero changes.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
 }
 
 CATEGORIES_ORDER = (
@@ -1014,8 +1192,16 @@ class SettingsRegistry(QObject):
 
     def _get_conn(self) -> sqlite3.Connection:
         if self._conn is not None:
-            return self._conn
-        return get_connection()
+            try:
+                # Verify connection is still usable
+                self._conn.execute("SELECT 1")
+                return self._conn
+            except (sqlite3.ProgrammingError, sqlite3.OperationalError):
+                # Connection was closed; get a fresh one and store it
+                self._conn = get_connection()
+                return self._conn
+        self._conn = get_connection()
+        return self._conn
 
     def _init_storage(self) -> None:
         """Create tables if missing and run initial migration from legacy v1 tables."""

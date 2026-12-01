@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Full Repository Symbol Map (`dev/REPO_MAP.md`)
 
-> Generated from `src/wrench/` at git HEAD `623f423` by
+> Generated from `src/wrench/` at git HEAD `cf74d94` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -14,7 +14,7 @@
 - **Custom Actions & Shortcuts:** `shortcuts.vim_mode_enabled` (`False`), `custom_actions.enabled` (`True`)
 - **Diff & Merge:** `diff.context_lines` (`3`), `diff.ignore_whitespace_mode` (`'none'`), `merge.default_strategy` (`'merge'`), `merge.builtin_3way_tool.enabled` (`True`)
 - **Forges & CI:** `forge.enabled` (`True`), `forge.github.enabled` (`True`), `forge.gitlab.enabled` (`True`), `forge.forgejo.enabled` (`True`), `forge.bitbucket.enabled` (`True`), `forge.ci_badges.enabled` (`True`), `forge.poll_interval_seconds` (`120`), `forge.allow_third_party_entrypoint_plugins` (`True`)
-- **General & UI:** `ui.theme_mode` (`'system'`), `ui.font_size_pt` (`10`), `ui.confirm_destructive_actions` (`True`), `ui.avatars_gravatar` (`False`), `ui.session_state` (`True`), `ui.humor_lines` (`True`), `ui.activity_dock.max_lines` (`500`), `ui.show_cli_preview_in_dialogs` (`True`), `workspace.restore_session_on_startup` (`True`), `ui.settings_view_mode` (`'normal'`), `repo.recent_max_count` (`20`), `repo.auto_discovery.enabled` (`True`), `help.tooltip_mode` (`'beginner_rich'`), `help.tooltip_delay_ms` (`500`), `workspace.named_sessions.enabled` (`True`), `ui.history_three_column_layout` (`True`), `ui.show_context_header_bar` (`True`), `ui.show_empty_state_launchpad` (`True`), `ui.terminal_drawer_height_px` (`220`), `ui.activity_log_height_px` (`160`)
+- **General & UI:** `ui.theme_mode` (`'system'`), `ui.font_size_pt` (`10`), `ui.confirm_destructive_actions` (`True`), `ui.avatars_gravatar` (`False`), `ui.session_state` (`True`), `ui.humor_lines` (`True`), `ui.activity_dock.max_lines` (`500`), `ui.show_cli_preview_in_dialogs` (`True`), `workspace.restore_session_on_startup` (`True`), `ui.settings_view_mode` (`'normal'`), `repo.recent_max_count` (`20`), `repo.auto_discovery.enabled` (`True`), `help.tooltip_mode` (`'beginner_rich'`), `help.tooltip_delay_ms` (`500`), `workspace.named_sessions.enabled` (`True`), `ui.history_three_column_layout` (`True`), `ui.show_context_header_bar` (`True`), `ui.show_empty_state_launchpad` (`True`), `ui.terminal_drawer_height_px` (`168`), `ui.activity_log_height_px` (`160`)
 - **Hooks & Signing:** `hooks.enabled` (`True`), `signing.enabled` (`False`), `signing.format` (`'auto'`), `signing.key_id_or_path` (`''`), `signing.sign_commits_by_default` (`True`), `signing.sign_tags_by_default` (`True`), `signing.gui_askpass_fallback.enabled` (`True`), `signing.verify_badges_in_graph.enabled` (`True`)
 - **Remotes & LFS:** `remote.auto_fetch.enabled` (`True`), `remote.auto_fetch.interval_seconds` (`180`), `remote.pull_default_mode` (`'ff-only'`), `remote.force_push_mode` (`'force-with-lease'`), `remote.prune_on_fetch` (`True`), `lfs.enabled` (`True`), `clone.default_filter_mode` (`'none'`)
 - **Safety & Backups:** `safety.commit_partially_staged_mode` (`'prompt'`), `safety.auto_stage_hook_modifications` (`True`), `safety.precommit_tool_search_paths` (`True`), `safety.pre_op_snapshot.enabled` (`True`), `safety.scheduled_backups.enabled` (`False`), `safety.op_log_undo_enabled` (`True`), `stash.ui.enabled` (`True`), `stash.confirm_before_drop` (`True`), `desktop.system_tray.enabled` (`True`)
@@ -48,7 +48,7 @@
 ### `src/wrench/core/discovery.py` (73 lines)
 - `def discover_repos(root: Path | str, *, max_depth: int = 3, cancel_event: threading.Event | None = None, on_progress: Callable[[int], None] | None = None) -> list[Path]` (L20)
 
-### `src/wrench/core/engine.py` (2463 lines)
+### `src/wrench/core/engine.py` (2481 lines)
 - `@dataclass class FileChange` (L49)
   - **Fields:** `path: str; change_type: str; old_path: str | None = None; is_partially_staged: bool = False`
   - `status_code(self) -> str`
@@ -247,32 +247,33 @@
 - `def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L2196)
 - `def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L2201)
 - `def is_unborn_repo(repo_path: Path | str) -> bool` (L2206)
-- `def refresh_repo_handle(repo: RepoHandle | None) -> None` (L2214)
-- `def is_sparse_checkout_enabled(repo_path: Path | str) -> bool` (L2225)
-- `def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState` (L2229)
-- `def init_sparse_checkout(repo_path: Path | str, cone: bool = True) -> None` (L2233)
-- `def list_sparse_directories(repo_path: Path | str) -> list[str]` (L2237)
-- `def set_sparse_directories(repo_path: Path | str, dirs: list[str], *, cone: bool = True, warnings_out: list[str] | None = None) -> None` (L2241)
-- `def disable_sparse_checkout(repo_path: Path | str, *, warnings_out: list[str] | None = None) -> None` (L2256)
-- `def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]` (L2264)
-- `def list_tree_subdirectories(repo_path: Path | str, parent_rel_path: str = '') -> list[TreeDirectoryEntry]` (L2268)
-- `def write_commit_graph(repo_path: Path | str, *, reachable: bool = True, changed_paths: bool = True, timeout: int = 120) -> CommitGraphStats` (L2275)
-- `def maybe_write_commit_graph(repo_path: Path | str, settings_registry: Any = None) -> CommitGraphStats` (L2290)
-- `def build_interactive_rebase_cli_args(base_oid: str, *, autostash: bool = True, autosquash: bool = True) -> list[str]` (L2313)
-- `def get_interactive_rebase_target_label(repo: RepoHandle | Path | str, base_oid: str) -> tuple[str, str, bool]` (L2326)
-- `def list_commits_for_interactive_rebase_checked(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> tuple[list[RebaseTodoEntry], bool]` (L2334)
-- `def list_commits_for_interactive_rebase(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> list[RebaseTodoEntry]` (L2348)
-- `def interactive_rebase(repo: RepoHandle, base_oid: str, entries: list[RebaseTodoEntry], *, autostash: bool = True, autosquash: bool = True, conn: sqlite3.Connection | None = None) -> RebaseResult` (L2362)
-- `def list_worktrees(repo: RepoHandle | Path | str) -> list[WorktreeInfo]` (L2385)
-- `def format_worktree_path(repo: RepoHandle | Path | str, branch_name: str, template: str | None = None) -> Path` (L2390)
-- `def add_worktree(repo: RepoHandle | Path | str, target_path: Path | str, branch: str | None = None, *, branch_name: str | None = None, create_branch: bool = False, new_branch: bool = False, commit: str | None = None) -> WorktreeInfo` (L2399)
-- `def lock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, reason: str = '') -> None` (L2421)
-- `def unlock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str) -> None` (L2430)
-- `def remove_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, *, force: bool = False) -> None` (L2435)
-- `def prune_worktrees(repo: RepoHandle | Path | str) -> None` (L2445)
-- `def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None` (L2450)
-- `def verify_commit_signatures(repo: RepoHandle | Path | str, commit_oids: list[str]) -> dict[str, SignatureStatus]` (L2454)
-- `def list_signing_keys() -> list[SigningKey]` (L2462)
+- `def get_repo_branch_summary(repo_path: Path | str) -> tuple[str | None, bool]` (L2214)
+- `def refresh_repo_handle(repo: RepoHandle | None) -> None` (L2232)
+- `def is_sparse_checkout_enabled(repo_path: Path | str) -> bool` (L2243)
+- `def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState` (L2247)
+- `def init_sparse_checkout(repo_path: Path | str, cone: bool = True) -> None` (L2251)
+- `def list_sparse_directories(repo_path: Path | str) -> list[str]` (L2255)
+- `def set_sparse_directories(repo_path: Path | str, dirs: list[str], *, cone: bool = True, warnings_out: list[str] | None = None) -> None` (L2259)
+- `def disable_sparse_checkout(repo_path: Path | str, *, warnings_out: list[str] | None = None) -> None` (L2274)
+- `def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]` (L2282)
+- `def list_tree_subdirectories(repo_path: Path | str, parent_rel_path: str = '') -> list[TreeDirectoryEntry]` (L2286)
+- `def write_commit_graph(repo_path: Path | str, *, reachable: bool = True, changed_paths: bool = True, timeout: int = 120) -> CommitGraphStats` (L2293)
+- `def maybe_write_commit_graph(repo_path: Path | str, settings_registry: Any = None) -> CommitGraphStats` (L2308)
+- `def build_interactive_rebase_cli_args(base_oid: str, *, autostash: bool = True, autosquash: bool = True) -> list[str]` (L2331)
+- `def get_interactive_rebase_target_label(repo: RepoHandle | Path | str, base_oid: str) -> tuple[str, str, bool]` (L2344)
+- `def list_commits_for_interactive_rebase_checked(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> tuple[list[RebaseTodoEntry], bool]` (L2352)
+- `def list_commits_for_interactive_rebase(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> list[RebaseTodoEntry]` (L2366)
+- `def interactive_rebase(repo: RepoHandle, base_oid: str, entries: list[RebaseTodoEntry], *, autostash: bool = True, autosquash: bool = True, conn: sqlite3.Connection | None = None) -> RebaseResult` (L2380)
+- `def list_worktrees(repo: RepoHandle | Path | str) -> list[WorktreeInfo]` (L2403)
+- `def format_worktree_path(repo: RepoHandle | Path | str, branch_name: str, template: str | None = None) -> Path` (L2408)
+- `def add_worktree(repo: RepoHandle | Path | str, target_path: Path | str, branch: str | None = None, *, branch_name: str | None = None, create_branch: bool = False, new_branch: bool = False, commit: str | None = None) -> WorktreeInfo` (L2417)
+- `def lock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, reason: str = '') -> None` (L2439)
+- `def unlock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str) -> None` (L2448)
+- `def remove_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, *, force: bool = False) -> None` (L2453)
+- `def prune_worktrees(repo: RepoHandle | Path | str) -> None` (L2463)
+- `def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None` (L2468)
+- `def verify_commit_signatures(repo: RepoHandle | Path | str, commit_oids: list[str]) -> dict[str, SignatureStatus]` (L2472)
+- `def list_signing_keys() -> list[SigningKey]` (L2480)
 
 ### `src/wrench/core/exceptions.py` (354 lines)
 - `class WrenchGitError(Exception)` (L4)
@@ -1130,8 +1131,8 @@
   - `__init__(self, repo: RepoHandle, parent: QWidget | None = None) -> None`
   - `refresh(self) -> None`
 
-### `src/wrench/ui/diff_view/diff_widget.py` (900 lines)
-- `class DiffWidget(QWidget)` (L137)
+### `src/wrench/ui/diff_view/diff_widget.py` (969 lines)
+- `class DiffWidget(QWidget)` (L180)
   - **Signals:** `file_staged = Signal(str, bool); hunk_staged = Signal(str, str); full_diff_requested = Signal(); diff_loaded = Signal(int, str)`
   - `__init__(self, parent: QWidget | None = None, *, settings_registry: SettingsRegistry | None = None)`
   - `set_settings_registry(self, registry: SettingsRegistry | None) -> None`
@@ -1213,13 +1214,13 @@
   - `save_header_state(self) -> str`
   - `restore_header_state(self, hex_state: str) -> None`
 
-### `src/wrench/ui/icons.py` (267 lines)
-- `def list_available_icons() -> set[str]` (L226)
-- `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L235)
-- `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L264)
+### `src/wrench/ui/icons.py` (297 lines)
+- `def list_available_icons() -> set[str]` (L256)
+- `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
+- `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
 
-### `src/wrench/ui/main_window.py` (4503 lines)
-- `class MainWindow(QMainWindow)` (L286)
+### `src/wrench/ui/main_window.py` (4548 lines)
+- `class MainWindow(QMainWindow)` (L287)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
   - `restart_snapshot_timer(self) -> None`
@@ -1257,17 +1258,17 @@
   - `refresh_if_visible(self) -> None`
   - `refresh(self) -> None`
 
-### `src/wrench/ui/tabs/changes_tab.py` (1933 lines)
-- `class FileListItemWidget(QWidget)` (L77)
+### `src/wrench/ui/tabs/changes_tab.py` (1956 lines)
+- `class FileListItemWidget(QWidget)` (L79)
   - **Signals:** `checked_changed = Signal(bool)`
   - `__init__(self, path: str, change_type: str, checked: bool = True, parent: QWidget | None = None, is_dark: bool | None = None)`
   - `refresh_theme(self) -> None`
   - `is_checked(self) -> bool`
   - `set_checked(self, checked: bool, emit_signal: bool = False) -> None`
-- `class SelectAllCheckBox(QCheckBox)` (L179)
+- `class SelectAllCheckBox(QCheckBox)` (L181)
   - `nextCheckState(self) -> None`
-- `class ChangedFilesList(QListWidget)` (L193)
-- `class ChangesTab(QWidget)` (L215)
+- `class ChangedFilesList(QListWidget)` (L195)
+- `class ChangesTab(QWidget)` (L217)
   - **Signals:** `repo_changed = Signal(str); state_changed = Signal(); open_repo_dialog_requested = Signal(); clone_repo_dialog_requested = Signal(); resolve_conflicts_requested = Signal(); forge_accounts_requested = Signal(); link_repo_requested = Signal(str)`
   - `__init__(self, conn: Any, parent: QWidget | None = None)`
   - `load_repos(self, select_path: str | None = None, *, auto_open: bool = True, opened_repo: RepoHandle | None = None) -> None`
@@ -1337,10 +1338,10 @@
   - `load_prs(self, bypass_cache: bool = False) -> None`
   - `set_active_repository(self, active_path: str) -> None`
 
-### `src/wrench/ui/tabs/tab_bar.py` (998 lines)
-- `@dataclass class TabMetadata` (L51)
+### `src/wrench/ui/tabs/tab_bar.py` (1037 lines)
+- `@dataclass class TabMetadata` (L58)
   - **Fields:** `widget: QWidget; label: str; icon: QIcon | None; tab_type: str; repo_path: str; entity_id: str | None = None; closable: bool = True; is_pinned: bool = False; factory: Callable[[], QWidget] | None = None; is_loaded: bool = True`
-- `class TabButton(QWidget)` (L64)
+- `class TabButton(QWidget)` (L71)
   - **Signals:** `clicked = Signal(); close_requested = Signal(); pin_toggled = Signal(); close_others_requested = Signal(); close_right_requested = Signal()`
   - `__init__(self, label: str, icon: QIcon | None = None, closable: bool = True, is_pinned: bool = False, parent: QWidget | None = None)`
   - `refresh_theme(self) -> None`
@@ -1349,20 +1350,20 @@
   - `set_pinned(self, pinned: bool) -> None`
   - `set_active(self, active: bool) -> None`
   - `set_orientation(self, orientation: Qt.Orientation) -> None`
-- `class TabStripWidget(QWidget)` (L288)
+- `class TabStripWidget(QWidget)` (L314)
   - `__init__(self, container: TabContainer, parent: QWidget | None = None)`
   - `dragEnterEvent(self, event) -> None`
   - `dragMoveEvent(self, event) -> None`
   - `dragLeaveEvent(self, event) -> None`
   - `dropEvent(self, event) -> None`
-- `class TabLifecycle` (L420)
+- `class TabLifecycle` (L446)
   - `tab_activated(self) -> None`
   - `tab_deactivated(self) -> None`
-- `class SafeStackedWidget(QStackedWidget)` (L432)
+- `class SafeStackedWidget(QStackedWidget)` (L458)
   - `addWidget(self, widget: QWidget) -> int`
   - `insertWidget(self, index: int, widget: QWidget) -> int`
   - `removeWidget(self, widget: QWidget) -> None`
-- `class TabContainer(QWidget)` (L469)
+- `class TabContainer(QWidget)` (L495)
   - **Signals:** `current_changed = Signal(int); tab_closed = Signal(int); tabs_mutated = Signal(); orientation_changed = Signal(Qt.Orientation); add_category_tab_requested = Signal(str)`
   - `__init__(self, orientation: Qt.Orientation = Qt.Vertical, parent: QWidget | None = None)`
   - `move_tab(self, from_index: int, to_index: int) -> None`
@@ -1391,51 +1392,56 @@
   - `set_tab_label(self, index: int, label: str) -> None`
   - `refresh_theme(self) -> None`
 
-### `src/wrench/ui/theme.py` (1203 lines)
+### `src/wrench/ui/theme.py` (1259 lines)
 - `def is_dark_theme(widget_or_palette: QWidget | QPalette | None = None) -> bool` (L26)
 - `def create_pastel_light_palette() -> QPalette` (L133)
 - `def create_pastel_dark_palette() -> QPalette` (L156)
 - `def build_catppuccin_palette(theme_name: str = 'mocha') -> QPalette` (L179)
 - `def get_global_catppuccin_qss(theme_name: str = 'mocha') -> str` (L239)
-- `def normalize_theme_mode(mode: str | None, *, target: str = 'canonical') -> str` (L354)
-- `def repolish_widget(widget: QWidget | None) -> None` (L362)
-- `def apply_theme(app: QApplication, mode: str) -> None` (L379)
-- `def get_badge_colors(change_type: str, is_dark: bool) -> tuple[str, str]` (L555)
-- `def get_graph_lane_color(index: int, is_dark: bool) -> str` (L633)
-- `def get_graph_lane_qcolor(index: int, is_dark: bool) -> QColor` (L639)
-- `def get_ref_badge_color(kind: str, is_dark: bool) -> str` (L660)
-- `def get_ref_badge_qcolor(kind: str, is_dark: bool) -> QColor` (L666)
-- `def get_banner_style(level: str, is_dark: bool) -> dict[str, str]` (L689)
-- `def get_remote_badge_colors(is_dark: bool) -> tuple[str, str]` (L725)
-- `def get_info_popover_style(is_dark: bool) -> str` (L751)
-- `def get_merge_mode_color(mode: str, is_dark: bool) -> str` (L771)
-- `def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str` (L833)
-- `def get_icon_button_style(is_dark: bool, *, rounded: bool = False) -> str` (L867)
-- `def get_status_pill_style(kind: str, is_dark: bool) -> dict[str, str]` (L896)
-- `def get_tree_widget_qss(is_dark: bool) -> str` (L926)
-- `def get_settings_badge_qss(is_dark: bool) -> str` (L945)
-- `def get_signature_badge_qss(state: str, is_dark: bool) -> str` (L970)
-- `def get_worktree_status_color(kind: str, is_dark: bool) -> str` (L993)
-- `def get_remote_status_color(is_reachable: bool | None, is_dark: bool) -> QColor` (L1036)
-- `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1079)
-- `def get_avatar_fg_color(is_dark: bool) -> str` (L1086)
-- `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1122)
-- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1159)
-- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1201)
+- `def normalize_theme_mode(mode: str | None, *, target: str = 'canonical') -> str` (L372)
+- `def repolish_widget(widget: QWidget | None) -> None` (L380)
+- `def apply_theme(app: QApplication, mode: str) -> None` (L397)
+- `def get_badge_colors(change_type: str, is_dark: bool) -> tuple[str, str]` (L573)
+- `def get_graph_lane_color(index: int, is_dark: bool) -> str` (L651)
+- `def get_graph_lane_qcolor(index: int, is_dark: bool) -> QColor` (L657)
+- `def get_ref_badge_color(kind: str, is_dark: bool) -> str` (L678)
+- `def get_ref_badge_qcolor(kind: str, is_dark: bool) -> QColor` (L684)
+- `def get_banner_style(level: str, is_dark: bool) -> dict[str, str]` (L707)
+- `def get_remote_badge_colors(is_dark: bool) -> tuple[str, str]` (L743)
+- `def get_info_popover_style(is_dark: bool) -> str` (L769)
+- `def get_merge_mode_color(mode: str, is_dark: bool) -> str` (L789)
+- `def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str` (L851)
+- `def get_icon_button_style(is_dark: bool, *, rounded: bool = False) -> str` (L885)
+- `def get_status_pill_style(kind: str, is_dark: bool) -> dict[str, str]` (L914)
+- `def get_tree_widget_qss(is_dark: bool) -> str` (L944)
+- `def get_settings_badge_qss(is_dark: bool) -> str` (L963)
+- `def get_signature_badge_qss(state: str, is_dark: bool) -> str` (L988)
+- `def get_worktree_status_color(kind: str, is_dark: bool) -> str` (L1011)
+- `def get_remote_status_color(is_reachable: bool | None, is_dark: bool) -> QColor` (L1054)
+- `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1097)
+- `def get_avatar_fg_color(is_dark: bool) -> str` (L1104)
+- `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1140)
+- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1177)
+- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1219)
+- `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1235)
+- `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1250)
 
-### `src/wrench/ui/widgets/activity_log.py` (370 lines)
-- `@dataclass class LogEntry` (L33)
+### `src/wrench/ui/widgets/activity_log.py` (511 lines)
+- `@dataclass class LogEntry` (L42)
   - **Fields:** `text: str; level: str; timestamp: float = field(default_factory=time.time)`
   - `time_str(self) -> str`
-- `class ActivityLogModel(QObject)` (L43)
+- `class ActivityLogModel(QObject)` (L52)
   - **Signals:** `entry_added = Signal(object)`
   - `__init__(self, maxlen: int = 200, parent: QObject | None = None)`
   - `entries(self) -> list[LogEntry]`
   - `set_maxlen(self, maxlen: int) -> None`
   - `post(self, text: str, level: str = 'info') -> None`
-- `class ActivityLogBar(QWidget)` (L85)
+- `class ActivityLogBar(QWidget)` (L96)
+  - **Signals:** `toggled = Signal(bool)`
   - `__init__(self, model: ActivityLogModel, parent: QWidget | None = None)`
+  - `set_shortcut_enabled(self, enabled: bool) -> None`
   - `set_preferred_height(self, height_px: int, *, persist: bool = False) -> None`
+  - `clear_log(self) -> None`
   - `toggle_maximize(self) -> None`
   - `flush_pending(self) -> None`
   - `refresh_theme(self) -> None`
@@ -1474,24 +1480,24 @@
   - `set_command(self, command: str | Sequence[str]) -> None`
   - `preview_text(self) -> str`
 
-### `src/wrench/ui/widgets/context_header_bar.py` (950 lines)
-- `class RepoContextCell(QFrame)` (L56)
+### `src/wrench/ui/widgets/context_header_bar.py` (1041 lines)
+- `class RepoContextCell(QFrame)` (L59)
   - **Signals:** `clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_repo_name(self, name: str | None) -> None`
-- `class BranchContextCell(QFrame)` (L111)
+- `class BranchContextCell(QFrame)` (L131)
   - **Signals:** `clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_branch_sync(self, status: BranchSyncStatus) -> None`
-- `class SyncActionCell(QFrame)` (L193)
+- `class SyncActionCell(QFrame)` (L228)
   - **Signals:** `sync_requested = Signal(str)`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_sync_status(self, status: BranchSyncStatus) -> None`
-- `class QuickActionsStrip(QWidget)` (L319)
+- `class QuickActionsStrip(QWidget)` (L356)
   - **Signals:** `undo_clicked = Signal(); pull_clicked = Signal(); push_clicked = Signal(); stash_clicked = Signal(); pop_clicked = Signal(); terminal_toggled = Signal(); palette_clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_terminal_active(self, active: bool) -> None`
-- `class ContextHeaderBar(QFrame)` (L403)
+- `class ContextHeaderBar(QFrame)` (L445)
   - **Signals:** `repo_selector_clicked = Signal(); branch_selector_clicked = Signal(); sync_requested = Signal(str); fetch_requested = Signal(); sync_clicked = Signal(); fetch_clicked = Signal(); undo_clicked = Signal(); undo_requested = Signal(); pull_requested = Signal(); push_requested = Signal(); stash_requested = Signal(); pop_requested = Signal(); terminal_toggled = Signal(); terminal_clicked = Signal(); command_palette_requested = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `repo_cell(self) -> RepoContextCell`
@@ -1502,14 +1508,15 @@
   - `set_branch_sync_status(self, status: BranchSyncStatus) -> None`
   - `update_repo(self, repo: Any = None, branch_name: str | None = None, is_detached: bool = False) -> None`
   - `update_sync_status(self, status_or_ahead: BranchSyncStatus | int = 0, behind: int = 0, fetching: bool = False) -> None`
-- `class DrawerResizeGrip(QFrame)` (L570)
+- `class DrawerResizeGrip(QFrame)` (L612)
   - **Signals:** `dragged_to_height = Signal(int); drag_released = Signal(int)`
   - `__init__(self, target_widget: QWidget, *, min_height: int, max_height: int | Callable[[], int], parent: QWidget | None = None) -> None`
   - `refresh_theme(self) -> None`
-- `class GitTerminalDrawer(QFrame)` (L639)
+- `class GitTerminalDrawer(QFrame)` (L681)
   - **Signals:** `closed = Signal(); height_changed = Signal(int); height_committed = Signal(int)`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `saved_height(self) -> int`
+  - `set_splitter_embedded(self, embedded: bool) -> None`
   - `set_preferred_height(self, height_px: int, *, persist: bool = False, emit_signal: bool = False) -> None`
   - `toggle_maximize(self) -> None`
   - `is_expanded(self) -> bool`
@@ -1527,15 +1534,16 @@
   - `show_loading(self, repo_name: str) -> None`
   - `hide_loading(self) -> None`
 
-### `src/wrench/ui/widgets/repo_switcher_popover.py` (605 lines)
-- `@dataclass class RepoSwitcherItem` (L30)
-  - **Fields:** `record: RepoRecord; is_active: bool = False; is_open: bool = False; forge_provider: str | None = None`
-- `class RepoSwitcherRowWidget(QFrame)` (L71)
+### `src/wrench/ui/widgets/repo_switcher_popover.py` (794 lines)
+- `@dataclass class RepoSwitcherItem` (L38)
+  - **Fields:** `record: RepoRecord; is_active: bool = False; is_open: bool = False; forge_provider: str | None = None; is_unborn: bool = False`
+- `class RepoSwitcherRowWidget(QFrame)` (L80)
   - **Signals:** `activated = Signal(str); open_alongside_requested = Signal(str); close_or_remove_requested = Signal(str); locate_missing_requested = Signal(str); remove_missing_requested = Signal(str)`
   - `__init__(self, item: RepoSwitcherItem, *, multi_repo_enabled: bool = False, parent: QWidget | None = None) -> None`
+  - `set_keyboard_selected(self, selected: bool) -> None`
   - `matches_filter(self, query: str) -> bool`
   - `refresh_theme(self) -> None`
-- `class RepoSwitcherPopover(QFrame)` (L273)
+- `class RepoSwitcherPopover(QFrame)` (L307)
   - **Signals:** `repo_selected = Signal(str); repo_open_alongside_requested = Signal(str); repo_close_workspace_requested = Signal(str); repo_locate_requested = Signal(str); repo_remove_requested = Signal(str); open_folder_requested = Signal(); clone_repo_requested = Signal(); discover_repos_requested = Signal(); assisted_setup_requested = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_items(self, items: list[RepoSwitcherItem], *, multi_repo_enabled: bool | None = None) -> None`

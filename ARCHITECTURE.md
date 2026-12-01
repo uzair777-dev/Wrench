@@ -235,7 +235,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - **Interactive Rebase Coordinator (`_on_history_interactive_rebase` / `_run_interactive_rebase_dialog`)**: Launches non-modal `InteractiveRebaseDialog` from `HistoryTab.interactive_rebase_requested`, suspends `RepoWatcher` during `rebase_started` and resumes on `rebase_completed`/`rebase_failed`, routes paused/conflicted outcomes back to `ChangesTab`, and enforces single-instance activation.
   - Hosts the central `TabContainer`.
   - **Dynamic Worktrees & Multi-Workspace Sessions (`VP-3`)**: Coordinates linked worktree workspaces (`open_worktree_in_tab`), workspace session save/restore (`Save Workspace Session...`, `Restore Workspace Session...`), and cross-worktree cherry-pick routing.
-  - **Context Status Bar & Embedded Terminal Drawer (`VP-2.5`)**: Houses the 4-cell `ContextHeaderBar` and quick terminal drawer toggle.
+  - **Context Status Bar, Repo Switcher & Embedded Terminal (`VP-2.5` / `VP-2.6a`)**: Houses the 4-cell `ContextHeaderBar`, Catppuccin `RepoSwitcherPopover` (`ui/widgets/repo_switcher_popover.py`) with `sync_missing_flags` & live missing-repo recovery (`inotify_watcher.py`), single-handle vertical `#workspace_console_splitter` wrapping `TabContainer` and `GitTerminalDrawer` (`Ctrl+J` / `Ctrl+~`, `ui.terminal_drawer_height_px` persisted height), and clean-state `ChangesTab.select_all_cb` auto-hide guard.
   - **GUI Session Persistence Engine**: Runs a continuous 1000ms debounced auto-save timer (`_auto_save_timer`) coalescing window geometry, splitter ratios, tab list/order/pinning, active repo, and per-repo selections/drafts into `app_settings` key `ui.session_state`.
   - Synchronous flush on `closeEvent(event)` ensures state is never lost on shutdown or unexpected termination.
   - Startup restoration guard `_is_restoring` prevents initialization noise from wiping saved drafts and checkbox selections.
@@ -401,11 +401,10 @@ Wrench is engineered around six non-negotiable architectural tenets:
     - Initial badge background colors are selected deterministically using hash-based lookup against `AVATAR_BG_COLORS` semantic tokens in `theme.py`, guaranteeing 100% WCAG 2.1 AAA/AA contrast compliance ($\ge 4.5:1$ against white text).
     - Automatically swaps to loaded pixmaps smoothly upon background completion.
 - **`ActivityLogBar` & `ActivityLogModel` (`ui/widgets/activity_log.py`)**:
-  - Live activity dock mounted immediately above the status bar displaying latest operation status with level indicators (`info`, `ok`, `warn`, `error`).
-  - Thread-safe in-memory ring buffer using `collections.deque(maxlen=200)` with queued signal dispatching.
-  - Expandable ~8-line monospace history scrollback pane toggled via chevron click or `Ctrl+`` keyboard shortcut without stealing focus from active editors.
+  - Bottom-anchored status dock whose drag-resizable `scrollback` (`_ResizableLogScrollback` + `DrawerResizeGrip`) and compact `drawer_header` (`Activity Log` + `Clear`) expand **upward above** the pinned bottom `header_bar` (`● Ready`) via chevron click or `Ctrl+``, persisting height to `ui.activity_log_height_px` (`VP-2.6a`).
+  - Thread-safe in-memory ring buffer using `collections.deque(maxlen=200)` with queued signal dispatching, filtering blank entries and displaying an explanatory placeholder when no background worker events have run.
   - Automatic instrumentation via `workers.py`: `run_in_background` auto-posts start, finish (with elapsed time), and failure events when `op_name` is provided.
-  - **Live Theme Refresh**: Implements `refresh_theme()` and a `_refreshing_theme`-guarded `changeEvent()` to re-apply level/timestamp colors and `repolish_widget()` across the bar and scrollback pane on live theme changes.
+  - **Live Theme Refresh**: Implements `refresh_theme()` and a `_refreshing_theme`-guarded `changeEvent()` to re-apply level/timestamp colors and `repolish_widget()` across the header strip, drawer, and scrollback pane on live theme changes.
 - **`AboutDialog` (`ui/dialogs/about_dialog.py`)**:
   - Native About dialog displaying package version dynamically resolved from `importlib.metadata.version("wrench")`.
   - Rotating wisdom lines drawn from `ABOUT_WISDOM` in `ui/quotes.py`.
@@ -1736,8 +1735,9 @@ wrench/
 │   │       ├── avatar.py         # AvatarWidget & AvatarLoader singleton
 │   │       ├── branch_switcher.py# Interactive branch selector & popup
 │   │       ├── cli_preview_bar.py# Secret-redacted CLI command preview footer
-│   │       ├── context_header_bar.py # VP-2.5: 4-cell smart status header bar
+│   │       ├── context_header_bar.py # VP-2.5/2.6a: 4-cell header bar & GitTerminalDrawer
 │   │       ├── loading_overlay.py# Semi-transparent loading spinner overlay
+│   │       ├── repo_switcher_popover.py # VP-2.6a: Catppuccin repo switcher & missing-repo recovery
 │   │       └── worktree_panel.py # VP-3: WorktreePanel, WorktreeCardWidget & SuppressTextDelegate
 │   └── watcher/                  # 3-tier inotify/git-dir/polling filesystem watcher
 ├── tests/                        # Comprehensive test suite (core, unit, integration, UI)
@@ -1765,6 +1765,7 @@ wrench/
 │       ├── test_lazy_tabs.py           # Lazy/multi-forge tab lifecycle tests
 │       ├── test_main_window_feedback.py# ActivityLogBar, humor toggle & AboutDialog tests
 │       ├── test_partial_staging_dialog.py # PartialStagingDialog tests
+│       ├── test_repo_switcher_and_console_ui.py # VP-2.6a Switcher, console splitter & select-all guard tests
 │       ├── test_settings_dialog.py     # Legacy v1 SettingsDialog compatibility tests
 │       ├── test_settings_dialog_v2.py  # 13-cat Normal/Advanced & live propagation tests
 │       └── test_submodule_dialog.py    # SubmoduleDialog UI tests

@@ -902,6 +902,8 @@ class RebaseTodoEntry:
 
 ### Sub-Phase `VP-2.6a` — Clean-State Select-All Guard, Drag-Resizable Console & Rich `RepoSwitcherPopover` with Live Missing-Repo Recovery
 
+**Status:** Completed (`changes_tab.py`, `settings_registry.py`, `repo_registry.py`, `repo_switcher_popover.py`, `context_header_bar.py`, `activity_log.py`, `inotify_watcher.py`, `polling_fallback.py`, `main_window.py`, `theme.py`, `icons.py`, `tests/ui/test_repo_switcher_and_console_ui.py`, `tests/unit/ui/test_activity_log.py`).
+
 #### Step 1 — Hide & Disable `select_all_cb` in `ChangesTab` When `total_files == 0` (`src/wrench/ui/tabs/changes_tab.py`)
 
 1. **Problem Observed in Live GUI:** When a repository has 0 uncommitted changes (`total_files == 0`), `ChangesTab` still renders `[ ] 0 changed files` with a visible interactive `SelectAllCheckBox` at the top-left above an empty black file list pane.
@@ -3091,9 +3093,9 @@ class TangledAdapter:
 - [x] **VP-2.1:** Register `VP-2` settings and implement `rebase_sequencer.py` and `rebase_editor_helper.py`.  
 - [x] **VP-2.2:** Build drag-and-drop `interactive_rebase_dialog.py` and wire into `HistoryTab`.  
 - [x] **VP-2.5.1:** Build tintable SVG Vector Icon Registry (`ui/icons.py`), 4-tier Catppuccin `QPalette` (`ui/theme.py`), 4-cell `ContextHeaderBar` + `GitTerminalDrawer`, `ZeroChangesLaunchpadWidget`, and 3-column neon `HistoryView` (`OPT-11`).  
-- [ ] **VP-2.6.1 (`VP-2.6a`):** Hide and disable `ChangesTab.select_all_cb` whenever `total_files == 0` or no repository is open (`FR-11.12`).  
-- [ ] **VP-2.6.2 (`VP-2.6a`):** Make `GitTerminalDrawer` and `ActivityLogBar.scrollback` drag-resizable via `QSplitter` (`workspace_console_splitter`), top `_DrawerResizeGrip`, and `[⤢ Maximize / ⤡ Restore]` button, persisting heights in `ui.terminal_drawer_height_px` and `ui.activity_log_height_px` (`FR-11.12`).  
-- [ ] **VP-2.6.3 (`VP-2.6a`):** Build Catppuccin `RepoSwitcherPopover` (`ui/widgets/repo_switcher_popover.py`) with instant filter, path/branch subtitles, proactive `repo_registry.sync_missing_flags` validation, live parent-directory missing-repo detection, and inline `[Locate…]` / `[Remove]` actions instead of silent skipping (`FR-1.19`).  
+- [x] **VP-2.6.1 (`VP-2.6a`):** Hide and disable `ChangesTab.select_all_cb` whenever `total_files == 0` or no repository is open (`FR-11.12`).  
+- [x] **VP-2.6.2 (`VP-2.6a`):** Make `GitTerminalDrawer` and `ActivityLogBar.scrollback` drag-resizable via `QSplitter` (`workspace_console_splitter`), top `_DrawerResizeGrip`, and `[⤢ Maximize / ⤡ Restore]` button, persisting heights in `ui.terminal_drawer_height_px` and `ui.activity_log_height_px` (`FR-11.12`).  
+- [x] **VP-2.6.3 (`VP-2.6a`):** Build Catppuccin `RepoSwitcherPopover` (`ui/widgets/repo_switcher_popover.py`) with instant filter, path/branch subtitles, proactive `repo_registry.sync_missing_flags` validation, live parent-directory missing-repo detection, and inline `[Locate…]` / `[Remove]` actions instead of silent skipping (`FR-1.19`).  
 - [ ] **VP-2.6.4 (`VP-2.6b`):** Implement Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), circular-bracket `(repo-name)` badges on every workspace tab (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), and dedicated per-repo GitKraken-style `RepoLaunchpadTab` (`ui/tabs/repo_launchpad_tab.py`, `FR-1.20`).  
 - [ ] **VP-2.6.5 (`VP-2.6c`):** Implement `ProgressEvent` dataclass, phase-weighted `parse_git_progress_event` in `write_ops.py`, full `ProgressEvent` forwarding in `ui/workers.py`, and upgrade `BusyOperationDialog` (`ui/recovery/busy_dialog.py`) with real object/byte/rate telemetry and a collapsible `[▾ View Detailed Logs]` live stream dropdown (`FR-11.13`).  
 - [ ] **VP-2.6.6 (`VP-2.6c`):** Build `src/wrench/core/detailed_telemetry.py` and wire `--detailed` (`wrench-debug --detailed`) in `src/wrench/app.py` to trace every scheduled/started/completed/failed worker, Git CLI subprocess, `pygit2` read op, SQLite query, Forge HTTP call, watcher event, settings short-circuit, and caught/uncaught exception traceback (`FR-11.14`).  

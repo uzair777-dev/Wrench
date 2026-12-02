@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Full Repository Symbol Map (`dev/REPO_MAP.md`)
 
-> Generated from `src/wrench/` at git HEAD `cf74d94` by
+> Generated from `src/wrench/` at git HEAD `f34c66e` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -1219,7 +1219,7 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
 
-### `src/wrench/ui/main_window.py` (4548 lines)
+### `src/wrench/ui/main_window.py` (4553 lines)
 - `class MainWindow(QMainWindow)` (L287)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
@@ -1426,7 +1426,7 @@
 - `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1235)
 - `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1250)
 
-### `src/wrench/ui/widgets/activity_log.py` (511 lines)
+### `src/wrench/ui/widgets/activity_log.py` (520 lines)
 - `@dataclass class LogEntry` (L42)
   - **Fields:** `text: str; level: str; timestamp: float = field(default_factory=time.time)`
   - `time_str(self) -> str`
@@ -1443,6 +1443,7 @@
   - `set_preferred_height(self, height_px: int, *, persist: bool = False) -> None`
   - `clear_log(self) -> None`
   - `toggle_maximize(self) -> None`
+  - `flush_pending_height_save(self) -> None`
   - `flush_pending(self) -> None`
   - `refresh_theme(self) -> None`
   - `set_max_lines(self, max_lines: int) -> None`
@@ -1480,24 +1481,24 @@
   - `set_command(self, command: str | Sequence[str]) -> None`
   - `preview_text(self) -> str`
 
-### `src/wrench/ui/widgets/context_header_bar.py` (1041 lines)
-- `class RepoContextCell(QFrame)` (L59)
+### `src/wrench/ui/widgets/context_header_bar.py` (1049 lines)
+- `class RepoContextCell(QFrame)` (L60)
   - **Signals:** `clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_repo_name(self, name: str | None) -> None`
-- `class BranchContextCell(QFrame)` (L131)
+- `class BranchContextCell(QFrame)` (L132)
   - **Signals:** `clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_branch_sync(self, status: BranchSyncStatus) -> None`
-- `class SyncActionCell(QFrame)` (L228)
+- `class SyncActionCell(QFrame)` (L229)
   - **Signals:** `sync_requested = Signal(str)`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_sync_status(self, status: BranchSyncStatus) -> None`
-- `class QuickActionsStrip(QWidget)` (L356)
+- `class QuickActionsStrip(QWidget)` (L357)
   - **Signals:** `undo_clicked = Signal(); pull_clicked = Signal(); push_clicked = Signal(); stash_clicked = Signal(); pop_clicked = Signal(); terminal_toggled = Signal(); palette_clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `set_terminal_active(self, active: bool) -> None`
-- `class ContextHeaderBar(QFrame)` (L445)
+- `class ContextHeaderBar(QFrame)` (L446)
   - **Signals:** `repo_selector_clicked = Signal(); branch_selector_clicked = Signal(); sync_requested = Signal(str); fetch_requested = Signal(); sync_clicked = Signal(); fetch_clicked = Signal(); undo_clicked = Signal(); undo_requested = Signal(); pull_requested = Signal(); push_requested = Signal(); stash_requested = Signal(); pop_requested = Signal(); terminal_toggled = Signal(); terminal_clicked = Signal(); command_palette_requested = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `repo_cell(self) -> RepoContextCell`
@@ -1508,17 +1509,18 @@
   - `set_branch_sync_status(self, status: BranchSyncStatus) -> None`
   - `update_repo(self, repo: Any = None, branch_name: str | None = None, is_detached: bool = False) -> None`
   - `update_sync_status(self, status_or_ahead: BranchSyncStatus | int = 0, behind: int = 0, fetching: bool = False) -> None`
-- `class DrawerResizeGrip(QFrame)` (L612)
+- `class DrawerResizeGrip(QFrame)` (L613)
   - **Signals:** `dragged_to_height = Signal(int); drag_released = Signal(int)`
   - `__init__(self, target_widget: QWidget, *, min_height: int, max_height: int | Callable[[], int], parent: QWidget | None = None) -> None`
   - `refresh_theme(self) -> None`
-- `class GitTerminalDrawer(QFrame)` (L681)
+- `class GitTerminalDrawer(QFrame)` (L682)
   - **Signals:** `closed = Signal(); height_changed = Signal(int); height_committed = Signal(int)`
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `saved_height(self) -> int`
   - `set_splitter_embedded(self, embedded: bool) -> None`
   - `set_preferred_height(self, height_px: int, *, persist: bool = False, emit_signal: bool = False) -> None`
   - `toggle_maximize(self) -> None`
+  - `flush_pending_height_save(self) -> None`
   - `is_expanded(self) -> bool`
   - `toggle(self) -> None`
   - `toggle_drawer(self) -> None`

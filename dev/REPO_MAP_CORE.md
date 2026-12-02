@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Core API Symbol Map (`dev/REPO_MAP_CORE.md`)
 
-> Generated from `src/wrench/` at git HEAD `cf74d94` by
+> Generated from `src/wrench/` at git HEAD `f34c66e` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -913,7 +913,7 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
 
-### `src/wrench/ui/main_window.py` (4548 lines)
+### `src/wrench/ui/main_window.py` (4553 lines)
 - `class MainWindow(QMainWindow)` (L287)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`

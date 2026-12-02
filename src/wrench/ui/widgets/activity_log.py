@@ -319,6 +319,9 @@ class ActivityLogBar(QWidget):
 
     def set_preferred_height(self, height_px: int, *, persist: bool = False) -> None:
         clamped = max(80, min(600, int(height_px)))
+        if persist and self._is_maximized:
+            self._is_maximized = False
+            self._sync_action_icons()
         if not self._is_maximized:
             self._saved_height = clamped
         self.scrollback.setMaximumHeight(600)
@@ -412,8 +415,14 @@ class ActivityLogBar(QWidget):
             self._sync_action_icons()
             self.scrollback.set_preferred_height(self._saved_height)
 
+    def flush_pending_height_save(self) -> None:
+        """Persist any pending debounced activity log height before shutdown."""
+        if self._save_timer.isActive():
+            self._save_timer.stop()
+            self._persist_saved_height()
+
     def closeEvent(self, event) -> None:
-        self._save_timer.stop()
+        self.flush_pending_height_save()
         super().closeEvent(event)
 
     @Slot()

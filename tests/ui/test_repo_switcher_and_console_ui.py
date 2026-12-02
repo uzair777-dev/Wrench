@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplitter
 from wrench.core import engine
 from wrench.storage import db, repo_registry
 from wrench.storage.settings_registry import SettingsRegistry, get_settings_registry
+from wrench.ui.dialogs.settings_dialog import SettingsDialog
 from wrench.ui.main_window import MainWindow
 from wrench.ui.tabs.changes_tab import ChangesTab
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
@@ -511,4 +512,87 @@ def test_main_window_missing_repo_recovery_and_live_disappearance(
         assert rec_main is not None and rec_main.is_missing is True
     finally:
         win.close()
+        conn.close()
+
+
+def test_console_drawers_block_cap_redaction_settings_dialog_and_flush_on_close(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """Verify OPT-5 cap, SEC-3 redaction, SettingsDialog controls, and closeEvent flush."""
+    conn, reg = _make_conn_and_registry()
+    handle = _init_committed_repo(tmp_path / "flush_repo")
+    repo_registry.add_repo(conn, str(handle.path), "flush_repo")
+
+    win = MainWindow(conn=conn)
+    try:
+        win.changes_tab.load_repos(select_path=str(handle.path), opened_repo=handle)
+        win.resize(1100, 780)
+        win.show()
+        qapp.processEvents()
+
+        # 1. OPT-5 block cap & SEC-3 secret redaction in terminal drawer
+        assert win.terminal_drawer.log_view.maximumBlockCount() == 5000
+        win.terminal_drawer.append_log(
+            "git clone https://alice:s3cr3tPass@example.com/org/repo.git "
+            "ghp_AbCdEf123456 Bearer tok_987654"
+        )
+        log_text = win.terminal_drawer.log_view.toPlainText()
+        assert "s3cr3tPass" not in log_text
+        assert "ghp_AbCdEf123456" not in log_text
+        assert "tok_987654" not in log_text
+        assert "***" in log_text
+
+        # 2. User-editable QSpinBox controls in SettingsDialog (default 168 / 160, live update)
+        assert reg.get_int("ui.terminal_drawer_height_px") == 168
+        assert reg.get_int("ui.activity_log_height_px") == 160
+        dlg = SettingsDialog(main_window=win, parent=win, v1_compat=False)
+        try:
+            dlg.view_mode_combo.setCurrentIndex(1)  # Advanced view exposes INT height controls
+            gen_page = dlg._get_or_create_category_page("General & UI")
+            rows = {row.spec.key: row for row in gen_page.row_widgets}
+            term_row = rows["ui.terminal_drawer_height_px"]
+            act_row = rows["ui.activity_log_height_px"]
+            assert term_row.spin_control.minimum() == 110
+            assert term_row.spin_control.maximum() == 800
+            assert term_row.spin_control.value() == 168
+            assert act_row.spin_control.minimum() == 80
+            assert act_row.spin_control.maximum() == 600
+            assert act_row.spin_control.value() == 160
+
+            term_row.spin_control.setValue(240)
+            act_row.spin_control.setValue(190)
+            dlg.btn_apply.click()
+            qapp.processEvents()
+            assert reg.get_int("ui.terminal_drawer_height_px") == 240
+            assert reg.get_int("ui.activity_log_height_px") == 190
+            assert win.terminal_drawer.saved_height == 240
+            assert win._activity_dock._saved_height == 190
+        finally:
+            dlg.close()
+
+        # 3. Immediate MainWindow.close() within 150ms flushes pending console height saves
+        win._toggle_terminal_drawer()
+        win._activity_dock._toggle_expanded()
+        qapp.processEvents()
+
+        win.workspace_console_splitter.setSizes([500, 185])
+        win._on_workspace_console_splitter_moved(0, 1)
+        expected_term_h = win.workspace_console_splitter.sizes()[1]
+        assert expected_term_h != 240
+        _simulate_grip_drag(win._activity_dock.resize_grip, delta_up_px=40)
+        assert win.terminal_drawer._save_timer.isActive()
+        assert win._activity_dock._save_timer.isActive()
+        expected_act_h = win._activity_dock._saved_height
+        assert expected_act_h != 190
+
+        # FLASH-4: confirm clean draft state so win.close() never triggers modal QMessageBox
+        assert not win.changes_tab.has_unsaved_commit_text()
+        win.close()
+        assert not win.terminal_drawer._save_timer.isActive()
+        assert not win._activity_dock._save_timer.isActive()
+        assert reg.get_int("ui.terminal_drawer_height_px") == expected_term_h
+        assert reg.get_int("ui.activity_log_height_px") == expected_act_h
+    finally:
+        if not win._is_closing:
+            win.close()
         conn.close()

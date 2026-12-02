@@ -1264,6 +1264,10 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_snapshot_timer"):
             self._snapshot_timer.stop()
         self._save_session_state()
+        if hasattr(self, "terminal_drawer") and shiboken6.isValid(self.terminal_drawer):
+            self.terminal_drawer.flush_pending_height_save()
+        if hasattr(self, "_activity_dock") and shiboken6.isValid(self._activity_dock):
+            self._activity_dock.flush_pending_height_save()
 
         self._disconnect_style_hints()
         self._disconnect_settings_registry()
@@ -2509,7 +2513,8 @@ class MainWindow(QMainWindow):
     def _apply_terminal_drawer_splitter_height(self, target_h: int) -> None:
         """Synchronize workspace_console_splitter pane sizes with viewing-first floor."""
         if (
-            not hasattr(self, "workspace_console_splitter")
+            not self._is_alive()
+            or not hasattr(self, "workspace_console_splitter")
             or not hasattr(self, "terminal_drawer")
             or not self.terminal_drawer.isVisible()
         ):

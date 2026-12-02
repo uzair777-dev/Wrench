@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from wrench.core.models import BranchSyncStatus
+from wrench.core.security_sanitizer import redact_secrets
 from wrench.storage.settings_registry import peek_settings_registry
 from wrench.ui.icons import get_icon, get_pixmap
 from wrench.ui.theme import (
@@ -780,6 +781,7 @@ class GitTerminalDrawer(QFrame):
         # Read-only output log
         self.log_view = QPlainTextEdit(body)
         self.log_view.setReadOnly(True)
+        self.log_view.setMaximumBlockCount(5000)
         self.log_view.setAccessibleName(self.tr("Git terminal command log"))
         self.log_view.setStyleSheet("font-family: monospace; font-size: 11px;")
         layout.addWidget(self.log_view, 1)
@@ -939,8 +941,14 @@ class GitTerminalDrawer(QFrame):
             self.updateGeometry()
             self.height_changed.emit(restored)
 
+    def flush_pending_height_save(self) -> None:
+        """Persist any pending debounced drawer height before shutdown."""
+        if self._save_timer.isActive():
+            self._save_timer.stop()
+            self._persist_saved_height()
+
     def closeEvent(self, event) -> None:
-        self._save_timer.stop()
+        self.flush_pending_height_save()
         super().closeEvent(event)
 
     @property
@@ -961,7 +969,7 @@ class GitTerminalDrawer(QFrame):
         self._command_runner = runner
 
     def append_log(self, text: str) -> None:
-        self.log_view.appendPlainText(text)
+        self.log_view.appendPlainText(redact_secrets(text))
         sb = self.log_view.verticalScrollBar()
         if sb:
             sb.setValue(sb.maximum())

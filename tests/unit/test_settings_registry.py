@@ -25,6 +25,7 @@ from wrench.storage.settings_registry import (
     SettingScope,
     SettingsRegistry,
     SettingTier,
+    SettingType,
 )
 
 
@@ -331,3 +332,40 @@ def test_requires_restart_metadata(registry):
             assert spec.requires_restart is True
         else:
             assert spec.requires_restart is False
+
+
+def test_console_drawer_height_specs_are_editable_and_clamped(registry):
+    term_spec = registry.get_spec("ui.terminal_drawer_height_px")
+    act_spec = registry.get_spec("ui.activity_log_height_px")
+    assert term_spec is not None
+    assert act_spec is not None
+
+    assert term_spec.setting_type == SettingType.INT
+    assert term_spec.default == 168
+    assert term_spec.min_value == 110
+    assert term_spec.max_value == 800
+    assert term_spec.scope == SettingScope.GLOBAL_ONLY
+
+    assert act_spec.setting_type == SettingType.INT
+    assert act_spec.default == 160
+    assert act_spec.min_value == 80
+    assert act_spec.max_value == 600
+    assert act_spec.scope == SettingScope.GLOBAL_ONLY
+
+    assert registry.get_int("ui.terminal_drawer_height_px") == 168
+    assert registry.get_int("ui.activity_log_height_px") == 160
+
+    # User edits persist globally (repo_path ignored for GLOBAL_ONLY) and clamp to bounds
+    registry.set("ui.terminal_drawer_height_px", 50, repo_path="/tmp/ignored")
+    assert registry.get_int("ui.terminal_drawer_height_px") == 110
+    registry.set("ui.terminal_drawer_height_px", 9999)
+    assert registry.get_int("ui.terminal_drawer_height_px") == 800
+    registry.set("ui.terminal_drawer_height_px", 245)
+    assert registry.get_int("ui.terminal_drawer_height_px") == 245
+
+    registry.set("ui.activity_log_height_px", 10)
+    assert registry.get_int("ui.activity_log_height_px") == 80
+    registry.set("ui.activity_log_height_px", 999)
+    assert registry.get_int("ui.activity_log_height_px") == 600
+    registry.set("ui.activity_log_height_px", 215)
+    assert registry.get_int("ui.activity_log_height_px") == 215

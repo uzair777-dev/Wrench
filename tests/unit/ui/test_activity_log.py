@@ -1,7 +1,10 @@
 """Tests for the activity log buffer + dock widget."""
 
+import sqlite3
 import time
 
+from wrench.storage import db
+from wrench.storage import settings_registry as settings_registry_mod
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
 from wrench.ui.workers import run_in_background, set_activity_log
 
@@ -108,3 +111,29 @@ class TestActivityLogBar:
         assert any("Started: Dummy Worker" in t for t in texts)
         assert any("Finished: Dummy Worker" in t for t in texts)
         set_activity_log(None)
+
+    def test_set_preferred_height_persist_exits_maximize_and_flushes_on_close(self, qapp):
+        prev_reg = settings_registry_mod._GLOBAL_REGISTRY
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        db.run_migrations(conn)
+        reg = settings_registry_mod.get_settings_registry(conn)
+        log = ActivityLogModel(maxlen=200)
+        bar = ActivityLogBar(log)
+        try:
+            bar.show()
+            bar.toggle_maximize()
+            assert bar._is_maximized is True
+
+            bar.set_preferred_height(215, persist=True)
+            assert bar._is_maximized is False
+            assert bar._saved_height == 215
+            assert bar._save_timer.isActive()
+
+            # Closing before the 150ms debounce fires must flush synchronously
+            bar.close()
+            assert not bar._save_timer.isActive()
+            assert reg.get_int("ui.activity_log_height_px") == 215
+        finally:
+            settings_registry_mod._GLOBAL_REGISTRY = prev_reg
+            conn.close()

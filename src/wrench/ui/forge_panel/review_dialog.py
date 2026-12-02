@@ -138,6 +138,7 @@ class SubmitReviewDialog(QDialog):
                 action=action,
                 body=body,
             ),
+            op_name=f"Submit PR #{self.pr_number} review",
             on_finished=self._on_success,
             on_failed=self._on_failure,
         )

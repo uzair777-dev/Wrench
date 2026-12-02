@@ -861,6 +861,7 @@ class GitTerminalDrawer(QFrame):
         *,
         persist: bool = False,
         emit_signal: bool = False,
+        resize_widget: bool = True,
     ) -> None:
         clamped = max(110, min(800, int(height_px)))
         if persist and self._is_maximized:
@@ -870,8 +871,9 @@ class GitTerminalDrawer(QFrame):
         if not self._is_maximized:
             self._saved_height = clamped
         self.setMaximumHeight(800)
-        self.resize(self.width(), clamped)
-        self.updateGeometry()
+        if resize_widget:
+            self.resize(self.width(), clamped)
+            self.updateGeometry()
         if persist:
             self._save_timer.start()
         if emit_signal:

@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Full Repository Symbol Map (`dev/REPO_MAP.md`)
 
-> Generated from `src/wrench/` at git HEAD `f34c66e` by
+> Generated from `src/wrench/` at git HEAD `0902d6f` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -912,8 +912,8 @@
 - `def get_snapshot_settings(conn: sqlite3.Connection, repo_id: int) -> SnapshotSettingsRecord | None` (L83)
 - `def ensure_snapshot_settings(conn: sqlite3.Connection, repo_id: int) -> SnapshotSettingsRecord` (L104)
 
-### `src/wrench/ui/changes_view.py` (407 lines)
-- `class ZeroChangesLaunchpadWidget(QWidget)` (L192)
+### `src/wrench/ui/changes_view.py` (412 lines)
+- `class ZeroChangesLaunchpadWidget(QWidget)` (L195)
   - **Signals:** `sync_clicked = Signal(); terminal_clicked = Signal(); file_manager_clicked = Signal(); history_clicked = Signal(); command_palette_clicked = Signal()`
   - `cards(self) -> list[_LaunchpadActionCard]`
   - `quote_lbl(self) -> QLabel`
@@ -979,14 +979,14 @@
   - `__init__(self, parent: QWidget | None = None)`
   - `done(self, result: int) -> None`
 
-### `src/wrench/ui/dialogs/accounts_dialog.py` (1571 lines)
+### `src/wrench/ui/dialogs/accounts_dialog.py` (1576 lines)
 - `class AddAccountDialog(QDialog)` (L218)
   - `__init__(self, parent: QWidget | None = None, initial_page: int = 0, reauth_account_id: int | None = None) -> None`
   - `reject(self) -> None`
   - `done(self, result: int) -> None`
-- `class EditAccountDialog(QDialog)` (L1137)
+- `class EditAccountDialog(QDialog)` (L1141)
   - `__init__(self, record: forge_accounts.ForgeAccountRecord, parent: QWidget | None = None) -> None`
-- `class AccountsDialog(QDialog)` (L1348)
+- `class AccountsDialog(QDialog)` (L1353)
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `done(self, result: int) -> None`
   - `reload_accounts(self) -> None`
@@ -1022,7 +1022,7 @@
   - `set_row_action(self, row: int, action: str) -> None`
   - `planned_entries(self) -> list[RebaseTodoEntry]`
 
-### `src/wrench/ui/dialogs/link_dialog.py` (343 lines)
+### `src/wrench/ui/dialogs/link_dialog.py` (347 lines)
 - `class LinkRepoDialog(QDialog)` (L32)
   - **Signals:** `links_changed = Signal()`
   - `__init__(self, repo_path: str, parent: QWidget | None = None, conn: Any = None) -> None`
@@ -1058,40 +1058,41 @@
   - **Signals:** `probe_finished = Signal()`
   - `__init__(self, repo: RepoHandle, parent: QWidget | None = None, *, db_conn: Any = None, auto_probe: bool = False) -> None`
 
-### `src/wrench/ui/dialogs/settings_dialog.py` (1994 lines)
-- `class SettingsPage(QWidget)` (L86)
+### `src/wrench/ui/dialogs/settings_dialog.py` (2058 lines)
+- `class SettingsPage(QWidget)` (L88)
   - `__init__(self, main_window: MainWindow, parent: QWidget | None = None) -> None`
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class AppearancePage(SettingsPage)` (L105)
+- `class AppearancePage(SettingsPage)` (L107)
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class TokenPreviewStrip(QWidget)` (L186)
+- `class TokenPreviewStrip(QWidget)` (L188)
   - `__init__(self, parent: QWidget | None = None) -> None`
-- `class TabsPage(SettingsPage)` (L258)
+- `class TabsPage(SettingsPage)` (L260)
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class RepositoriesPage(SettingsPage)` (L299)
+- `class RepositoriesPage(SettingsPage)` (L301)
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class SnapshotsPage(SettingsPage)` (L430)
+- `class SnapshotsPage(SettingsPage)` (L432)
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class ForgePage(SettingsPage)` (L608)
+- `class ForgePage(SettingsPage)` (L610)
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class AdvancedPage(SettingsPage)` (L651)
+- `class AdvancedPage(SettingsPage)` (L653)
   - `title(self) -> str`
   - `build(self) -> None`
   - `load(self) -> None`
-- `class SettingsDialog(QDialog)` (L688)
+- `class SettingsDialog(QDialog)` (L690)
   - `__init__(self, main_window: MainWindow | None = None, parent: QWidget | None = None, v1_compat: bool | None = None) -> None`
+  - `refresh_font_metrics(self) -> None`
   - `has_pending_changes(self) -> bool`
   - `is_key_pending(self, key: str, repo_path: str | None = None) -> bool`
   - `get_effective_value(self, key: str, repo_path: str | None = None) -> Any`
@@ -1101,7 +1102,7 @@
   - `select_category(self, category: str, highlight_key: str | None = None) -> None`
   - `pages(self) -> list[Any]`
   - `done(self, result: int) -> None`
-- `class SettingRowWidget(QFrame)` (L1458)
+- `class SettingRowWidget(QFrame)` (L1488)
   - `__init__(self, spec: SettingSpec, registry: SettingsRegistry, repo_path: str | None = None, parent: QWidget | None = None, on_changed: Callable[[str, Any], None] | None = None, on_stage: Callable[[str, Any, str | None], None] | None = None, value_getter: Callable[[str, str | None], Any] | None = None, is_pending_fn: Callable[[str, str | None], bool] | None = None) -> None`
   - `set_repo_path(self, repo_path: str | None) -> None`
   - `reload_value(self) -> None`
@@ -1109,12 +1110,13 @@
   - `cancel_pending_timer(self) -> None`
   - `flush_pending(self) -> None`
   - `matches_query(self, query: str) -> bool`
-- `class CategorySettingsPage(QWidget)` (L1855)
+- `class CategorySettingsPage(QWidget)` (L1897)
   - `__init__(self, category: str, registry: SettingsRegistry, repo_path: str | None = None, parent: QWidget | None = None, on_setting_changed: Callable[[str, Any], None] | None = None, on_stage: Callable[[str, Any, str | None], None] | None = None, value_getter: Callable[[str, str | None], Any] | None = None, is_pending_fn: Callable[[str, str | None], bool] | None = None) -> None`
   - `set_repo_path(self, repo_path: str | None) -> None`
   - `reload_all(self) -> None`
   - `reload_key(self, key: str) -> None`
   - `apply_theme(self) -> None`
+  - `refresh_font_metrics(self) -> None`
   - `update_dependencies(self) -> None`
   - `filter_rows(self, query: str, modified_only: bool = False, view_tier: SettingTier = SettingTier.ADVANCED) -> int`
 
@@ -1162,7 +1164,7 @@
   - `__init__(self, remote_name: str, provider: str, parent = None)`
   - `update_remote(self, remote_name: str, provider: str) -> None`
 
-### `src/wrench/ui/forge_panel/create_pr_dialog.py` (169 lines)
+### `src/wrench/ui/forge_panel/create_pr_dialog.py` (170 lines)
 - `class CreatePRDialog(QDialog)` (L22)
   - **Signals:** `pr_created = Signal(object)`
   - `__init__(self, adapter: ForgeAdapter, owner: str, repo: str, branches: list[str], current_branch: str, default_target_branch: str = 'main', parent = None)`
@@ -1182,7 +1184,7 @@
   - `__init__(self, tooltip_html: str, parent: QWidget | None = None) -> None`
   - `set_tooltip_html(self, html: str) -> None`
 
-### `src/wrench/ui/forge_panel/review_dialog.py` (157 lines)
+### `src/wrench/ui/forge_panel/review_dialog.py` (158 lines)
 - `class SubmitReviewDialog(QDialog)` (L19)
   - **Signals:** `review_submitted = Signal()`
   - `__init__(self, adapter: ForgeAdapter, owner: str, repo: str, pr_number: int, parent = None)`
@@ -1219,8 +1221,8 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
 
-### `src/wrench/ui/main_window.py` (4553 lines)
-- `class MainWindow(QMainWindow)` (L287)
+### `src/wrench/ui/main_window.py` (4709 lines)
+- `class MainWindow(QMainWindow)` (L289)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
   - `restart_snapshot_timer(self) -> None`
@@ -1258,17 +1260,17 @@
   - `refresh_if_visible(self) -> None`
   - `refresh(self) -> None`
 
-### `src/wrench/ui/tabs/changes_tab.py` (1956 lines)
-- `class FileListItemWidget(QWidget)` (L79)
+### `src/wrench/ui/tabs/changes_tab.py` (1981 lines)
+- `class FileListItemWidget(QWidget)` (L95)
   - **Signals:** `checked_changed = Signal(bool)`
   - `__init__(self, path: str, change_type: str, checked: bool = True, parent: QWidget | None = None, is_dark: bool | None = None)`
   - `refresh_theme(self) -> None`
   - `is_checked(self) -> bool`
   - `set_checked(self, checked: bool, emit_signal: bool = False) -> None`
-- `class SelectAllCheckBox(QCheckBox)` (L181)
+- `class SelectAllCheckBox(QCheckBox)` (L197)
   - `nextCheckState(self) -> None`
-- `class ChangedFilesList(QListWidget)` (L195)
-- `class ChangesTab(QWidget)` (L217)
+- `class ChangedFilesList(QListWidget)` (L211)
+- `class ChangesTab(QWidget)` (L233)
   - **Signals:** `repo_changed = Signal(str); state_changed = Signal(); open_repo_dialog_requested = Signal(); clone_repo_dialog_requested = Signal(); resolve_conflicts_requested = Signal(); forge_accounts_requested = Signal(); link_repo_requested = Signal(str)`
   - `__init__(self, conn: Any, parent: QWidget | None = None)`
   - `load_repos(self, select_path: str | None = None, *, auto_open: bool = True, opened_repo: RepoHandle | None = None) -> None`
@@ -1299,12 +1301,12 @@
   - `restore_splitter_state(self, hex_str: str) -> None`
   - `refresh_theme(self) -> None`
 
-### `src/wrench/ui/tabs/issue_detail_tab.py` (223 lines)
+### `src/wrench/ui/tabs/issue_detail_tab.py` (224 lines)
 - `class IssueDetailTab(QWidget)` (L30)
   - `__init__(self, repo_path: str, remote_name: str, issue_id: str, parent = None)`
   - `set_active_repository(self, active_path: str) -> None`
 
-### `src/wrench/ui/tabs/issue_list_tab.py` (443 lines)
+### `src/wrench/ui/tabs/issue_list_tab.py` (444 lines)
 - `class IssueStateDelegate(QStyledItemDelegate)` (L45)
 - `class IssueTableModel(QAbstractTableModel)` (L57)
   - `__init__(self, parent = None)`
@@ -1318,13 +1320,13 @@
   - `load_issues(self, bypass_cache: bool = False) -> None`
   - `set_active_repository(self, active_path: str) -> None`
 
-### `src/wrench/ui/tabs/pr_detail_tab.py` (338 lines)
+### `src/wrench/ui/tabs/pr_detail_tab.py` (340 lines)
 - `class PRDetailTab(QWidget)` (L33)
   - **Signals:** `branch_checkout_requested = Signal(str)`
   - `__init__(self, repo_path: str, remote_name: str, pr_id: str, parent = None)`
   - `set_active_repository(self, active_path: str) -> None`
 
-### `src/wrench/ui/tabs/pr_list_tab.py` (492 lines)
+### `src/wrench/ui/tabs/pr_list_tab.py` (493 lines)
 - `class PRStateDelegate(QStyledItemDelegate)` (L47)
 - `class PRTableModel(QAbstractTableModel)` (L59)
   - `__init__(self, parent = None)`
@@ -1392,41 +1394,43 @@
   - `set_tab_label(self, index: int, label: str) -> None`
   - `refresh_theme(self) -> None`
 
-### `src/wrench/ui/theme.py` (1259 lines)
+### `src/wrench/ui/theme.py` (1314 lines)
 - `def is_dark_theme(widget_or_palette: QWidget | QPalette | None = None) -> bool` (L26)
 - `def create_pastel_light_palette() -> QPalette` (L133)
 - `def create_pastel_dark_palette() -> QPalette` (L156)
 - `def build_catppuccin_palette(theme_name: str = 'mocha') -> QPalette` (L179)
-- `def get_global_catppuccin_qss(theme_name: str = 'mocha') -> str` (L239)
-- `def normalize_theme_mode(mode: str | None, *, target: str = 'canonical') -> str` (L372)
-- `def repolish_widget(widget: QWidget | None) -> None` (L380)
-- `def apply_theme(app: QApplication, mode: str) -> None` (L397)
-- `def get_badge_colors(change_type: str, is_dark: bool) -> tuple[str, str]` (L573)
-- `def get_graph_lane_color(index: int, is_dark: bool) -> str` (L651)
-- `def get_graph_lane_qcolor(index: int, is_dark: bool) -> QColor` (L657)
-- `def get_ref_badge_color(kind: str, is_dark: bool) -> str` (L678)
-- `def get_ref_badge_qcolor(kind: str, is_dark: bool) -> QColor` (L684)
-- `def get_banner_style(level: str, is_dark: bool) -> dict[str, str]` (L707)
-- `def get_remote_badge_colors(is_dark: bool) -> tuple[str, str]` (L743)
-- `def get_info_popover_style(is_dark: bool) -> str` (L769)
-- `def get_merge_mode_color(mode: str, is_dark: bool) -> str` (L789)
-- `def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str` (L851)
-- `def get_icon_button_style(is_dark: bool, *, rounded: bool = False) -> str` (L885)
-- `def get_status_pill_style(kind: str, is_dark: bool) -> dict[str, str]` (L914)
-- `def get_tree_widget_qss(is_dark: bool) -> str` (L944)
-- `def get_settings_badge_qss(is_dark: bool) -> str` (L963)
-- `def get_signature_badge_qss(state: str, is_dark: bool) -> str` (L988)
-- `def get_worktree_status_color(kind: str, is_dark: bool) -> str` (L1011)
-- `def get_remote_status_color(is_reachable: bool | None, is_dark: bool) -> QColor` (L1054)
-- `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1097)
-- `def get_avatar_fg_color(is_dark: bool) -> str` (L1104)
-- `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1140)
-- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1177)
-- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1219)
-- `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1235)
-- `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1250)
+- `def get_current_font_size_pt() -> int` (L242)
+- `def scaled_font_pt(delta: int = 0, *, minimum: int = 8) -> int` (L247)
+- `def get_global_catppuccin_qss(theme_name: str = 'mocha', font_size_pt: int | None = None) -> str` (L252)
+- `def normalize_theme_mode(mode: str | None, *, target: str = 'canonical') -> str` (L394)
+- `def repolish_widget(widget: QWidget | None) -> None` (L402)
+- `def apply_theme(app: QApplication, mode: str, *, font_size_pt: int | None = None) -> None` (L420)
+- `def get_badge_colors(change_type: str, is_dark: bool) -> tuple[str, str]` (L627)
+- `def get_graph_lane_color(index: int, is_dark: bool) -> str` (L705)
+- `def get_graph_lane_qcolor(index: int, is_dark: bool) -> QColor` (L711)
+- `def get_ref_badge_color(kind: str, is_dark: bool) -> str` (L732)
+- `def get_ref_badge_qcolor(kind: str, is_dark: bool) -> QColor` (L738)
+- `def get_banner_style(level: str, is_dark: bool) -> dict[str, str]` (L761)
+- `def get_remote_badge_colors(is_dark: bool) -> tuple[str, str]` (L797)
+- `def get_info_popover_style(is_dark: bool) -> str` (L823)
+- `def get_merge_mode_color(mode: str, is_dark: bool) -> str` (L843)
+- `def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str` (L905)
+- `def get_icon_button_style(is_dark: bool, *, rounded: bool = False) -> str` (L939)
+- `def get_status_pill_style(kind: str, is_dark: bool) -> dict[str, str]` (L968)
+- `def get_tree_widget_qss(is_dark: bool) -> str` (L998)
+- `def get_settings_badge_qss(is_dark: bool) -> str` (L1017)
+- `def get_signature_badge_qss(state: str, is_dark: bool) -> str` (L1043)
+- `def get_worktree_status_color(kind: str, is_dark: bool) -> str` (L1066)
+- `def get_remote_status_color(is_reachable: bool | None, is_dark: bool) -> QColor` (L1109)
+- `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1152)
+- `def get_avatar_fg_color(is_dark: bool) -> str` (L1159)
+- `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1195)
+- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1232)
+- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1274)
+- `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1290)
+- `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1305)
 
-### `src/wrench/ui/widgets/activity_log.py` (520 lines)
+### `src/wrench/ui/widgets/activity_log.py` (555 lines)
 - `@dataclass class LogEntry` (L42)
   - **Fields:** `text: str; level: str; timestamp: float = field(default_factory=time.time)`
   - `time_str(self) -> str`
@@ -1437,10 +1441,13 @@
   - `set_maxlen(self, maxlen: int) -> None`
   - `post(self, text: str, level: str = 'info') -> None`
 - `class ActivityLogBar(QWidget)` (L96)
-  - **Signals:** `toggled = Signal(bool)`
+  - **Signals:** `toggled = Signal(bool); height_changed = Signal(int); height_committed = Signal(int)`
   - `__init__(self, model: ActivityLogModel, parent: QWidget | None = None)`
   - `set_shortcut_enabled(self, enabled: bool) -> None`
-  - `set_preferred_height(self, height_px: int, *, persist: bool = False) -> None`
+  - `set_splitter_embedded(self, embedded: bool) -> None`
+  - `collapsed_bar_height(self) -> int`
+  - `expanded_chrome_height(self) -> int`
+  - `set_preferred_height(self, height_px: int, *, persist: bool = False, emit_signal: bool = False, resize_widget: bool = True) -> None`
   - `clear_log(self) -> None`
   - `toggle_maximize(self) -> None`
   - `flush_pending_height_save(self) -> None`
@@ -1481,7 +1488,7 @@
   - `set_command(self, command: str | Sequence[str]) -> None`
   - `preview_text(self) -> str`
 
-### `src/wrench/ui/widgets/context_header_bar.py` (1049 lines)
+### `src/wrench/ui/widgets/context_header_bar.py` (1051 lines)
 - `class RepoContextCell(QFrame)` (L60)
   - **Signals:** `clicked = Signal()`
   - `__init__(self, parent: QWidget | None = None) -> None`
@@ -1518,7 +1525,7 @@
   - `__init__(self, parent: QWidget | None = None) -> None`
   - `saved_height(self) -> int`
   - `set_splitter_embedded(self, embedded: bool) -> None`
-  - `set_preferred_height(self, height_px: int, *, persist: bool = False, emit_signal: bool = False) -> None`
+  - `set_preferred_height(self, height_px: int, *, persist: bool = False, emit_signal: bool = False, resize_widget: bool = True) -> None`
   - `toggle_maximize(self) -> None`
   - `flush_pending_height_save(self) -> None`
   - `is_expanded(self) -> bool`
@@ -1553,7 +1560,7 @@
   - `popup_below(self, anchor_widget: QWidget | None = None) -> None`
   - `apply_theme(self) -> None`
 
-### `src/wrench/ui/widgets/worktree_panel.py` (542 lines)
+### `src/wrench/ui/widgets/worktree_panel.py` (547 lines)
 - `class SuppressTextDelegate(QStyledItemDelegate)` (L35)
 - `class WorktreeCardWidget(QFrame)` (L44)
   - `__init__(self, wt: WorktreeInfo, on_open: Any, on_lock: Any = None, on_unlock: Any = None, on_remove: Any = None, parent: QWidget | None = None) -> None`
@@ -1564,21 +1571,21 @@
   - `tab_activated(self) -> None`
   - `refresh(self) -> None`
 
-### `src/wrench/ui/workers.py` (253 lines)
-- `def set_activity_log(log: Any) -> None` (L21)
-- `def clear_activity_log(expected_log: Any = None) -> None` (L27)
-- `class GitOperationWorker(QObject)` (L102)
+### `src/wrench/ui/workers.py` (258 lines)
+- `def set_activity_log(log: Any) -> None` (L23)
+- `def clear_activity_log(expected_log: Any = None) -> None` (L29)
+- `class GitOperationWorker(QObject)` (L104)
   - **Signals:** `finished = Signal(object); failed = Signal(Exception); progress = Signal(int)`
   - `__init__(self, fn: Callable[..., Any], *args: Any, cancel_event: threading.Event | None = None, **kwargs: Any)`
   - `run(self) -> None`
-- `class WorkerThread(threading.Thread)` (L141)
+- `class WorkerThread(threading.Thread)` (L143)
   - `__init__(self, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any], op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None)`
   - `run(self) -> None`
   - `isRunning(self) -> bool`
   - `wait(self, timeout: float | None = None) -> bool`
   - `quit(self) -> None`
-- `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L220)
-- `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L230)
+- `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L225)
+- `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L235)
 
 ### `src/wrench/watcher/inotify_watcher.py` (758 lines)
 - `def stop_all_active_watchers() -> None` (L245)

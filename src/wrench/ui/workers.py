@@ -13,6 +13,8 @@ from typing import Any, Callable
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
 
+from wrench.core.security_sanitizer import redact_secrets
+
 logger = logging.getLogger(__name__)
 
 _activity_log: Any = None
@@ -194,7 +196,10 @@ class WorkerThread(threading.Thread):
                 dispatcher.dispatch_finished.emit(self.on_finished, result)
         except Exception as e:
             if self._op_name:
-                _post_activity(f"Failed: {type(e).__name__}", level="error")
+                _post_activity(
+                    redact_secrets(f"Failed: {self._op_name} ({type(e).__name__})"),
+                    level="error",
+                )
             if self.on_failed:
                 dispatcher.dispatch_failed.emit(self.on_failed, e)
             else:

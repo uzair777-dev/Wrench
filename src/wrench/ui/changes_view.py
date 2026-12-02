@@ -44,6 +44,7 @@ from wrench.ui.theme import (
     SECONDARY_TEXT,
     get_secondary_button_style,
     is_dark_theme,
+    scaled_font_pt,
 )
 
 logger = logging.getLogger(__name__)
@@ -167,16 +168,18 @@ class _LaunchpadActionCard(QFrame):
                 f"border-radius: 8px; }}"
             )
             self._title_lbl.setStyleSheet(
-                f"font-size: 13px; font-weight: bold; color: {title_color}; background: transparent; border: none;"
+                f"font-size: {scaled_font_pt(2)}pt; font-weight: bold; color: {title_color}; "
+                f"background: transparent; border: none;"
             )
             self._sub_lbl.setStyleSheet(
-                f"font-size: 11px; color: {sub_color}; background: transparent; border: none;"
+                f"font-size: {scaled_font_pt(0)}pt; color: {sub_color}; "
+                f"background: transparent; border: none;"
             )
             if self._shortcut_lbl:
                 kbd_bg = LAUNCHPAD_KBD_BG_DARK if dark else LAUNCHPAD_KBD_BG_LIGHT
                 kbd_fg = LAUNCHPAD_KBD_TEXT_DARK if dark else LAUNCHPAD_KBD_TEXT_LIGHT
                 self._shortcut_lbl.setStyleSheet(
-                    f"font-size: 10px; font-family: monospace; color: {kbd_fg}; "
+                    f"font-size: {scaled_font_pt(-1)}pt; font-family: monospace; color: {kbd_fg}; "
                     f"background-color: {kbd_bg}; padding: 2px 6px; border-radius: 4px; border: none;"
                 )
 
@@ -218,8 +221,8 @@ class ZeroChangesLaunchpadWidget(QWidget):
 
     def _init_ui(self) -> None:
         outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(20, 24, 20, 24)
-        outer_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        outer_layout.setContentsMargins(12, 8, 12, 8)
+        outer_layout.setSpacing(0)
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -228,9 +231,9 @@ class ZeroChangesLaunchpadWidget(QWidget):
 
         content = QWidget(scroll)
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(14)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(12)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
         # 1. Header with large check icon
         self._header_icon = QLabel(content)
@@ -391,14 +394,16 @@ class ZeroChangesLaunchpadWidget(QWidget):
             quote_color = SECONDARY_TEXT["dark" if dark else "light"]
 
             self._title_lbl.setStyleSheet(
-                f"font-size: 20px; font-weight: bold; color: {title_color};"
+                f"font-size: {scaled_font_pt(8)}pt; font-weight: bold; color: {title_color};"
             )
-            self._subtitle_lbl.setStyleSheet(f"font-size: 12px; color: {sub_color};")
+            self._subtitle_lbl.setStyleSheet(
+                f"font-size: {scaled_font_pt(1)}pt; color: {sub_color};"
+            )
             self._quote_lbl.setStyleSheet(
-                f"font-size: 11px; font-style: italic; color: {quote_color};"
+                f"font-size: {scaled_font_pt(0)}pt; font-style: italic; color: {quote_color};"
             )
             self._quote_author_lbl.setStyleSheet(
-                f"font-size: 10px; font-weight: bold; color: {quote_color};"
+                f"font-size: {scaled_font_pt(-1)}pt; font-weight: bold; color: {quote_color};"
             )
 
             check_color = DIFF_ADD_BAR

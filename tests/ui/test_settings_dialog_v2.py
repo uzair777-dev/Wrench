@@ -591,3 +591,42 @@ def test_v2_row_reset_stages_change_until_apply(main_window):
     assert lane_row.lbl_pending.isVisible() is False
     assert main_window._restart_requested is False
     dlg.close()
+
+
+def test_live_font_size_change_updates_children_and_prevents_dialog_clipping(main_window, app):
+    from wrench.ui.theme import apply_theme
+
+    orig_font = app.font()
+    dlg = SettingsDialog(main_window=main_window, parent=main_window, v1_compat=False)
+    try:
+        dlg.view_mode_combo.setCurrentIndex(1)
+        dlg.show()
+        app.processEvents()
+
+        font_row = _find_row(dlg, "General & UI", "ui.font_size_pt")
+        font_row.spin_control.setValue(14)
+        dlg.btn_apply.click()
+        app.processEvents()
+
+        # 1. Live font propagation across MainWindow children and SettingsDialog without restart
+        assert main_window._restart_requested is False
+        assert app.font().pointSize() == 14
+        assert main_window.changes_tab.font().pointSize() == 14
+        assert main_window.changes_tab.commit_msg_input.font().pointSize() == 14
+        assert main_window.context_header_bar.font().pointSize() == 14
+        assert dlg.font().pointSize() == 14
+
+        # 2. Left nav list fits category labels and General & UI has no horizontal overflow
+        page = dlg._get_or_create_category_page("General & UI")
+        app.processEvents()
+        assert dlg.nav_list.width() >= dlg.nav_list.sizeHintForColumn(0)
+        assert page.scroll_area.horizontalScrollBar().maximum() == 0
+        vp_w = page.scroll_area.viewport().width()
+        for row in page.row_widgets:
+            if not row.isHidden():
+                assert row.minimumSizeHint().width() <= vp_w
+                assert row.width() <= vp_w
+    finally:
+        dlg.close()
+        app.setFont(orig_font)
+        apply_theme(app, "auto")

@@ -150,6 +150,7 @@ class CreatePRDialog(QDialog):
                 target_branch=target,
                 description=desc,
             ),
+            op_name="Create Pull Request",
             on_finished=self._on_success,
             on_failed=self._on_failure,
         )

@@ -373,6 +373,7 @@ class PRListTab(QWidget):
 
         run_in_background(
             fn=lambda: adapter.list_pull_requests(owner, repo, state=state_str),
+            op_name=f"Load Pull Requests ({owner}/{repo})",
             on_finished=lambda prs: self._on_prs_loaded(prs, gen_id, cache_key),
             on_failed=lambda exc: self._on_prs_failed(exc, gen_id),
         )

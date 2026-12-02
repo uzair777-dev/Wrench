@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import shiboken6
 from PySide6.QtCore import QEvent, Qt, QTimer, Slot
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
+from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QVBoxLayout,
@@ -64,6 +65,7 @@ from wrench.ui.theme import (
     get_secondary_button_style,
     get_settings_badge_qss,
     is_dark_theme,
+    scaled_font_pt,
 )
 
 if TYPE_CHECKING:
@@ -773,8 +775,22 @@ class SettingsDialog(QDialog):
     def _init_v2_ui(self) -> None:
 
         self.setWindowTitle(self.tr("Preferences"))
-        self.setMinimumSize(920, 640)
-        self.resize(960, 680)
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            # Headless offscreen platforms often report 800x600; allow 960x680 there while
+            # fitting comfortably inside real smaller desktop screens (>= 1024px wide).
+            eff_w = max(960, avail.width()) if avail.width() <= 800 else avail.width()
+            eff_h = max(680, avail.height()) if avail.height() <= 600 else avail.height()
+            min_w = min(840, max(680, eff_w - 48))
+            min_h = min(560, max(460, eff_h - 48))
+            init_w = min(1040, max(min_w, int(eff_w * 0.72)))
+            init_h = min(700, max(min_h, int(eff_h * 0.78)))
+            self.setMinimumSize(min_w, min_h)
+            self.resize(init_w, init_h)
+        else:
+            self.setMinimumSize(840, 560)
+            self.resize(960, 680)
 
         conn = getattr(self.main_window, "_conn", None) if self.main_window else None
         self.registry = get_settings_registry(conn)
@@ -879,10 +895,11 @@ class SettingsDialog(QDialog):
         middle_layout.setSpacing(12)
 
         self.nav_list = QListWidget(self)
-        self.nav_list.setFixedWidth(200)
+        self.nav_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav_list.setAccessibleName(self.tr("Preferences Categories"))
         for cat in self.categories:
             self.nav_list.addItem(cat)
+        self.refresh_font_metrics()
         middle_layout.addWidget(self.nav_list)
 
         self.page_stack = QStackedWidget(self)
@@ -1091,6 +1108,18 @@ class SettingsDialog(QDialog):
                         page.preview_strip.update()
         finally:
             self._applying_theme = False
+        self.refresh_font_metrics()
+
+    def refresh_font_metrics(self) -> None:
+        """Recompute nav width and category row wrapping for active font scale."""
+        if self.v1_compat or not shiboken6.isValid(self) or not hasattr(self, "nav_list"):
+            return
+        col_w = self.nav_list.sizeHintForColumn(0)
+        nav_w = max(210, min(340, (col_w if col_w > 0 else 190) + 32))
+        self.nav_list.setFixedWidth(nav_w)
+        for page in getattr(self, "_category_pages", {}).values():
+            if shiboken6.isValid(page):
+                page.refresh_font_metrics()
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
@@ -1453,6 +1482,7 @@ class SettingsDialog(QDialog):
                 page.reload_all()
             self._refresh_nav_list(preserve_selection=True)
             self._update_apply_button_state()
+            self.refresh_font_metrics()
 
 
 class SettingRowWidget(QFrame):
@@ -1497,25 +1527,26 @@ class SettingRowWidget(QFrame):
 
     def _init_ui(self) -> None:
         self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setMinimumWidth(0)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(12)
 
-        # Left: text info
+        # Left: text info (word-wrapped & key on metadata row so row never overflows horizontally)
         text_layout = QVBoxLayout()
         text_layout.setSpacing(2)
 
         header_layout = QHBoxLayout()
-        header_layout.setSpacing(8)
+        header_layout.setSpacing(6)
 
         self.lbl_title = QLabel(self.spec.label, self)
+        self.lbl_title.setWordWrap(True)
+        self.lbl_title.setMinimumWidth(0)
+        self.lbl_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         font = self.lbl_title.font()
         font.setBold(True)
         self.lbl_title.setFont(font)
-        header_layout.addWidget(self.lbl_title)
-
-        self.lbl_key = QLabel(f"({self.spec.key})", self)
-        header_layout.addWidget(self.lbl_key)
+        header_layout.addWidget(self.lbl_title, 1)
 
         self.lbl_override = QLabel(self.tr("Repo Override"), self)
         self.lbl_override.setVisible(False)
@@ -1533,13 +1564,19 @@ class SettingRowWidget(QFrame):
         self.lbl_pending.setToolTip(self.tr("Unapplied change — click Apply Changes to save"))
         header_layout.addWidget(self.lbl_pending)
 
-        header_layout.addStretch()
-
         text_layout.addLayout(header_layout)
+
+        self.lbl_key = QLabel(f"({self.spec.key})", self)
+        self.lbl_key.setWordWrap(True)
+        self.lbl_key.setMinimumWidth(0)
+        self.lbl_key.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        text_layout.addWidget(self.lbl_key)
 
         self.lbl_desc = QLabel(self.spec.description, self)
         self.lbl_desc.setWordWrap(True)
-        self.lbl_desc.setStyleSheet("font-size: 12px;")
+        self.lbl_desc.setMinimumWidth(0)
+        self.lbl_desc.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.lbl_desc.setStyleSheet(f"font-size: {scaled_font_pt(0)}pt;")
         text_layout.addWidget(self.lbl_desc)
 
         layout.addLayout(text_layout, 1)
@@ -1569,6 +1606,10 @@ class SettingRowWidget(QFrame):
 
         elif self.spec.setting_type == SettingType.CHOICE:
             self.combo_control = QComboBox(self)
+            self.combo_control.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            self.combo_control.setMinimumContentsLength(10)
             for ch in self.spec.choices:
                 self.combo_control.addItem(ch, ch)
             self.combo_control.currentIndexChanged.connect(self._on_choice_changed)
@@ -1608,17 +1649,18 @@ class SettingRowWidget(QFrame):
             return
         is_dark = is_dark_theme(self)
         muted = SECONDARY_TEXT["dark" if is_dark else "light"]
-        self.lbl_key.setStyleSheet(f"color: {muted}; font-size: 11px;")
+        self.lbl_key.setStyleSheet(f"color: {muted}; font-size: {scaled_font_pt(-1)}pt;")
+        self.lbl_desc.setStyleSheet(f"font-size: {scaled_font_pt(0)}pt;")
         self.lbl_override.setStyleSheet(get_settings_badge_qss(is_dark))
         warn = get_banner_style("warning", is_dark)
         self.lbl_restart.setStyleSheet(
-            f"QLabel {{ font-size: 11px; color: {warn['fg']}; "
+            f"QLabel {{ font-size: {scaled_font_pt(-1)}pt; color: {warn['fg']}; "
             f"background-color: {warn['bg']}; border: 1px solid {warn['border']}; "
             f"padding: 2px 6px; border-radius: 4px; }}"
         )
         info = get_banner_style("info", is_dark)
         self.lbl_pending.setStyleSheet(
-            f"QLabel {{ font-size: 11px; font-weight: bold; color: {info['fg']}; "
+            f"QLabel {{ font-size: {scaled_font_pt(-1)}pt; font-weight: bold; color: {info['fg']}; "
             f"background-color: {info['bg']}; border: 1px solid {info['border']}; "
             f"padding: 2px 6px; border-radius: 4px; }}"
         )
@@ -1879,6 +1921,7 @@ class CategorySettingsPage(QWidget):
         self._init_ui()
 
     def _init_ui(self) -> None:
+        self.setMinimumWidth(0)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(8)
@@ -1886,17 +1929,20 @@ class CategorySettingsPage(QWidget):
         # Header with Category Name
         self.header_label = QLabel(self.category, self)
         font = self.header_label.font()
-        font.setPointSize(14)
+        font.setPointSize(scaled_font_pt(3))
         font.setBold(True)
         self.header_label.setFont(font)
         main_layout.addWidget(self.header_label)
 
-        # Scroll area for rows
+        # Scroll area for rows (never horizontally overflow or clip left edges)
         self.scroll_area = QScrollArea(self)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll_area.setMinimumWidth(0)
 
         container = QWidget()
+        container.setMinimumWidth(0)
         self.container_layout = QVBoxLayout(container)
         self.container_layout.setContentsMargins(4, 4, 4, 4)
         self.container_layout.setSpacing(6)
@@ -1954,6 +2000,7 @@ class CategorySettingsPage(QWidget):
     def apply_theme(self) -> None:
         if not shiboken6.isValid(self):
             return
+        self.refresh_font_metrics()
         _repolish_widget(self)
         _repolish_widget(getattr(self, "header_label", None))
         if hasattr(self, "scroll_area") and shiboken6.isValid(self.scroll_area):
@@ -1962,6 +2009,23 @@ class CategorySettingsPage(QWidget):
         for row in self.row_widgets:
             if shiboken6.isValid(row):
                 row._apply_theme()
+
+    def refresh_font_metrics(self) -> None:
+        if not shiboken6.isValid(self):
+            return
+        if hasattr(self, "header_label") and shiboken6.isValid(self.header_label):
+            hf = self.header_label.font()
+            hf.setPointSize(scaled_font_pt(3))
+            hf.setBold(True)
+            self.header_label.setFont(hf)
+        for row in self.row_widgets:
+            if shiboken6.isValid(row):
+                row._apply_theme()
+                row.updateGeometry()
+        if hasattr(self, "scroll_area") and shiboken6.isValid(self.scroll_area):
+            w = self.scroll_area.widget()
+            if w is not None:
+                w.updateGeometry()
 
     def update_dependencies(self) -> None:
         for row in self.row_widgets:

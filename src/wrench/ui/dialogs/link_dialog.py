@@ -323,7 +323,11 @@ class LinkRepoDialog(QDialog):
 
                                 get_avatar_loader().get_avatar(av_url, name_or_email=lbl, size=32)
 
-                    run_in_background(fn=_align_identity, on_finished=_on_align_done)
+                    run_in_background(
+                        fn=_align_identity,
+                        op_name="Align Git identity",
+                        on_finished=_on_align_done,
+                    )
         finally:
             if should_close and conn:
                 conn.close()

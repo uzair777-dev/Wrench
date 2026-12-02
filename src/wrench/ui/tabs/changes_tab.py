@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QSplitter,
     QTextEdit,
@@ -65,6 +66,7 @@ from wrench.ui.theme import (
     get_banner_style,
     get_icon_button_style,
     is_dark_theme,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.avatar import get_avatar_loader
 from wrench.ui.widgets.branch_switcher import BranchSwitcherWidget
@@ -73,6 +75,20 @@ from wrench.ui.workers import run_in_background
 logger = logging.getLogger(__name__)
 
 _HIGH_FILE_COUNT_THRESHOLD = 500
+
+
+class _CompactCommitDescEdit(QTextEdit):
+    """QTextEdit with compact 52px preferred height instead of Qt's 192px default."""
+
+    def sizeHint(self) -> QSize:
+        base = super().sizeHint()
+        return QSize(base.width(), 52)
+
+    def minimumSizeHint(self) -> QSize:
+        base = super().minimumSizeHint()
+        return QSize(min(base.width(), 120), 40)
+
+
 _BADGE_QSS_CACHE: dict[tuple[str, bool], str] = {}
 
 
@@ -407,7 +423,7 @@ class ChangesTab(QWidget):
         left_layout.addWidget(self.files_list, 1)
 
         # Commit section (fixed vertical policy prevents controls from overlapping on tight splits)
-        commit_group = QGroupBox("", self)
+        commit_group = QGroupBox("", left_widget)
         commit_group.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         commit_group.setStyleSheet(
             f"QGroupBox {{ border: none; border-top: 1px solid {CONTEXT_BAR_BORDER_DARK}; margin-top: 2px; padding-top: 2px; }}"
@@ -438,11 +454,11 @@ class ChangesTab(QWidget):
         msg_row.addWidget(self.commit_msg_input, 1)
         commit_layout.addLayout(msg_row)
 
-        # Description text edit (compact lower bound prevents overlap under tight windows)
-        self.commit_desc_input = QTextEdit(commit_group)
+        # Description text edit (compact sizeHint prevents vertical crowding on tight splits)
+        self.commit_desc_input = _CompactCommitDescEdit(commit_group)
         self.commit_desc_input.setPlaceholderText(self.tr("Description (optional)"))
-        self.commit_desc_input.setMinimumHeight(32)
-        self.commit_desc_input.setMaximumHeight(64)
+        self.commit_desc_input.setMinimumHeight(40)
+        self.commit_desc_input.setMaximumHeight(68)
         self.commit_desc_input.setAccessibleName(self.tr("Commit description"))
         self.commit_desc_input.textChanged.connect(self._on_commit_text_changed)
         commit_layout.addWidget(self.commit_desc_input)
@@ -464,9 +480,16 @@ class ChangesTab(QWidget):
         self.commit_btn.clicked.connect(self._on_commit_clicked)
         commit_layout.addWidget(self.commit_btn)
 
-        left_widget.setMinimumWidth(240)
+        left_widget.setMinimumWidth(0)
         left_layout.addWidget(commit_group)
-        self.splitter.addWidget(left_widget)
+        self.left_scroll_area = QScrollArea(self)
+        self.left_scroll_area.setWidgetResizable(True)
+        self.left_scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.left_scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.left_scroll_area.setMinimumWidth(240)
+        self.left_scroll_area.setMinimumHeight(100)
+        self.left_scroll_area.setWidget(left_widget)
+        self.splitter.addWidget(self.left_scroll_area)
 
         # -------------------------------------------------------------
         # Right Column (Diff View + Empty States)
@@ -874,18 +897,20 @@ class ChangesTab(QWidget):
         # Re-apply palette-based styles on secondary labels
         if hasattr(self, "files_count_label"):
             self.files_count_label.setStyleSheet(
-                "font-size: 11px; color: palette(placeholder-text);"
+                f"font-size: {scaled_font_pt(-1)}pt; color: palette(placeholder-text);"
             )
         if hasattr(self, "clean_title"):
             self.clean_title.setStyleSheet(
-                "font-size: 16px; font-weight: bold; color: palette(placeholder-text);"
+                f"font-size: {scaled_font_pt(4)}pt; font-weight: bold; color: palette(placeholder-text);"
             )
         if hasattr(self, "clean_quote"):
             self.clean_quote.setStyleSheet(
-                "font-size: 12px; font-style: italic; color: palette(placeholder-text);"
+                f"font-size: {scaled_font_pt(1)}pt; font-style: italic; color: palette(placeholder-text);"
             )
         if hasattr(self, "clean_author"):
-            self.clean_author.setStyleSheet("font-size: 11px; color: palette(placeholder-text);")
+            self.clean_author.setStyleSheet(
+                f"font-size: {scaled_font_pt(-1)}pt; color: palette(placeholder-text);"
+            )
 
     def _on_conflict_btn_clicked(self) -> None:
         if not self._current_status:

@@ -236,10 +236,27 @@ def build_catppuccin_palette(theme_name: str = "mocha") -> QPalette:
     return pal
 
 
-def get_global_catppuccin_qss(theme_name: str = "mocha") -> str:
+_current_font_size_pt: int = 10
+
+
+def get_current_font_size_pt() -> int:
+    """Return active base UI font size in points."""
+    return _current_font_size_pt
+
+
+def scaled_font_pt(delta: int = 0, *, minimum: int = 8) -> int:
+    """Return base UI font size shifted by delta points, clamped to minimum."""
+    return max(minimum, _current_font_size_pt + delta)
+
+
+def get_global_catppuccin_qss(theme_name: str = "mocha", font_size_pt: int | None = None) -> str:
     """Return the global 4-Tier Catppuccin QSS stylesheet (ui-planning.md §6.29.1)."""
     norm = normalize_theme_mode(theme_name, target="legacy")
     is_dark = norm in ("dark", "mocha", "system", "auto")
+    pt = max(
+        8,
+        min(18, int(font_size_pt if font_size_pt is not None else _current_font_size_pt)),
+    )
 
     if is_dark:
         bg_window = "#181825"
@@ -261,6 +278,9 @@ def get_global_catppuccin_qss(theme_name: str = "mocha") -> str:
         scrollbar_hover = "rgba(30, 102, 245, 0.6)"
 
     return f"""
+    QWidget {{
+        font-size: {pt}pt;
+    }}
     QMainWindow, QDialog {{
         background-color: {bg_window};
         color: {fg_text};
@@ -299,7 +319,7 @@ def get_global_catppuccin_qss(theme_name: str = "mocha") -> str:
         border-bottom: 1px solid {border_col};
         border-right: 1px solid {bg_window};
         padding: 6px 10px;
-        font-size: 11px;
+        font-size: {max(8, pt - 1)}pt;
         font-weight: 700;
         text-transform: uppercase;
     }}
@@ -311,12 +331,14 @@ def get_global_catppuccin_qss(theme_name: str = "mocha") -> str:
     QSplitter::handle:hover {{
         background-color: {accent_blue};
     }}
-    QSplitter#workspace_console_splitter::handle:vertical {{
+    QSplitter#workspace_console_splitter::handle:vertical,
+    QSplitter#console_outer_splitter::handle:vertical {{
         background-color: {bg_window};
         border-top: 1px solid {border_col};
         height: 5px;
     }}
-    QSplitter#workspace_console_splitter::handle:vertical:hover {{
+    QSplitter#workspace_console_splitter::handle:vertical:hover,
+    QSplitter#console_outer_splitter::handle:vertical:hover {{
         background-color: {accent_blue};
         border-top: 1px solid {accent_blue};
     }}
@@ -392,11 +414,14 @@ def repolish_widget(widget: QWidget | None) -> None:
 
 
 _last_applied_theme_mode: str | None = None
+_last_applied_font_pt: int | None = None
 
 
-def apply_theme(app: QApplication, mode: str) -> None:
-    """Applies a theme mode ('auto', 'system', 'light', 'dark') to the application."""
-    global _last_applied_theme_mode
+def apply_theme(app: QApplication, mode: str, *, font_size_pt: int | None = None) -> None:
+    """Applies a theme mode ('auto', 'system', 'light', 'dark') and base font size."""
+    global _last_applied_theme_mode, _last_applied_font_pt, _current_font_size_pt
+    if font_size_pt is not None:
+        _current_font_size_pt = max(8, min(18, int(font_size_pt)))
     norm_mode = normalize_theme_mode(mode, target="legacy")
     hints = app.styleHints() if hasattr(app, "styleHints") else None
     if hints is not None:
@@ -462,14 +487,43 @@ def apply_theme(app: QApplication, mode: str) -> None:
                 logger.debug("Skipping deleted child widget during theme apply: %s", exc)
 
     app.setPalette(palette)
+    app_font = app.font()
+    if app_font.pointSize() != _current_font_size_pt:
+        app_font.setPointSize(_current_font_size_pt)
+        app.setFont(app_font)
 
-    global_qss = get_global_catppuccin_qss(norm_mode)
-    if hasattr(app, "setStyleSheet") and global_qss and _last_applied_theme_mode != norm_mode:
+    global_qss = get_global_catppuccin_qss(norm_mode, font_size_pt=_current_font_size_pt)
+    font_changed = _last_applied_font_pt != _current_font_size_pt
+    if (
+        hasattr(app, "setStyleSheet")
+        and global_qss
+        and (_last_applied_theme_mode != norm_mode or font_changed)
+    ):
         try:
             app.setStyleSheet(global_qss)
             _last_applied_theme_mode = norm_mode
+            _last_applied_font_pt = _current_font_size_pt
         except Exception as exc:
             logger.debug("Failed setting global Catppuccin QSS: %s", exc)
+
+    if font_changed:
+        for top_widget in raw_top_widgets:
+            if not shiboken6.isValid(top_widget):
+                continue
+            try:
+                tf = top_widget.font()
+                if tf.pointSize() != _current_font_size_pt:
+                    tf.setPointSize(_current_font_size_pt)
+                    top_widget.setFont(tf)
+                for desc in top_widget.findChildren(QWidget):
+                    if not shiboken6.isValid(desc):
+                        continue
+                    df = desc.font()
+                    if df.pointSize() != _current_font_size_pt:
+                        df.setPointSize(_current_font_size_pt)
+                        desc.setFont(df)
+            except RuntimeError as exc:
+                logger.debug("Skipping font update on deleted widget: %s", exc)
 
     # Set palette on top-level windows and child widgets AFTER applying stylesheet
     # so Qt's QStyleSheetStyle polish doesn't reset child palettes to obsolete cache.
@@ -964,7 +1018,8 @@ def get_settings_badge_qss(is_dark: bool) -> str:
     """Return theme-aware QSS for settings scope badge pills."""
     b = SETTINGS_BADGE_STYLES["dark" if is_dark else "light"]
     return (
-        f"QLabel {{ font-size: 11px; color: {b['fg']}; background-color: {b['bg']}; "
+        f"QLabel {{ font-size: {scaled_font_pt(-1)}pt; color: {b['fg']}; "
+        f"background-color: {b['bg']}; "
         f"border: 1px solid {b['border']}; padding: 2px 6px; border-radius: 4px; }}"
     )
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import pygit2
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QSplitter
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QScrollArea, QSplitter
 
 from wrench.core import engine
 from wrench.storage import db, repo_registry
@@ -592,6 +592,176 @@ def test_console_drawers_block_cap_redaction_settings_dialog_and_flush_on_close(
         assert not win._activity_dock._save_timer.isActive()
         assert reg.get_int("ui.terminal_drawer_height_px") == expected_term_h
         assert reg.get_int("ui.activity_log_height_px") == expected_act_h
+    finally:
+        if not win._is_closing:
+            win.close()
+        conn.close()
+
+
+def test_console_heights_and_open_state_persist_across_restart_and_restore(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """Task 1: Maximize->Restore preserves dragged height; outer splitter + open state persist."""
+    handle = _init_committed_repo(tmp_path / "persist_repo")
+    db_path = tmp_path / "wrench_persist.db"
+    conn1 = sqlite3.connect(db_path)
+    conn1.row_factory = sqlite3.Row
+    db.run_migrations(conn1)
+    repo_registry.add_repo(conn1, str(handle.path), "persist_repo")
+
+    win1 = MainWindow(conn=conn1)
+    try:
+        win1.resize(936, 650)
+        win1.show()
+        qapp.processEvents()
+
+        # 1. Open terminal drawer, drag splitter to 288px, Maximize -> Restore must keep 288px
+        win1._toggle_terminal_drawer()
+        qapp.processEvents()
+        total_h = win1.workspace_console_splitter.height()
+        win1.workspace_console_splitter.setSizes([total_h - 288 - 5, 288])
+        win1._on_workspace_console_splitter_moved(0, 1)
+        qapp.processEvents()
+        assert win1.terminal_drawer.height() == 288
+        assert win1.terminal_drawer.saved_height == 288
+
+        win1.terminal_drawer.maximize_btn.click()
+        qapp.processEvents()
+        assert win1.terminal_drawer._is_maximized is True
+        win1.terminal_drawer.maximize_btn.click()
+        qapp.processEvents()
+        assert win1.terminal_drawer._is_maximized is False
+        assert win1.terminal_drawer.height() == 288
+
+        # 2. Expand ActivityLogBar & drag outer splitter so scrollback visually grows to >= 200px
+        assert hasattr(win1, "console_outer_splitter")
+        assert isinstance(win1.console_outer_splitter, QSplitter)
+        win1._on_toggle_activity_dock()
+        qapp.processEvents()
+        outer_h = win1.console_outer_splitter.height()
+        target_act_pane_h = 200 + win1._activity_dock.expanded_chrome_height()
+        win1.console_outer_splitter.setSizes([outer_h - target_act_pane_h - 5, target_act_pane_h])
+        win1._on_console_outer_splitter_moved(0, 1)
+        qapp.processEvents()
+        assert win1._activity_dock.scrollback.height() >= 195
+        saved_act_h = win1._activity_dock._saved_height
+        assert saved_act_h >= 195
+
+        # Shrink terminal to fit cleanly in 936x650 above 160px floor and close immediately
+        w_h = win1.workspace_console_splitter.height()
+        win1.workspace_console_splitter.setSizes([w_h - 145 - 5, 145])
+        win1._on_workspace_console_splitter_moved(0, 1)
+        qapp.processEvents()
+        assert win1.terminal_drawer.height() == 145
+        assert not win1.changes_tab.has_unsaved_commit_text()
+        win1.close()
+    finally:
+        if not win1._is_closing:
+            win1.close()
+        conn1.close()
+
+    # 3. Relaunch win2: open state AND exact heights must auto-restore
+    conn2 = sqlite3.connect(db_path)
+    conn2.row_factory = sqlite3.Row
+    win2 = MainWindow(conn=conn2)
+    try:
+        win2.show()
+        qapp.processEvents()
+        qapp.processEvents()
+        assert win2._settings_registry.get_int("ui.terminal_drawer_height_px") == 145
+        assert win2._settings_registry.get_int("ui.activity_log_height_px") == saved_act_h
+        assert win2.terminal_drawer.isVisible() is True
+        assert win2._activity_dock._expanded is True
+        assert abs(win2.terminal_drawer.height() - 145) <= 4
+        assert abs(win2._activity_dock.scrollback.height() - saved_act_h) <= 4
+    finally:
+        if not win2._is_closing:
+            win2.close()
+        conn2.close()
+
+
+def test_activity_log_records_background_fetch_pull_push_and_terminal_cmds(
+    qapp: QApplication, tmp_path: Path, qtbot
+) -> None:
+    """Task 2: Fetch background tasks and terminal git commands log to ActivityLog."""
+    remote_bare = tmp_path / "origin.git"
+    pygit2.init_repository(str(remote_bare), bare=True)
+    handle = _init_committed_repo(tmp_path / "work_repo")
+    _git(handle.path, "remote", "add", "origin", str(remote_bare))
+    _git(handle.path, "push", "-u", "origin", "main")
+
+    conn, _ = _make_conn_and_registry()
+    repo_registry.add_repo(conn, str(handle.path), "work_repo")
+    win = MainWindow(conn=conn)
+    try:
+        win.changes_tab.load_repos(select_path=str(handle.path), opened_repo=handle)
+        qapp.processEvents()
+        win._activity_dock.clear_log()
+        win._activity_log._entries.clear()
+
+        # 1. Real background Fetch posts Started + Finished to ActivityLog
+        win._on_fetch_remote()
+        qtbot.waitUntil(
+            lambda: any("Fetch (origin)" in e.text for e in win._activity_log.entries)
+            and any(
+                e.text.startswith("Finished: Fetch (origin)") for e in win._activity_log.entries
+            ),
+            timeout=5000,
+        )
+
+        # 2. Terminal command logs redacted entry to ActivityLog
+        code, _out, _err, _dur = win._run_terminal_git_command(["status"])
+        assert code == 0
+        assert any("git status" in e.text for e in win._activity_log.entries)
+
+        win._run_terminal_git_command(
+            ["ls-remote", "file:///nonexistent/alice:ghp_SuperSecret99/repo.git"]
+        )
+        assert not any("ghp_SuperSecret99" in e.text for e in win._activity_log.entries)
+
+        win._activity_dock.flush_pending()
+        assert "Fetch (origin)" in win._activity_dock.scrollback.toPlainText()
+        assert "git status" in win._activity_dock.scrollback.toPlainText()
+    finally:
+        if not win._is_closing:
+            win.close()
+        conn.close()
+
+
+def test_changes_tab_no_overlap_and_launchpad_scroll_at_936x650_dual_consoles(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """Task 4: Screenshot 2 (936x650 dual consoles) keeps commit inputs non-overlapping."""
+    conn, _ = _make_conn_and_registry()
+    handle = _init_committed_repo(tmp_path / "compact_dual_repo")
+    repo_registry.add_repo(conn, str(handle.path), "compact_dual_repo")
+    win = MainWindow(conn=conn)
+    try:
+        win.changes_tab.load_repos(select_path=str(handle.path), opened_repo=handle)
+        win.tab_container.set_current_index(0)
+        win.resize(936, 650)
+        win.show()
+        qapp.processEvents()
+
+        # Open BOTH consoles like Screenshot 2
+        win._toggle_terminal_drawer()
+        win._on_toggle_activity_dock()
+        qapp.processEvents()
+
+        assert hasattr(win.changes_tab, "left_scroll_area")
+        assert isinstance(win.changes_tab.left_scroll_area, QScrollArea)
+        msg_rect = win.changes_tab.commit_msg_input.geometry()
+        desc_rect = win.changes_tab.commit_desc_input.geometry()
+        amend_rect = win.changes_tab.amend_cb.geometry()
+        commit_rect = win.changes_tab.commit_btn.geometry()
+        assert msg_rect.bottom() < desc_rect.top()
+        assert desc_rect.bottom() < amend_rect.top()
+        assert amend_rect.bottom() < commit_rect.top()
+
+        # Launchpad margins are compact and scroll area viewport holds valid height
+        lp = win.changes_tab.launchpad_widget
+        assert lp.layout().contentsMargins().top() <= 10
+        assert lp.isVisible()
     finally:
         if not win._is_closing:
             win.close()

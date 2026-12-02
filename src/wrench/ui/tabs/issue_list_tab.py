@@ -358,6 +358,7 @@ class IssueListTab(QWidget):
 
         run_in_background(
             fn=lambda: adapter.list_issues(owner, repo, state=state_str),
+            op_name=f"Load Issues ({owner}/{repo})",
             on_finished=lambda issues: self._on_issues_loaded(issues, gen_id, cache_key),
             on_failed=lambda exc: self._on_issues_failed(exc, gen_id),
         )

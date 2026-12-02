@@ -101,12 +101,15 @@ class ActivityLogBar(QWidget):
     """
 
     toggled = Signal(bool)
+    height_changed = Signal(int)
+    height_committed = Signal(int)
 
     def __init__(self, model: ActivityLogModel, parent: QWidget | None = None):
         super().__init__(parent)
         self._model = model
         self._expanded = False
         self._is_maximized = False
+        self._splitter_embedded = False
         self._last_level = "info"
         self._applied_level: str | None = None
         self._refreshing_theme = False
@@ -278,8 +281,24 @@ class ActivityLogBar(QWidget):
     def _max_drag_height(self) -> int:
         win = self.window()
         if win is not None and win is not self and win.height() > 0:
-            return max(120, min(600, win.height() - 260))
+            return max(120, min(600, win.height() - 200))
         return 600
+
+    def set_splitter_embedded(self, embedded: bool) -> None:
+        """Hide redundant inner resize grip when hosted inside MainWindow outer splitter."""
+        self._splitter_embedded = bool(embedded)
+        if hasattr(self, "resize_grip"):
+            self.resize_grip.setVisible(self._expanded and not self._splitter_embedded)
+        self._sync_action_icons()
+
+    def collapsed_bar_height(self) -> int:
+        return max(28, self.header_bar.minimumHeight(), self.header_bar.sizeHint().height())
+
+    def expanded_chrome_height(self) -> int:
+        return max(
+            52,
+            self.drawer_header.sizeHint().height() + self.collapsed_bar_height(),
+        )
 
     def _apply_level_style(self, level: str) -> None:
         level_colors = {
@@ -316,8 +335,16 @@ class ActivityLogBar(QWidget):
             self._saved_height = new_h
             if not self._is_maximized:
                 self.scrollback.set_preferred_height(new_h)
+                self.height_changed.emit(new_h)
 
-    def set_preferred_height(self, height_px: int, *, persist: bool = False) -> None:
+    def set_preferred_height(
+        self,
+        height_px: int,
+        *,
+        persist: bool = False,
+        emit_signal: bool = False,
+        resize_widget: bool = True,
+    ) -> None:
         clamped = max(80, min(600, int(height_px)))
         if persist and self._is_maximized:
             self._is_maximized = False
@@ -325,9 +352,14 @@ class ActivityLogBar(QWidget):
         if not self._is_maximized:
             self._saved_height = clamped
         self.scrollback.setMaximumHeight(600)
-        self.scrollback.set_preferred_height(clamped)
+        if resize_widget:
+            self.scrollback.set_preferred_height(clamped)
+        else:
+            self.scrollback._preferred_height = clamped
         if persist:
             self._save_timer.start()
+        if emit_signal:
+            self.height_changed.emit(clamped)
 
     def _sync_controls_visibility(self) -> None:
         has_entries = self._entry_count > 0
@@ -379,7 +411,7 @@ class ActivityLogBar(QWidget):
     def _on_grip_dragged(self, new_h: int) -> None:
         self._is_maximized = False
         self._sync_action_icons()
-        self.set_preferred_height(new_h, persist=False)
+        self.set_preferred_height(new_h, persist=False, emit_signal=True)
 
     @Slot(int)
     def _on_grip_released(self, final_h: int) -> None:
@@ -388,6 +420,7 @@ class ActivityLogBar(QWidget):
         self._saved_height = clamped
         self.scrollback.set_preferred_height(clamped)
         self._save_timer.start()
+        self.height_committed.emit(clamped)
 
     @Slot()
     def _persist_saved_height(self) -> None:
@@ -410,10 +443,12 @@ class ActivityLogBar(QWidget):
             self._is_maximized = True
             self._sync_action_icons()
             self.scrollback.set_preferred_height(target_h)
+            self.height_changed.emit(target_h)
         else:
             self._is_maximized = False
             self._sync_action_icons()
             self.scrollback.set_preferred_height(self._saved_height)
+            self.height_changed.emit(self._saved_height)
 
     def flush_pending_height_save(self) -> None:
         """Persist any pending debounced activity log height before shutdown."""
@@ -506,7 +541,7 @@ class ActivityLogBar(QWidget):
             if not self._is_maximized:
                 clamped = min(self._saved_height, self._max_drag_height())
                 self.scrollback.set_preferred_height(clamped)
-        self.resize_grip.setVisible(self._expanded)
+        self.resize_grip.setVisible(self._expanded and not self._splitter_embedded)
         self.drawer_header.setVisible(self._expanded)
         self.scrollback.setVisible(self._expanded)
         self._sync_controls_visibility()

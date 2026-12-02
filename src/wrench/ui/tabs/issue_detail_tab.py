@@ -178,6 +178,7 @@ class IssueDetailTab(QWidget):
 
         run_in_background(
             fn=lambda: adapter.get_issue(owner, repo, issue_id),
+            op_name=f"Load Issue #{issue_id}",
             on_finished=self._on_issue_loaded,
             on_failed=self._on_issue_failed,
         )

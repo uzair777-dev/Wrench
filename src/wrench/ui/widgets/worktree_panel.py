@@ -369,7 +369,12 @@ class WorktreePanel(QWidget):
         def _on_error(exc: Exception) -> None:
             logger.debug("Failed refreshing worktrees: %s", exc)
 
-        run_in_background(_fetch, on_finished=_on_done, on_failed=_on_error)
+        run_in_background(
+            _fetch,
+            op_name="Refresh worktrees",
+            on_finished=_on_done,
+            on_failed=_on_error,
+        )
 
     def _rebuild_tree(self) -> None:
         """Reconstruct tree items from cached worktrees."""

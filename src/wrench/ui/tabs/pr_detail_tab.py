@@ -218,6 +218,7 @@ class PRDetailTab(QWidget):
         # Fetch PR directly using get_pull_request
         run_in_background(
             fn=lambda: adapter.get_pull_request(owner, repo, self.pr_id),
+            op_name=f"Load PR #{self.pr_id}",
             on_finished=self._on_pr_loaded,
             on_failed=self._on_error,
         )
@@ -255,6 +256,7 @@ class PRDetailTab(QWidget):
             repo = self._repo_slug
             run_in_background(
                 fn=lambda: adapter.get_ci_status(owner, repo, target_pr.source_branch),
+                op_name=f"Check CI ({target_pr.source_branch})",
                 on_finished=self._on_ci_loaded,
                 on_failed=lambda _: self._on_ci_loaded(CIStatus(state="unknown")),
             )

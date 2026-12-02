@@ -83,6 +83,7 @@ from wrench.core.exceptions import (
     WrenchRepoNotFoundError,
 )
 from wrench.core.remote_urls import host_of_instance_url, parse_remote_url
+from wrench.core.security_sanitizer import redact_secrets
 from wrench.forge.registry import close_avatar_http_client
 from wrench.storage import forge_accounts, get_connection, repo_registry, session_storage, settings
 from wrench.storage.settings_registry import SettingScope, SettingsRegistry, get_settings_registry
@@ -112,6 +113,7 @@ from wrench.ui.tabs.pr_list_tab import PRListTab
 from wrench.ui.tabs.tab_bar import TabContainer
 from wrench.ui.theme import (
     apply_theme,
+    get_current_font_size_pt,
     get_status_pill_style,
     is_dark_theme,
     normalize_theme_mode,
@@ -312,6 +314,10 @@ class MainWindow(QMainWindow):
         self._active_settings_dialog: QDialog | None = None
         self._repo_switcher_popover: RepoSwitcherPopover | None = None
         self._applying_console_splitter: bool = False
+        self._applying_outer_splitter: bool = False
+        self._pending_restore_terminal_open: bool = False
+        self._pending_restore_activity_open: bool = False
+        self._restored_console_applied: bool = False
         self._sync_status_request_id: int = 0
 
         # 1000ms debounce timer for coalescing auto-save writes
@@ -374,7 +380,7 @@ class MainWindow(QMainWindow):
         tab_sp = self.tab_container.sizePolicy()
         tab_sp.setVerticalPolicy(QSizePolicy.Policy.Ignored)
         self.tab_container.setSizePolicy(tab_sp)
-        self.tab_container.setMinimumHeight(210)
+        self.tab_container.setMinimumHeight(160)
 
         # Embedded Git Terminal Drawer (VP-2.5 / VP-2.6a)
         self.terminal_drawer = GitTerminalDrawer(self)
@@ -405,7 +411,6 @@ class MainWindow(QMainWindow):
         self.workspace_console_splitter.splitterMoved.connect(
             self._on_workspace_console_splitter_moved
         )
-        _central_layout.addWidget(self.workspace_console_splitter, 1)
 
         QShortcut(QKeySequence("Ctrl+J"), self, activated=self._toggle_terminal_drawer)
         QShortcut(QKeySequence("Ctrl+~"), self, activated=self._toggle_terminal_drawer)
@@ -413,9 +418,22 @@ class MainWindow(QMainWindow):
         self._activity_log = ActivityLogModel(maxlen=200, parent=self)
         self._activity_dock = ActivityLogBar(self._activity_log, parent=self)
         self._activity_dock.set_shortcut_enabled(False)
+        self._activity_dock.set_splitter_embedded(True)
         self._activity_dock.toggled.connect(self._on_activity_dock_toggled)
-        _central_layout.addWidget(self._activity_dock)
+        self._activity_dock.height_changed.connect(self._apply_activity_dock_splitter_height)
         set_activity_log(self._activity_log)
+
+        self.console_outer_splitter = QSplitter(Qt.Orientation.Vertical, self)
+        self.console_outer_splitter.setObjectName("console_outer_splitter")
+        self.console_outer_splitter.setChildrenCollapsible(False)
+        self.console_outer_splitter.setHandleWidth(0)
+        self.console_outer_splitter.addWidget(self.workspace_console_splitter)
+        self.console_outer_splitter.addWidget(self._activity_dock)
+        self.console_outer_splitter.setStretchFactor(0, 1)
+        self.console_outer_splitter.setStretchFactor(1, 0)
+        self.console_outer_splitter.splitterMoved.connect(self._on_console_outer_splitter_moved)
+        _central_layout.addWidget(self.console_outer_splitter, 1)
+        self._sync_activity_dock_constraints()
 
         self.setCentralWidget(_central_widget)
 
@@ -544,12 +562,24 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if (
+            hasattr(self, "_activity_dock")
+            and self._activity_dock._expanded
+            and not self._activity_dock._is_maximized
+        ):
+            self._apply_activity_dock_splitter_height(self._activity_dock._saved_height)
+        if (
             hasattr(self, "terminal_drawer")
             and self.terminal_drawer.isVisible()
             and not self.terminal_drawer._is_maximized
         ):
             self._apply_terminal_drawer_splitter_height(self.terminal_drawer.saved_height)
         self._schedule_auto_save()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not getattr(self, "_restored_console_applied", False):
+            self._restored_console_applied = True
+            QTimer.singleShot(0, self._sync_restored_console_splitters)
 
     def moveEvent(self, event) -> None:
         super().moveEvent(event)
@@ -746,6 +776,10 @@ class MainWindow(QMainWindow):
 
         if session_data and isinstance(session_data, dict):
             win_data = session_data.get("window", {})
+            console_data = session_data.get("console", {})
+            if isinstance(console_data, dict):
+                self._pending_restore_terminal_open = bool(console_data.get("terminal_open", False))
+                self._pending_restore_activity_open = bool(console_data.get("activity_open", False))
             # Tab orientation
             orient_str = win_data.get("tab_orientation", "vertical")
             if orient_str == "horizontal":
@@ -986,6 +1020,12 @@ class MainWindow(QMainWindow):
             self.terminal_drawer.set_preferred_height(
                 self._settings_registry.get_int("ui.terminal_drawer_height_px")
             )
+        if self._pending_restore_activity_open and hasattr(self, "_activity_dock"):
+            if not self._activity_dock._expanded:
+                self._activity_dock._toggle_expanded()
+        if self._pending_restore_terminal_open and hasattr(self, "terminal_drawer"):
+            if not self.terminal_drawer.isVisible():
+                self._toggle_terminal_drawer()
 
         if self._settings_registry.has_explicit_setting("ui.font_size_pt"):
             self._apply_font_size_pt(self._settings_registry.get_int("ui.font_size_pt"))
@@ -1018,7 +1058,7 @@ class MainWindow(QMainWindow):
             self._auto_save_timer.stop()
 
     def _apply_font_size_pt(self, point_size: int) -> None:
-        """Applies interface point font size without clobbering defaults when unset."""
+        """Applies interface point font size immediately across all open windows and widgets."""
         if not shiboken6.isValid(self) or getattr(self, "_is_closing", False):
             return
         try:
@@ -1031,6 +1071,7 @@ class MainWindow(QMainWindow):
             if app_font.pointSize() != pt:
                 app_font.setPointSize(pt)
                 app.setFont(app_font)
+            apply_theme(app, getattr(self, "_current_theme_mode", "auto"), font_size_pt=pt)
         win_font = self.font()
         if win_font.pointSize() != pt:
             win_font.setPointSize(pt)
@@ -1043,6 +1084,12 @@ class MainWindow(QMainWindow):
         if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
             self.changes_tab.refresh_theme()
         self._propagate_theme_refresh()
+        for w in QApplication.topLevelWidgets() if app is not None else []:
+            if not shiboken6.isValid(w):
+                continue
+            if hasattr(w, "refresh_font_metrics"):
+                w.refresh_font_metrics()
+            w.updateGeometry()
 
     def _set_theme(self, mode: str, *, persist: bool = True) -> None:
         """Applies the selected theme mode, updates UI actions, and optionally persists setting."""
@@ -1054,7 +1101,7 @@ class MainWindow(QMainWindow):
             self._current_theme_mode = menu_mode
             app = QApplication.instance()
             if app:
-                apply_theme(app, menu_mode)
+                apply_theme(app, menu_mode, font_size_pt=get_current_font_size_pt())
             if persist:
                 self._applying_theme_setting = True
                 try:
@@ -1217,6 +1264,14 @@ class MainWindow(QMainWindow):
                 "history_tab": {
                     "header_hex": self.history_tab.save_header_state(),
                     "splitter_hex": self.history_tab.save_splitter_state(),
+                },
+                "console": {
+                    "terminal_open": bool(
+                        hasattr(self, "terminal_drawer") and self.terminal_drawer.isVisible()
+                    ),
+                    "activity_open": bool(
+                        hasattr(self, "_activity_dock") and self._activity_dock._expanded
+                    ),
                 },
                 "repos_state": self._repos_state,
             }
@@ -1717,6 +1772,7 @@ class MainWindow(QMainWindow):
             db_conn=self._conn,
             on_finished=lambda _res: self._on_auto_fetch_finished(remote, gen, repo_key),
             on_failed=lambda exc: self._on_auto_fetch_failed(exc, gen, repo_key),
+            op_name=f"Auto-fetch ({remote})",
         )
 
     def _on_auto_fetch_finished(self, remote: str, gen: int, repo_key: str | None = None) -> None:
@@ -1788,14 +1844,95 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_activity_dock"):
             self._activity_dock._toggle_expanded()
 
+    def _sync_activity_dock_constraints(self) -> None:
+        if not hasattr(self, "_activity_dock") or not hasattr(self, "console_outer_splitter"):
+            return
+        if self._activity_dock._expanded:
+            chrome_h = self._activity_dock.expanded_chrome_height()
+            self._activity_dock.setMinimumHeight(80 + chrome_h)
+            self._activity_dock.setMaximumHeight(600 + chrome_h)
+            self.console_outer_splitter.setHandleWidth(5)
+            h = self.console_outer_splitter.handle(1)
+            if h is not None:
+                h.setCursor(Qt.CursorShape.SizeVerCursor)
+                h.setAccessibleName(self.tr("Workspace and activity log splitter"))
+        else:
+            bar_h = self._activity_dock.collapsed_bar_height()
+            self._activity_dock.setMinimumHeight(bar_h)
+            self._activity_dock.setMaximumHeight(bar_h)
+            self.console_outer_splitter.setHandleWidth(0)
+
+    def _sync_restored_console_splitters(self) -> None:
+        if not self._is_alive():
+            return
+        self._sync_activity_dock_constraints()
+        if hasattr(self, "_activity_dock") and self._activity_dock._expanded:
+            self._apply_activity_dock_splitter_height(
+                self._settings_registry.get_int("ui.activity_log_height_px")
+            )
+        if hasattr(self, "terminal_drawer") and self.terminal_drawer.isVisible():
+            self._apply_terminal_drawer_splitter_height(
+                self._settings_registry.get_int("ui.terminal_drawer_height_px")
+            )
+
+    @Slot(int)
+    def _apply_activity_dock_splitter_height(self, target_scrollback_h: int) -> None:
+        if (
+            not self._is_alive()
+            or not hasattr(self, "console_outer_splitter")
+            or not hasattr(self, "_activity_dock")
+            or not self._activity_dock._expanded
+        ):
+            return
+        self._sync_activity_dock_constraints()
+        total_h = self.console_outer_splitter.height()
+        if total_h <= 0:
+            total_h = max(480, self.height() - 100)
+        handle_w = max(0, self.console_outer_splitter.handleWidth())
+        avail_h = max(220, total_h - handle_w)
+        chrome_h = self._activity_dock.expanded_chrome_height()
+        term_open = hasattr(self, "terminal_drawer") and self.terminal_drawer.isVisible()
+        min_top_h = 275 if term_open else 160
+        max_pane_h = max(80 + chrome_h, avail_h - min_top_h)
+        desired_pane_h = int(target_scrollback_h) + chrome_h
+        clamped_pane_h = max(80 + chrome_h, min(max_pane_h, desired_pane_h))
+        self._applying_outer_splitter = True
+        try:
+            self.console_outer_splitter.setSizes(
+                [max(min_top_h, avail_h - clamped_pane_h), clamped_pane_h]
+            )
+        finally:
+            self._applying_outer_splitter = False
+
+    @Slot(int, int)
+    def _on_console_outer_splitter_moved(self, _pos: int, _index: int) -> None:
+        if (
+            self._applying_outer_splitter
+            or not hasattr(self, "_activity_dock")
+            or not self._activity_dock._expanded
+        ):
+            return
+        sizes = self.console_outer_splitter.sizes()
+        if len(sizes) >= 2:
+            chrome_h = self._activity_dock.expanded_chrome_height()
+            scroll_h = sizes[1] - chrome_h
+            if scroll_h >= 80:
+                self._activity_dock.set_preferred_height(
+                    scroll_h, persist=True, emit_signal=False, resize_widget=False
+                )
+
     @Slot(bool)
-    def _on_activity_dock_toggled(self, _expanded: bool) -> None:
+    def _on_activity_dock_toggled(self, expanded: bool) -> None:
+        self._sync_activity_dock_constraints()
+        if expanded:
+            self._apply_activity_dock_splitter_height(self._activity_dock._saved_height)
         if (
             hasattr(self, "terminal_drawer")
             and self.terminal_drawer.isVisible()
             and not self.terminal_drawer._is_maximized
         ):
             self._apply_terminal_drawer_splitter_height(self.terminal_drawer.saved_height)
+        self._schedule_auto_save()
 
     def _on_new_repo(self) -> None:
         dir_path = QFileDialog.getExistingDirectory(
@@ -2118,6 +2255,7 @@ class MainWindow(QMainWindow):
             on_progress=_on_progress,
             on_finished=_on_done,
             on_failed=_on_error,
+            op_name=f"Discover repos ({Path(root_path).name})",
         )
 
     def _on_clone_repo(self) -> None:
@@ -2258,6 +2396,7 @@ class MainWindow(QMainWindow):
             on_failed=on_failed,
             on_progress=self._safe_busy_progress(busy_dlg),
             cancel_event=cancel_event,
+            op_name=f"Clone ({repo_name})",
         )
 
     def _get_default_remote(self) -> str | None:
@@ -2525,9 +2664,11 @@ class MainWindow(QMainWindow):
         handle_w = max(0, self.workspace_console_splitter.handleWidth())
         avail_h = max(160, total_h - handle_w)
         if self.terminal_drawer._is_maximized:
-            min_workspace_h = 210
+            min_workspace_h = 160
+        elif avail_h <= 520:
+            min_workspace_h = max(160, int(avail_h * 0.52))
         else:
-            min_workspace_h = 210 if avail_h < 420 else max(240, int(avail_h * 0.52))
+            min_workspace_h = 210
         max_console_h = max(110, avail_h - min_workspace_h)
         clamped_h = max(110, min(max_console_h, int(target_h)))
         self._applying_console_splitter = True
@@ -2546,7 +2687,9 @@ class MainWindow(QMainWindow):
             return
         sizes = self.workspace_console_splitter.sizes()
         if len(sizes) >= 2 and sizes[1] >= 110:
-            self.terminal_drawer.set_preferred_height(sizes[1], persist=True, emit_signal=False)
+            self.terminal_drawer.set_preferred_height(
+                sizes[1], persist=True, emit_signal=False, resize_widget=False
+            )
 
     def _toggle_terminal_drawer(self) -> None:
         """Toggle visibility of the embedded git terminal drawer."""
@@ -2559,6 +2702,7 @@ class MainWindow(QMainWindow):
                 self.context_header_bar.quick_actions.set_terminal_active(
                     self.terminal_drawer.isVisible()
                 )
+            self._schedule_auto_save()
 
     def _run_terminal_git_command(self, cmd_line: str | list[str]) -> tuple[int, str, str, float]:
         """Execute a git command in the embedded terminal drawer."""
@@ -2573,6 +2717,13 @@ class MainWindow(QMainWindow):
         code, out, err, dur = self._engine.run_git_terminal_command(
             args, repo=self._current_repo.path
         )
+        if hasattr(self, "_activity_log") and self._activity_log is not None:
+            cmd_summary = redact_secrets(" ".join(args[:4]))
+            if len(args) > 4:
+                cmd_summary = f"{cmd_summary} …"
+            level = "ok" if code == 0 else "error"
+            suffix = "" if code == 0 else f" (exit {code})"
+            self._activity_log.post(f"git {cmd_summary}{suffix} ({dur:.0f}ms)", level=level)
         first_cmd = args[0].lower()
         if first_cmd in (
             "commit",
@@ -2695,6 +2846,7 @@ class MainWindow(QMainWindow):
             on_failed=on_failed,
             on_progress=self._safe_busy_progress(busy_dlg),
             cancel_event=cancel_event,
+            op_name=f"Fetch ({remote})",
         )
 
     def _on_pull_remote(self) -> None:
@@ -2757,6 +2909,7 @@ class MainWindow(QMainWindow):
             on_failed=on_failed,
             on_progress=self._safe_busy_progress(busy_dlg),
             cancel_event=cancel_event,
+            op_name=f"Pull ({remote}/{branch})",
         )
 
     def _on_push_remote(self, *, force: bool = False) -> None:
@@ -2832,6 +2985,7 @@ class MainWindow(QMainWindow):
             on_failed=on_failed,
             on_progress=self._safe_busy_progress(busy_dlg),
             cancel_event=cancel_event,
+            op_name=f"{'Force push' if force else 'Push'} ({remote}/{branch})",
         )
 
     def _route_remote_error(
@@ -3099,6 +3253,7 @@ class MainWindow(QMainWindow):
                     on_failed=on_fetch_failed,
                     on_progress=self._safe_busy_progress(fetch_dlg),
                     cancel_event=cancel_event,
+                    op_name=f"Fetch ({remote_name})",
                 )
             elif clicked == force_btn:
                 self._on_push_remote(force=True)
@@ -3789,6 +3944,7 @@ class MainWindow(QMainWindow):
                     return
                 if not getattr(self._activity_dock, "_is_maximized", False):
                     self._activity_dock.set_preferred_height(new_h)
+                    self._apply_activity_dock_splitter_height(new_h)
 
     @Slot(str, str)
     def _on_watcher_mode_changed(self, mode: str, reason: str) -> None:

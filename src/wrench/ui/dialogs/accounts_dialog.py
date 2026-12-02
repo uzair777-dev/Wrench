@@ -740,6 +740,7 @@ class AddAccountDialog(QDialog):
             fn=lambda: request_device_code(
                 GITHUB_CLIENT_ID, scope=scope, instance_url=instance_url
             ),
+            op_name="GitHub device flow auth",
             on_finished=lambda codes: self._on_device_codes_received(codes, instance_url),
             on_failed=self._on_device_flow_error,
         )
@@ -767,6 +768,7 @@ class AddAccountDialog(QDialog):
                 cancel_event=self._cancel_event,
                 instance_url=instance_url,
             ),
+            op_name="Poll GitHub auth token",
             on_finished=lambda token: self._on_device_token_received(token, instance_url),
             on_failed=self._on_device_flow_error,
         )
@@ -782,6 +784,7 @@ class AddAccountDialog(QDialog):
             fn=lambda: _validate_credentials_probe(
                 "github", instance_url, token, None, None, False
             ),
+            op_name="Validate GitHub account",
             on_finished=lambda res: self._on_device_flow_save_success(
                 instance_url,
                 res.get("inferred_user"),
@@ -1069,6 +1072,7 @@ class AddAccountDialog(QDialog):
 
         run_in_background(
             fn=lambda: _validate_credentials_probe(prov, url, token, username, ca_bundle, insecure),
+            op_name=f"Validate {prov} credentials",
             on_finished=lambda res: self._on_validation_success(
                 prov,
                 url,
@@ -1277,6 +1281,7 @@ class EditAccountDialog(QDialog):
                     ca_bundle,
                     insecure,
                 ),
+                op_name=f"Validate updated {self.record.provider} token",
                 on_finished=lambda _: self._apply_update(
                     label, username, new_token, ca_bundle, insecure
                 ),

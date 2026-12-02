@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Core API Symbol Map (`dev/REPO_MAP_CORE.md`)
 
-> Generated from `src/wrench/` at git HEAD `f34c66e` by
+> Generated from `src/wrench/` at git HEAD `0902d6f` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -913,8 +913,8 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
 
-### `src/wrench/ui/main_window.py` (4553 lines)
-- `class MainWindow(QMainWindow)` (L287)
+### `src/wrench/ui/main_window.py` (4709 lines)
+- `class MainWindow(QMainWindow)` (L289)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
   - `restart_snapshot_timer(self) -> None`
@@ -922,55 +922,57 @@
   - `open_settings_at_category(self, category: str, highlight_key: str | None = None, parent_dialog: QWidget | None = None) -> None`
   - `request_restart(self) -> bool`
 
-### `src/wrench/ui/theme.py` (1259 lines)
+### `src/wrench/ui/theme.py` (1314 lines)
 - `def is_dark_theme(widget_or_palette: QWidget | QPalette | None = None) -> bool` (L26)
 - `def create_pastel_light_palette() -> QPalette` (L133)
 - `def create_pastel_dark_palette() -> QPalette` (L156)
 - `def build_catppuccin_palette(theme_name: str = 'mocha') -> QPalette` (L179)
-- `def get_global_catppuccin_qss(theme_name: str = 'mocha') -> str` (L239)
-- `def normalize_theme_mode(mode: str | None, *, target: str = 'canonical') -> str` (L372)
-- `def repolish_widget(widget: QWidget | None) -> None` (L380)
-- `def apply_theme(app: QApplication, mode: str) -> None` (L397)
-- `def get_badge_colors(change_type: str, is_dark: bool) -> tuple[str, str]` (L573)
-- `def get_graph_lane_color(index: int, is_dark: bool) -> str` (L651)
-- `def get_graph_lane_qcolor(index: int, is_dark: bool) -> QColor` (L657)
-- `def get_ref_badge_color(kind: str, is_dark: bool) -> str` (L678)
-- `def get_ref_badge_qcolor(kind: str, is_dark: bool) -> QColor` (L684)
-- `def get_banner_style(level: str, is_dark: bool) -> dict[str, str]` (L707)
-- `def get_remote_badge_colors(is_dark: bool) -> tuple[str, str]` (L743)
-- `def get_info_popover_style(is_dark: bool) -> str` (L769)
-- `def get_merge_mode_color(mode: str, is_dark: bool) -> str` (L789)
-- `def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str` (L851)
-- `def get_icon_button_style(is_dark: bool, *, rounded: bool = False) -> str` (L885)
-- `def get_status_pill_style(kind: str, is_dark: bool) -> dict[str, str]` (L914)
-- `def get_tree_widget_qss(is_dark: bool) -> str` (L944)
-- `def get_settings_badge_qss(is_dark: bool) -> str` (L963)
-- `def get_signature_badge_qss(state: str, is_dark: bool) -> str` (L988)
-- `def get_worktree_status_color(kind: str, is_dark: bool) -> str` (L1011)
-- `def get_remote_status_color(is_reachable: bool | None, is_dark: bool) -> QColor` (L1054)
-- `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1097)
-- `def get_avatar_fg_color(is_dark: bool) -> str` (L1104)
-- `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1140)
-- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1177)
-- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1219)
-- `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1235)
-- `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1250)
+- `def get_current_font_size_pt() -> int` (L242)
+- `def scaled_font_pt(delta: int = 0, *, minimum: int = 8) -> int` (L247)
+- `def get_global_catppuccin_qss(theme_name: str = 'mocha', font_size_pt: int | None = None) -> str` (L252)
+- `def normalize_theme_mode(mode: str | None, *, target: str = 'canonical') -> str` (L394)
+- `def repolish_widget(widget: QWidget | None) -> None` (L402)
+- `def apply_theme(app: QApplication, mode: str, *, font_size_pt: int | None = None) -> None` (L420)
+- `def get_badge_colors(change_type: str, is_dark: bool) -> tuple[str, str]` (L627)
+- `def get_graph_lane_color(index: int, is_dark: bool) -> str` (L705)
+- `def get_graph_lane_qcolor(index: int, is_dark: bool) -> QColor` (L711)
+- `def get_ref_badge_color(kind: str, is_dark: bool) -> str` (L732)
+- `def get_ref_badge_qcolor(kind: str, is_dark: bool) -> QColor` (L738)
+- `def get_banner_style(level: str, is_dark: bool) -> dict[str, str]` (L761)
+- `def get_remote_badge_colors(is_dark: bool) -> tuple[str, str]` (L797)
+- `def get_info_popover_style(is_dark: bool) -> str` (L823)
+- `def get_merge_mode_color(mode: str, is_dark: bool) -> str` (L843)
+- `def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str` (L905)
+- `def get_icon_button_style(is_dark: bool, *, rounded: bool = False) -> str` (L939)
+- `def get_status_pill_style(kind: str, is_dark: bool) -> dict[str, str]` (L968)
+- `def get_tree_widget_qss(is_dark: bool) -> str` (L998)
+- `def get_settings_badge_qss(is_dark: bool) -> str` (L1017)
+- `def get_signature_badge_qss(state: str, is_dark: bool) -> str` (L1043)
+- `def get_worktree_status_color(kind: str, is_dark: bool) -> str` (L1066)
+- `def get_remote_status_color(is_reachable: bool | None, is_dark: bool) -> QColor` (L1109)
+- `def get_avatar_bg_color(identifier: str, is_dark: bool) -> str` (L1152)
+- `def get_avatar_fg_color(is_dark: bool) -> str` (L1159)
+- `def get_readonly_field_qss(is_dark: bool, *, placeholder: bool = False) -> str` (L1195)
+- `def get_drawer_grip_qss(is_dark: bool) -> str` (L1232)
+- `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1274)
+- `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1290)
+- `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1305)
 
-### `src/wrench/ui/workers.py` (253 lines)
-- `def set_activity_log(log: Any) -> None` (L21)
-- `def clear_activity_log(expected_log: Any = None) -> None` (L27)
-- `class GitOperationWorker(QObject)` (L102)
+### `src/wrench/ui/workers.py` (258 lines)
+- `def set_activity_log(log: Any) -> None` (L23)
+- `def clear_activity_log(expected_log: Any = None) -> None` (L29)
+- `class GitOperationWorker(QObject)` (L104)
   - **Signals:** `finished = Signal(object); failed = Signal(Exception); progress = Signal(int)`
   - `__init__(self, fn: Callable[..., Any], *args: Any, cancel_event: threading.Event | None = None, **kwargs: Any)`
   - `run(self) -> None`
-- `class WorkerThread(threading.Thread)` (L141)
+- `class WorkerThread(threading.Thread)` (L143)
   - `__init__(self, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any], op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None)`
   - `run(self) -> None`
   - `isRunning(self) -> bool`
   - `wait(self, timeout: float | None = None) -> bool`
   - `quit(self) -> None`
-- `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L220)
-- `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L230)
+- `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L225)
+- `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L235)
 
 ### `src/wrench/watcher/inotify_watcher.py` (758 lines)
 - `def stop_all_active_watchers() -> None` (L245)

@@ -563,7 +563,7 @@ class RefsSidebarWidget(QWidget):
         self._init_ui()
 
     def _init_ui(self) -> None:
-        self.setMinimumWidth(200)
+        self.setMinimumWidth(150)
         self.setMaximumWidth(320)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -725,7 +725,7 @@ class CommitInspectorDock(QWidget):
         self._init_ui()
 
     def _init_ui(self) -> None:
-        self.setMinimumWidth(320)
+        self.setMinimumWidth(280)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)

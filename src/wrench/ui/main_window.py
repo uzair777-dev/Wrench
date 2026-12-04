@@ -561,12 +561,11 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if (
-            hasattr(self, "_activity_dock")
-            and self._activity_dock._expanded
-            and not self._activity_dock._is_maximized
-        ):
-            self._apply_activity_dock_splitter_height(self._activity_dock._saved_height)
+        if hasattr(self, "_activity_dock"):
+            if self._activity_dock._expanded and not self._activity_dock._is_maximized:
+                self._apply_activity_dock_splitter_height(self._activity_dock._saved_height)
+            elif not self._activity_dock._expanded:
+                self._collapse_activity_dock_splitter()
         if (
             hasattr(self, "terminal_drawer")
             and self.terminal_drawer.isVisible()
@@ -1862,6 +1861,15 @@ class MainWindow(QMainWindow):
             self._activity_dock.setMaximumHeight(bar_h)
             self.console_outer_splitter.setHandleWidth(0)
 
+    def _collapse_activity_dock_splitter(self) -> None:
+        if not hasattr(self, "console_outer_splitter") or not hasattr(self, "_activity_dock"):
+            return
+        total_h = self.console_outer_splitter.height()
+        if total_h <= 0:
+            return
+        bar_h = self._activity_dock.collapsed_bar_height()
+        self.console_outer_splitter.setSizes([max(1, total_h - bar_h), bar_h])
+
     def _sync_restored_console_splitters(self) -> None:
         if not self._is_alive():
             return
@@ -1870,6 +1878,8 @@ class MainWindow(QMainWindow):
             self._apply_activity_dock_splitter_height(
                 self._settings_registry.get_int("ui.activity_log_height_px")
             )
+        else:
+            self._collapse_activity_dock_splitter()
         if hasattr(self, "terminal_drawer") and self.terminal_drawer.isVisible():
             self._apply_terminal_drawer_splitter_height(
                 self._settings_registry.get_int("ui.terminal_drawer_height_px")
@@ -1926,6 +1936,8 @@ class MainWindow(QMainWindow):
         self._sync_activity_dock_constraints()
         if expanded:
             self._apply_activity_dock_splitter_height(self._activity_dock._saved_height)
+        else:
+            self._collapse_activity_dock_splitter()
         if (
             hasattr(self, "terminal_drawer")
             and self.terminal_drawer.isVisible()

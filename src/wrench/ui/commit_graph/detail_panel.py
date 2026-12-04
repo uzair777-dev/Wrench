@@ -159,14 +159,21 @@ class CommitDetailPanel(QWidget):
         font_author.setBold(True)
         font_author.setPointSize(10)
         self.author_name_label.setFont(font_author)
+        self.author_name_label.setMinimumWidth(0)
+        self.author_name_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         author_vbox.addWidget(self.author_name_label)
 
         self.author_date_label = QLabel("-", self)
         self.author_date_label.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
+        self.author_date_label.setMinimumWidth(0)
+        self.author_date_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         author_vbox.addWidget(self.author_date_label)
 
-        row1_layout.addLayout(author_vbox)
-        row1_layout.addStretch()
+        row1_layout.addLayout(author_vbox, 1)
 
         self.signature_badge = QLabel(self)
         self.signature_badge.setFixedHeight(22)
@@ -183,14 +190,15 @@ class CommitDetailPanel(QWidget):
         self.sha_label = QLabel("SHA: -", self)
         self.sha_label.setFont(QFont("Monospace", 9))
         self.sha_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        row2_layout.addWidget(self.sha_label)
+        self.sha_label.setMinimumWidth(0)
+        self.sha_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row2_layout.addWidget(self.sha_label, 1)
 
         self.copy_sha_btn = QPushButton("Copy SHA", self)
         self.copy_sha_btn.setFixedHeight(22)
         self.copy_sha_btn.clicked.connect(self._copy_sha)
         row2_layout.addWidget(self.copy_sha_btn)
 
-        row2_layout.addStretch()
         header_layout.addLayout(row2_layout)
 
         self.message_edit = QTextEdit(self)

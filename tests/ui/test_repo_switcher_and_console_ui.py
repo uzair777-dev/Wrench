@@ -766,3 +766,94 @@ def test_changes_tab_no_overlap_and_launchpad_scroll_at_936x650_dual_consoles(
         if not win._is_closing:
             win.close()
         conn.close()
+
+
+def test_activity_log_collapse_reclaims_splitter_space(qapp: QApplication, tmp_path: Path) -> None:
+    """Issue 3: collapsing ActivityLogBar restores console_outer_splitter bottom to bar height."""
+    conn, _ = _make_conn_and_registry()
+    handle = _init_committed_repo(tmp_path / "collapse_reclaim_repo", dirty=True)
+    repo_registry.add_repo(conn, str(handle.path), "collapse_reclaim_repo")
+    win = MainWindow(conn=conn)
+    try:
+        win.changes_tab.load_repos(select_path=str(handle.path), opened_repo=handle)
+        win.resize(936, 650)
+        win.show()
+        qapp.processEvents()
+
+        # Expand Activity Log
+        win._on_toggle_activity_dock()
+        qapp.processEvents()
+        assert win._activity_dock._expanded is True
+        assert win.console_outer_splitter.sizes()[1] >= 120
+        pre_workspace_h = win.workspace_console_splitter.height()
+
+        # Collapse Activity Log via toggle -> workspace must reclaim the space cleanly
+        win._on_toggle_activity_dock()
+        qapp.processEvents()
+        assert win._activity_dock._expanded is False
+        assert win.console_outer_splitter.sizes()[1] <= 32
+        assert win.workspace_console_splitter.height() >= win.console_outer_splitter.height() - 36
+        assert win.workspace_console_splitter.height() > pre_workspace_h
+    finally:
+        if not win._is_closing:
+            win.close()
+        conn.close()
+
+
+def test_history_tab_no_column_overlap_at_900x600(qapp: QApplication, tmp_path: Path) -> None:
+    """Issue 2: 3-column HistoryTab has no overlap or splitter-handle bisecting at 900x600."""
+    conn, _ = _make_conn_and_registry()
+    handle = _init_committed_repo(tmp_path / "history_layout_repo")
+    repo_registry.add_repo(conn, str(handle.path), "history_layout_repo")
+    win = MainWindow(conn=conn)
+    try:
+        win.changes_tab.load_repos(select_path=str(handle.path), opened_repo=handle)
+        win.resize(900, 600)
+        win.show()
+        win.tab_container.set_current_index(1)
+        qapp.processEvents()
+
+        ht = win.history_tab
+        assert ht.content_splitter.orientation() == Qt.Orientation.Horizontal
+        assert ht.detail_panel.minimumWidth() >= 280
+        refs_rect = ht.content_splitter.widget(0).geometry()
+        graph_rect = ht.graph_container.geometry()
+        detail_rect = ht.detail_panel.geometry()
+        handle2_rect = ht.content_splitter.handle(2).geometry()
+        assert refs_rect.right() < graph_rect.left()
+        assert graph_rect.right() < handle2_rect.center().x()
+        assert handle2_rect.center().x() < detail_rect.left()
+        assert graph_rect.right() < detail_rect.left()
+        assert detail_rect.width() >= 280
+    finally:
+        if not win._is_closing:
+            win.close()
+        conn.close()
+
+
+def test_launchpad_scales_title_responsively_between_compact_and_large(
+    qapp: QApplication,
+) -> None:
+    """Issue 1: ZeroChangesLaunchpadWidget scales title pt between compact and large sizes."""
+    import re
+
+    from wrench.ui.changes_view import ZeroChangesLaunchpadWidget
+
+    lp = ZeroChangesLaunchpadWidget()
+    try:
+        lp.resize(480, 420)
+        lp.show()
+        qapp.processEvents()
+        compact_match = re.search(r"font-size:\s*(\d+)pt", lp._title_lbl.styleSheet())
+        assert compact_match is not None
+        compact_pt = int(compact_match.group(1))
+
+        lp.resize(1100, 760)
+        qapp.processEvents()
+        large_match = re.search(r"font-size:\s*(\d+)pt", lp._title_lbl.styleSheet())
+        assert large_match is not None
+        large_pt = int(large_match.group(1))
+
+        assert large_pt > compact_pt
+    finally:
+        lp.close()

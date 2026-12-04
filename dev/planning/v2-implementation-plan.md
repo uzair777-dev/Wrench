@@ -255,7 +255,7 @@ def test_no_silent_exception_pass_in_src():
 | **VP-1** (Stage 2\) | `FR-2.4`, `FR-3.4` · `§1.4`, `§5.3`, `§6.15`, `Step 28` | `core/read_ops.py`, `core/write_ops.py`, `ui/widgets/cli_preview_bar.py`, `ui/dialogs/reset_dialog.py` | Cached worktree `gitdir`, `SEC-1` `--` delimiters, `SEC-3` CLI preview redaction | `pytest tests/core/test_cherry_pick_revert.py tests/ui/test_reset_and_sequencer_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-2** (Stage 2\) | `FR-3.5`, `FR-10.1` · `§6.16`, `Step 29` | `core/rebase_sequencer.py`, `core/rebase_editor_helper.py`, `ui/dialogs/interactive_rebase_dialog.py` | Bounded `1000`\-commit walk, `SEC-4` `0o600` temp sequence files | `pytest tests/core/test_interactive_rebase.py tests/ui/test_interactive_rebase_dialog.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-2.5** (Stage 2\) | `FR-3.16`, `FR-3.17`, `FR-11.7`–`11.11` · `§6.29` | `ui/icons.py`, `ui/theme.py`, `ui/widgets/context_header_bar.py`, `ui/changes_view.py`, `ui/history_view.py` | `OPT-11` (`QStyledItemDelegate` graph painting, 128-entry avatar LRU, 32 MB `libgit2` cache cap) | `pytest tests/unit/test_vp25_graph_and_sync.py tests/ui/test_vp25_visual_identity.py tests/unit/test_no_shortcuts_guard.py` |
-| **VP-2.6** (Stage 2\) | `FR-1.19`, `FR-1.20`, `FR-11.12`–`11.14` · `§6.30`, `Step 30b` | `ui/widgets/repo_switcher_popover.py`, `ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py`, `ui/tabs/changes_tab.py`, `ui/widgets/context_header_bar.py`, `ui/widgets/activity_log.py`, `ui/recovery/busy_dialog.py`, `ui/workers.py`, `core/write_ops.py`, `core/detailed_telemetry.py`, `app.py`, `ui/main_window.py` | Proactive missing-repo filesystem sync, drag-resizable console `QSplitter`, clean-state `select_all_cb` hide guard, multi-repo `RepoWorkspaceSession` & `(repo-name)` tab badges, real phase-weighted progress bar + collapsible log drawer, zero-overhead `--detailed` telemetry flight recorder | `pytest tests/ui/test_repo_switcher_and_console_ui.py tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_progress_and_detailed_debug.py tests/unit/test_no_shortcuts_guard.py` |
+| **VP-2.6** (Stage 2\) | `FR-1.19`, `FR-1.20`, `FR-11.12`–`11.15` · `§6.30`, `Step 30b` | `ui/widgets/repo_switcher_popover.py`, `ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py`, `ui/tabs/changes_tab.py`, `ui/widgets/context_header_bar.py`, `ui/widgets/activity_log.py`, `ui/recovery/busy_dialog.py`, `ui/workers.py`, `core/write_ops.py`, `core/detailed_telemetry.py`, `core/recovery/disaster_recovery.py`, `ui/recovery/disaster_recovery_dialog.py`, `app.py`, `ui/main_window.py` | Proactive missing-repo filesystem sync, drag-resizable console `QSplitter`, clean-state `select_all_cb` hide guard, multi-repo `RepoWorkspaceSession` & `(repo-name)` tab badges, real phase-weighted progress bar + collapsible log drawer, zero-overhead `--detailed` telemetry flight recorder, `"Help, I Messed Up Bad..."` 6-Category Report-Style 30-Disaster Recovery Wizard & Out-of-Standard Clean-Slate Re-Clone & File Transplant | `pytest tests/ui/test_repo_switcher_and_console_ui.py tests/ui/test_multi_repo_workspace_ui.py tests/unit/test_progress_and_detailed_debug.py tests/unit/test_disaster_recovery.py tests/ui/test_disaster_recovery_dialog.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-3** (Stage 2\) | `FR-1.13`, `FR-1.15`, `FR-1.17` · `§2.1`, `§6.17`, `Step 30` | `core/worktrees.py`, `ui/widgets/worktree_panel.py` | `OPT-6` worker tokens, shared parent ODB cache across worktrees | `pytest tests/core/test_worktrees.py tests/ui/test_worktree_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-4** (Stage 2\) | `FR-1.14` · `§6.3`, `Step 31` | `core/submodules.py`, `ui/widgets/submodule_panel.py` | `< 0.1ms` `.gitmodules` existence check before subprocess spawn | `pytest tests/unit/test_submodules.py tests/ui/test_submodule_panel.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-5** (Stage 2\) | `FR-2.5`, `FR-2.6` · `§3.1`, `Step 32` | `core/commit_helpers.py`, `ui/widgets/coauthor_input.py` | `HEAD`\-OID-cached contributor list in memory | `pytest tests/core/test_commit_helpers.py tests/ui/test_commit_templates_coauthors.py tests/unit/test_no_shortcuts_guard.py` |
@@ -291,7 +291,7 @@ def test_no_silent_exception_pass_in_src():
 | **VP-1** | Multi-Commit Cherry-Pick, Revert, Visual Reset Mode Picker & True Undo Commit Engine | `FR-2.4`, `FR-2.13`, `FR-3.4` | `src/wrench/core/read_ops.py`, `src/wrench/core/write_ops.py`, `src/wrench/ui/dialogs/reset_dialog.py`, `src/wrench/ui/widgets/undo_toast.py` |
 | **VP-2** | Visual Interactive Rebase & Drag-to-Reorder | `FR-3.5`, `FR-10.1` | `src/wrench/core/rebase_sequencer.py`, `src/wrench/ui/dialogs/interactive_rebase_dialog.py` |
 | **VP-2.5** | Signature Visual Identity, SVG Vector Icon Engine, 4-Cell Context Bar, Launchpad & 3-Column Neon Graph IDE | `FR-3.16`, `FR-3.17`, `FR-11.7`–`11.11` | `src/wrench/ui/icons.py`, `src/wrench/ui/theme.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/changes_view.py`, `src/wrench/ui/history_view.py` |
-| **VP-2.6** | Rich Repo Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges), Dedicated Per-Repo Launchpad Tab, Real Multi-Phase Progress Bar (with Log Dropdown) & `wrench-debug --detailed` Flight Recorder | `FR-1.19`, `FR-1.20`, `FR-11.12`–`11.14` | `src/wrench/ui/widgets/repo_switcher_popover.py`, `src/wrench/ui/tabs/repo_launchpad_tab.py`, `src/wrench/ui/tabs/tab_bar.py`, `src/wrench/ui/tabs/changes_tab.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/widgets/activity_log.py`, `src/wrench/ui/recovery/busy_dialog.py`, `src/wrench/ui/workers.py`, `src/wrench/core/detailed_telemetry.py`, `src/wrench/ui/main_window.py` |
+| **VP-2.6** | Rich Repo Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges), Dedicated Per-Repo Launchpad Tab, Real Multi-Phase Progress Bar (with Log Dropdown), `wrench-debug --detailed` Flight Recorder & `"Help, I Messed Up Bad..."` Disaster Recovery Engine | `FR-1.19`, `FR-1.20`, `FR-11.12`–`11.15` | `src/wrench/ui/widgets/repo_switcher_popover.py`, `src/wrench/ui/tabs/repo_launchpad_tab.py`, `src/wrench/ui/tabs/tab_bar.py`, `src/wrench/ui/tabs/changes_tab.py`, `src/wrench/ui/widgets/context_header_bar.py`, `src/wrench/ui/widgets/activity_log.py`, `src/wrench/ui/recovery/busy_dialog.py`, `src/wrench/ui/workers.py`, `src/wrench/core/detailed_telemetry.py`, `src/wrench/core/recovery/disaster_recovery.py`, `src/wrench/ui/recovery/disaster_recovery_dialog.py`, `src/wrench/ui/main_window.py` |
 | **VP-3** | Git Worktrees UI, Bare-Hub Mode & Cross-Worktree Operations | `FR-1.13`, `FR-1.15`, `FR-1.17` | `src/wrench/core/worktrees.py`, `src/wrench/ui/widgets/worktree_panel.py` |
 | **VP-4** | Git Submodules Lifecycle & Batch Sync Manager | `FR-1.14` | `src/wrench/core/submodules.py`, `src/wrench/ui/widgets/submodule_panel.py` |
 | **VP-5** | Commit Message Templates & Co-Authors Autocomplete UI | `FR-2.5`, `FR-2.6` | `src/wrench/core/commit_helpers.py`, `src/wrench/ui/widgets/coauthor_input.py` |
@@ -383,7 +383,7 @@ run `python3 scripts/generate_repo_map.py` to keep both symbol maps 100% synced.
 | `VP-16` | **Completed** | Do not touch `core/sparse_checkout.py`, `ui/dialogs/sparse_checkout_dialog.py`. |
 | `VP-18` | **Completed** | Do not break `core/signing_ops.py`, `credentials/signing_askpass.py`, or signature badges in `history_tab.py`. |
 | `VP-4`, `VP-7`, `VP-11`, `VP-12`, `VP-14`, `VP-21`, `VP-22` | **Partially Built in v1** | Read that phase's `Step 0b`. REUSE existing code; never create parallel duplicates. |
-| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-2.6a`** (Rich `RepoSwitcherPopover` w/ Live Missing-Repo Recovery, Adjustable Terminal/Activity Console Splitter & Clean-State `select_all_cb` Hide Guard) -> **`VP-2.6b`** (Multi-Repo Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Labels & Dedicated `RepoLaunchpadTab`) -> **`VP-2.6c`** (Real Phase-Weighted Progress Bar with Expandable Live Log Dropdown & `wrench-debug --detailed` Full-System Flight Recorder) -> **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
+| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-2.6a`** (Rich `RepoSwitcherPopover` w/ Live Missing-Repo Recovery, Adjustable Terminal/Activity Console Splitter & Clean-State `select_all_cb` Hide Guard) -> **`VP-2.6b`** (Multi-Repo Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Labels & Dedicated `RepoLaunchpadTab`) -> **`VP-2.6c`** (Real Phase-Weighted Progress Bar with Expandable Live Log Dropdown & `wrench-debug --detailed` Full-System Flight Recorder) -> **`VP-2.6d`** (`"Help, I Messed Up Bad..."` 10-Disaster Forensic Scanner & Out-of-Standard Clean-Slate Re-Clone & File Transplant Engine) -> **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
 | **v2.0 Remaining Polish** | **Second Wave** | `VP-4`, `VP-12`, `VP-21`, `VP-19`, `VP-17`, `VP-5`, `VP-13`, `VP-14`, `VP-15`, `VP-24`. |
 | **Post-v2.0 (`v2.5+` Ecosystem)** | **Deferred Until After v2.0 Launch** | `VP-9` (SourceForge & Custom Domains), `VP-25` (5-Stage Multi-Mirror DAG), `VP-26` (6 Extended Forges). |
 
@@ -869,14 +869,15 @@ class RebaseTodoEntry:
 
 ---
 
-## VP-2.6 — Rich Repository Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges), Dedicated Per-Repo Launchpad Tab, Real Progress Bar (with Log Dropdown) & `wrench-debug --detailed` Flight Recorder (`FR-1.19`, `FR-1.20`, `FR-11.12`–`11.14`)
+## VP-2.6 — Rich Repository Switcher Popover (Live Missing-Repo Sync), Adjustable Console Splitter, Clean-State Select-All Guard, Multi-Repo Workspace (`(repo)` Tab Badges), Dedicated Per-Repo Launchpad Tab, Real Progress Bar (with Log Dropdown), `wrench-debug --detailed` Flight Recorder & `"Help, I Messed Up Bad..."` Disaster Recovery Engine (`FR-1.19`, `FR-1.20`, `FR-11.12`–`11.15`)
 
-**Why this position:** Directly upgrades `VP-2.5`'s top context bar, tab shell, console drawers, launchpad, progress feedback, and diagnostic observability based on live desktop UI inspection, turning Wrench from a single-repo window into a multi-repository IDE shell with real streaming progress and total diagnostic visibility.
-**Implements:** `FR-1.19`, `FR-1.20`, `FR-11.12`, `FR-11.13`, `FR-11.14`, `ui-planning.md §6.30`, `§8 Step 30b`.
-**Split into Three Atomic Sub-Phases for Fast/Lower-Tier Models (`VP-2.6a`, `VP-2.6b`, and `VP-2.6c`):**
+**Why this position:** Directly upgrades `VP-2.5`'s top context bar, tab shell, console drawers, launchpad, progress feedback, diagnostic observability, and emergency last-resort recovery based on live desktop UI inspection, turning Wrench from a single-repo window into a multi-repository IDE shell with real streaming progress, total diagnostic visibility, and an unbreakable `"Help, I Messed Up Bad..."` rescue engine.
+**Implements:** `FR-1.19`, `FR-1.20`, `FR-11.12`, `FR-11.13`, `FR-11.14`, `FR-11.15`, `ui-planning.md §6.30`, `§8 Step 30b`.
+**Split into Four Atomic Sub-Phases for Fast/Lower-Tier Models (`VP-2.6a`, `VP-2.6b`, `VP-2.6c`, and `VP-2.6d`):**
 - **`VP-2.6a` (Steps 1–3):** Clean-State `select_all_cb` Auto-Hide Guard (`ChangesTab`), Drag-Resizable In-App Console Splitter (`GitTerminalDrawer` + `ActivityLogBar`), and Catppuccin `RepoSwitcherPopover` with Proactive Missing-Repo Live Sync & Recovery (zero silent failures).
 - **`VP-2.6b` (Steps 4–6):** Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), Circular-Bracket `(repo-name)` Badges on Every Tab (`TabContainer` / `TabButton`), and Dedicated Per-Repo GitKraken-Style `RepoLaunchpadTab`.
 - **`VP-2.6c` (Steps 7–8):** Real Multi-Phase Git Progress Telemetry Bar with Expandable Live Log Dropdown (`ProgressEvent`, phase-weighted `parse_git_progress_event`, `_Dispatcher` event forwarding, and `BusyOperationDialog` log drawer) AND `wrench-debug --detailed` Full-System Diagnostic Flight Recorder (`src/wrench/core/detailed_telemetry.py`).
+- **`VP-2.6d` (Steps 9–10):** **`"Help, I Messed Up Bad..."`** (`Help` dropdown menu & `Ctrl+Shift+H`) **6-Category Report-Style Git Disaster Recovery Wizard**, **30 Automated Real-World Disaster Playbooks** (organized into 6 Report-Page categories: *Push/Upload & LFS Loops*, *Lost Work & Hard Resets*, *Tangled History & Merges*, *Files/.gitignore/Submodules & Grey Folders*, *Corrupt `.git`/Locks/Permissions & Signing*, and *Out-of-Standard Nuclear Re-Clone*), and the **"Out-of-Standard" Clean-Slate Re-Clone & Working-Tree File Transplant Engine** (`src/wrench/core/recovery/disaster_recovery.py` & `src/wrench/ui/recovery/disaster_recovery_dialog.py`).
 
 **Feature Toggle & Preference Keys (`SettingsRegistry` — `src/wrench/storage/settings_registry.py`):**
 * `ui.terminal_drawer_height_px` (`INT`, default `220`, min `110`, max `800`, category `"General & UI"`, label `"Embedded Git Terminal drawer height (px)"`)
@@ -885,6 +886,9 @@ class RebaseTodoEntry:
 * `ui.multi_repo_workspace.enabled` (`BOOL`, default `True`, category `"General & UI"`, label `"Allow opening multiple repositories simultaneously across workspace tabs"`)
 * `ui.repo_launchpad_tab.enabled` (`BOOL`, default `True`, category `"General & UI"`, label `"Show dedicated per-repository Launchpad overview tab"`)
 * `ui.progress_dialog_auto_expand_logs_on_error` (`BOOL`, default `True`, category `"General & UI"`, label `"Automatically expand detailed log dropdown in progress dialog on warning or error"`)
+* `recovery.keep_out_of_standard_backup_archive` (`BOOL`, default `True`, category `"Safety & Recovery"`, label `"Keep a backup archive of the old repository folder after an Out-of-Standard Clean-Slate Re-Clone until manually deleted"`)
+* `recovery.mommy_scolding_persona.enabled` (`BOOL`, default `True`, category `"Safety & Recovery"`, label `"Enable 'Scolding From Mommy' persona & disappointment meter in 'Help, I Messed Up Bad...' disaster recovery"`)
+* `recovery.live_background_health_pulse.enabled` (`BOOL`, default `True`, category `"Safety & Recovery"`, label `"Run lightweight live forensic health pulse after failed commands and show 'Mommy found N mess(es)' status-bar pill"`)
 
 ### Step 0 — Repo-state reconciliation
 
@@ -902,7 +906,7 @@ class RebaseTodoEntry:
 
 ### Sub-Phase `VP-2.6a` — Clean-State Select-All Guard, Drag-Resizable Console & Rich `RepoSwitcherPopover` with Live Missing-Repo Recovery
 
-**Status:** Completed (`changes_tab.py`, `settings_registry.py`, `repo_registry.py`, `repo_switcher_popover.py`, `context_header_bar.py`, `activity_log.py`, `inotify_watcher.py`, `polling_fallback.py`, `main_window.py`, `theme.py`, `icons.py`, `tests/ui/test_repo_switcher_and_console_ui.py`, `tests/unit/ui/test_activity_log.py`).
+**Status:** Completed (`changes_tab.py`, `changes_view.py`, `history_tab.py`, `history_view.py`, `detail_panel.py`, `settings_dialog.py`, `settings_registry.py`, `repo_registry.py`, `repo_switcher_popover.py`, `context_header_bar.py`, `activity_log.py`, `inotify_watcher.py`, `polling_fallback.py`, `main_window.py`, `theme.py`, `icons.py`, `tests/ui/test_repo_switcher_and_console_ui.py`, `tests/unit/ui/test_activity_log.py`).
 
 #### Step 1 — Hide & Disable `select_all_cb` in `ChangesTab` When `total_files == 0` (`src/wrench/ui/tabs/changes_tab.py`)
 
@@ -1228,6 +1232,375 @@ class RebaseTodoEntry:
           - Emit `[SETTINGS:CHANGED]` (`key`, `old_val`, `new_val`, `scope`) and `[SETTINGS:GATE_DISABLED]` whenever `is_enabled(key)` returns `False` (`OPT-1` short-circuit notice).
 - **Completion Gate (`VP-2.6c`):** `pytest tests/unit/test_progress_and_detailed_debug.py tests/unit/test_no_shortcuts_guard.py`
 
+---
+
+### Sub-Phase `VP-2.6d` — `"Help, I Messed Up Bad..."` Catastrophic Git Disaster Recovery & "Out-of-Standard" Clean-Slate Re-Clone Transplant Engine (`FR-11.15`, `ui-planning.md §6.30.7`)
+
+#### Step 0b (`VP-2.6d`): Verified Repo Reality (read BEFORE Step 9)
+
+**Verify first (run each; compare to Expected):**
+- `grep -n "addMenu.*Help" -A 10 src/wrench/ui/main_window.py` -> Expected: line `~754` where `help_menu = menu_bar.addMenu(self.tr("&Help"))` currently only has `&About Wrench` and `&Report a Bug…`.
+- `ls src/wrench/core/recovery/` -> Expected: `actions.py`, `classifier.py`, `process_guard.py`, `sweeper.py`, `transaction.py` (single-error reactive classification exists, but no deep repository forensic scanner or "Out-of-Standard" clean-slate re-clone & working-tree file transplant engine exists yet).
+
+#### Step 9 — Build `src/wrench/core/recovery/disaster_recovery.py` & Re-Export in `src/wrench/core/engine.py` (`FR-11.15`)
+
+1. **Append Data Models to `src/wrench/core/models.py` (and re-export in `src/wrench/core/engine.py`):**
+   ```python
+   @dataclass(frozen=True)
+   class DisasterCategorySpec:
+       category_id: str  # "push_and_lfs" | "lost_work" | "history_and_merges" | "files_and_folders" | "corruption_and_locks" | "out_of_standard_nuclear"
+       icon_name: str    # Vector icon key from ui/icons.py: "push" | "history" | "branch" | "folder" | "shield" | "refresh" (no emoji clutter)
+       title: str        # e.g. "Push, Upload & Git LFS Loops"
+       subtitle: str     # e.g. "I can't push! Large files, LFS errors, rejected pushes, secrets, or wrong email"
+
+   @dataclass(frozen=True)
+   class DisasterFinding:
+       disaster_id: str
+       category_id: str            # Links every playbook/finding to its Report-Page Category!
+       priority_tier: int          # 1..6 causal execution tier for N-combination compound recovery
+       severity: str               # "critical" | "high" | "medium"
+       title: str                  # First-person Report-style symptom title ("I committed a large/LFS file, deleted it, and push is still stuck...")
+       mommy_scolding_quote: str   # Composed, teasing, gently dominant "Mommy" lecture tailored to the exact mistake (no emoji spam)
+       what_happened: str
+       why_standard_git_is_stuck: str
+       how_wrench_fixes_it: str
+       affected_items: tuple[str, ...] = ()
+       is_auto_detected: bool = False
+       recommended_fix_id: str = ""
+       supports_surgical_fix: bool = True
+       recommends_out_of_standard_reclone: bool = False
+
+   @dataclass(frozen=True)
+   class CompoundRescuePlan:
+       active_findings: tuple[DisasterFinding, ...]
+       ordered_fix_ids: tuple[str, ...]          # Topologically sorted across Priority Tiers 1..6
+       disappointment_level: int                 # 0="Good Posture (Clean)", 1="Disappointed Tilt of the Head (1 mess)", 2="Slow Sigh & Crossed Arms (2-3 messes)", 3="Kneel by the Desk — Full Takeover (4+ or FUBAR)"
+       mommy_headline: str                       # e.g. "Kneel by the Desk — Mommy Is Taking Over (4 Compound Disasters)"
+       mommy_compound_lecture: str               # Composed multi-fault "Mommy" lecture combining all N detected disasters
+       can_auto_heal_in_place: bool
+       recommends_nuclear_out_of_standard: bool  # True when N >= 4 or unrecoverable corrupt unpushed objects + LFS deadlock
+       merged_unpushed_history_rewrite: bool     # True when >= 2 of (#1 LFS/Large Blob, #2 Secret Leak, #3 Private Email, #4 filter-branch) are combined into 1 pass
+
+   @dataclass(frozen=True)
+   class RemoteRescueState:
+       repo_path: str
+       remote_name: str
+       remote_url: str
+       target_branch: str
+       remote_head_oid: str
+       remote_head_subject: str
+       remote_head_author: str
+       remote_head_date: str
+       local_head_oid: str
+       unpushed_commit_count: int
+       working_files_to_backup_count: int
+       working_files_total_bytes: int
+       modified_or_untracked_sample: tuple[str, ...]
+       has_active_lfs_hooks_or_filters: bool
+       remote_reachable: bool
+       error_message: str | None = None
+
+   @dataclass(frozen=True)
+   class DisasterRecoveryResult:
+       success: bool
+       fix_id: str
+       summary: str
+       details: str = ""
+       backup_archive_path: str | None = None
+       restored_file_count: int = 0
+       remote_head_oid: str = ""
+   ```
+2. **Create `src/wrench/core/recovery/disaster_recovery.py` with the 7-Pass Live Forensic Scanner, $N$-Combination Compound Dependency Solver (`build_compound_rescue_plan`), and 30 Battle-Tested Disasters Organized Across 6 Report-Page Categories:**
+   - **A. Deep 7-Pass Live Forensic Scanner Architecture (`diagnose_catastrophic_repo_state(repo_path: str, *, fast_pulse_only: bool = False) -> list[DisasterFinding]`):**
+     Instead of waiting for a single Git CLI command to fail and regex-matching `stderr`, the Live Forensic Scanner inspects the repository's entire state graph across **7 orthogonal probe passes** (completing the fast passes 1, 2, 4, 5, 7 in `< 65 ms` for the proactive status-bar health pulse, and running deep ODB/fsck passes 3 & 6 asynchronously when `DisasterRecoveryDialog` opens):
+     1. **Pass 1 — Filesystem, `$HOME` Sanity, Ownership & Stale Lock Probe (`_probe_filesystem_and_locks`):**
+        - Checks if `Path(repo_path).resolve()` is `$HOME`, `$HOME/Desktop`, `$HOME/Documents`, or `/` (Disaster `#23b`: accidental `git init` in Home folder).
+        - Scans `<gitdir>` and `<gitdir>/refs/**` for `.lock` files (`index.lock`, `HEAD.lock`, `packed-refs.lock`, `config.lock`) and cross-checks live PIDs via `process_guard.inspect_locks(repo_path)` (Disaster `#17`).
+        - Walks `<gitdir>/objects/` and `<gitdir>/index` checking `st.st_uid != os.getuid()` or `not os.access(p, os.W_OK)` (Disaster `#26`: `sudo git` root-owned files inside `.git/`) and probes for `fatal: detected dubious ownership`.
+        - Checks simultaneous sequencer sentinel files: `rebase-merge/`, `rebase-apply/`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD` (Disaster `#17`).
+     2. **Pass 2 — Object DB (`.git/objects`), Index Binary Header & Ref Hierarchy Probe (`_probe_odb_index_and_refs`):**
+        - Reads the first 12 bytes of `<gitdir>/index` to verify magic header `b"DIRC"` and version `2..4` without spawning a subprocess; flags `0`-byte or truncated index files (`bad signature 0x00000000`, Disaster `#24`).
+        - Walks `<gitdir>/objects/[0-9a-f]{2}/*` for `0`-byte loose object files or corrupt zlib streams left by power loss / crash (Disaster `#24`).
+        - Parses `<gitdir>/packed-refs` and walks `<gitdir>/refs/` to detect **file-vs-directory ref hierarchy collisions** (e.g. a file `refs/remotes/origin/release` blocking creation of directory `refs/remotes/origin/release/v2`, Disaster `#25`) and checks for leftover `.git/refs/original/` backup refs from a botched `git filter-branch` (Disaster `#4`).
+     3. **Pass 3 — Unpushed Commit DAG (`<remote_base>..HEAD`), LFS Ghosts, Deleted Giant Blobs, Leaked Secrets & Author Identity Probe (`_probe_unpushed_dag_blobs_and_lfs`):**
+        - Resolves `<remote_base>` (`@{u}` or `refs/remotes/origin/<branch>` or `refs/remotes/origin/HEAD`).
+        - Pipes `git rev-list --objects <remote_base>..HEAD` into `git cat-file --batch-check="%(objectname) %(objecttype) %(objectsize) %(rest)"`:
+          - **Deleted-But-Still-In-History Giant Blob & LFS Ghost Detection (Disaster `#1`):** Flags any blob `>= 50 MB` (`>= 100 MB` `GH001`) or Git LFS pointer (`version https://git-lfs.github.com/spec/v1`) in `<remote_base>..HEAD`, and **explicitly checks whether that file path was deleted in a later commit (`not in HEAD tree`)** — catching the exact trap where a user committed an LFS/large file, deleted it in a new commit, and is stuck in an infinite push failure loop!
+          - **Historical Secret Leak Detection (Disaster `#2`):** Checks all paths and added lines across `<remote_base>..HEAD` for `.env*`, `*.pem`, `id_rsa*`, `*credentials*.json`, and high-confidence token prefixes (`ghp_`, `github_pat_`, `glpat-`, `sk-`, `AKIA`, `PRIVATE KEY`), even if deleted in `HEAD`.
+          - **Multi-Commit Author / `GH007` Private Email Audit (Disaster `#3`) & Protected `main`/`master` Audit (Disaster `#12`).**
+     4. **Pass 4 — History Topology, Unrelated Histories, Rebase+Pull Spaghetti, Accidental `--amend` & Revert-the-Revert Probe (`_probe_history_topology`):**
+        - Checks `git merge-base HEAD origin/<branch>`: exit code `1` when both have commits proves **Unrelated Histories** (Disaster `#14`).
+        - If `ahead > 0` and `behind > 0`, compares commit subject sets in `@{u}..HEAD` vs `HEAD..@{u}`: overlapping subjects with distinct SHAs prove **Rebase + Pull Duplicate-Commit Spaghetti** (Disaster `#13`).
+        - Inspects `.git/logs/HEAD` last entry for `commit (amend):` (Disaster `#15`).
+        - Inspects `HEAD` ancestry for `Revert "Merge ..."` commits blocking a branch re-merge (Disaster `#16`).
+        - Compares local `refs/tags/*` against remote tags for clobber drift (Disaster `#5`).
+     5. **Pass 5 — Index Modes (`160000` / `120000`), `.gitignore` Drift, Case Collisions, Conflict Markers & Cross-Platform Paths Probe (`_probe_index_and_working_tree`):**
+        - Single `git ls-files --stage -z` scan detects:
+          - Mode `160000` (`gitlink`) entries missing from `.gitmodules` or untracked `<subdir>/.git` folders -> **Accidental Nested `.git` Grey Folder** (Disaster `#18`).
+          - Mode `120000` (symlink) entries that exist as regular plain-text files on disk -> **Broken Symlinks (`core.symlinks=false`)** (Disaster `#22`).
+          - `>= 500` tracked files under `node_modules/`, `.venv/`, `target/`, `dist/`, `build/` -> **Mass Artifact Bomb** (Disaster `#19`).
+          - Distinct index paths colliding under `.lower()` (`Foo.py` vs `foo.py`) -> **Case-Sensitivity Collision** (Disaster `#21`).
+          - Paths `> 240` chars or containing Windows/macOS illegal characters (`CON`, `AUX`, `NUL`, `: * ? " < > |`) -> **Cross-Platform Invalid Path** (Disaster `#29`).
+        - Runs `git ls-files -i -c --exclude-standard` -> **Files in `.gitignore` Still Tracked in Index** (Disaster `#20`).
+        - Scans modified working files and `HEAD` commit diff for raw `<<<<<<< `, `=======`, `>>>>>>> ` lines -> **Committed Leftover Conflict Markers** (Disaster `#11`).
+        - Compares `core.sparseCheckout` against `HEAD` top-level directories -> **Vanished Folders from Accidental Sparse-Checkout** (Disaster `#23a`).
+     6. **Pass 6 — Reflog & `git fsck` Archaeology Probe (`_probe_reflog_and_fsck_archaeology`):**
+        - Scans `.git/logs/HEAD` and `.git/logs/refs/remotes/origin/*` for stranded Detached `HEAD` commits (Disaster `#7`), deleted unmerged branches, and force-pushed remote branches (`origin/<branch>@{1}`, Disaster `#10`).
+        - Runs bounded `git fsck --full --unreachable --no-reflogs` to discover **Never-Committed `git add` Dangling Blobs** lost to `git reset --hard` (Disaster `#8`) and **Accidentally Dropped/Cleared Stashes** (`WIP on <branch>:`, Disaster `#9`).
+     7. **Pass 7 — Submodules, Linked Worktrees, Shallow Grafts & GPG/SSH Signing Probe (`_probe_submodules_worktrees_and_signing`):**
+        - Detects broken `.git/modules/*` / deleted linked worktrees (`already used by worktree`, Disaster `#27`), `.git/shallow` locks (Disaster `#6`), and broken `commit.gpgsign` keys/agents (Disaster `#28`).
+
+   - **B. Handling $N$ Simultaneous / Compound Disasters (`build_compound_rescue_plan(findings: list[DisasterFinding]) -> CompoundRescuePlan`):**
+     In real life, panicked users rarely make just 1 mistake — they make a **chain reaction of $N$ mistakes** while trying to fix the first one from random StackOverflow answers!
+     - **Examples of $N$-Combination Compound Disasters Handled Automatically:**
+       - **Combo Example A ($N = 3$ — The "Panic Delete & Filter-Branch" Combo):** User force-committed a 300 MB LFS file + `.env` on `main` (`#12`), deleted both in a new commit (`#1`, `#2`), then ran `git filter-branch` from an old StackOverflow post leaving `.git/refs/original/` pinning the 300 MB blob (`#4`).
+       - **Combo Example B ($N = 4$ — The "Sudo Rebase Spaghetti Crash" Combo):** User rebased an already-pushed branch, clicked Pull creating duplicate-commit spaghetti (`#13`), got merge conflicts, ran `sudo git pull` out of frustration leaving root-owned objects in `.git/objects/` (`#26`), and killed the terminal leaving `.git/index.lock` + `.git/rebase-merge` wedged (`#17`) and 0-byte loose objects (`#24`).
+       - **Combo Example C ($N = 5$ — The "Full Frontend Monorepo Disaster" Combo):** User ran `create-react-app` inside `frontend/` creating a nested `.git` grey folder (`#18`), ran `git add .` tracking `backend/.venv` (`#19`), added `.venv` to `.gitignore` afterward wondering why it's still tracked (`#20`), committed raw `<<<<<<<` conflict markers (`#11`) with their private email (`#3`), and then ran `git reset --hard` losing newly staged `git add` files (`#8`).
+     - **The 6-Layer Causal Execution Priority Solver (`priority_tier: 1..6`):**
+       When $N \ge 2$ disasters are detected, `execute_compound_rescue_plan(repo_path, plan)` NEVER executes fixes in arbitrary UI order — it topologically sorts and executes them across 6 strict causal tiers (taking an emergency working-tree file backup to `<repo_parent>/.wrench-rescue-<repo>-<ts>/working_files/` BEFORE Tier 1 starts!):
+       - **Priority Tier 1 (Filesystem, `$HOME` Quarantine, Root Ownership & Stale Locks — Must Run First):** Fixes `#23b` (`$HOME` `.git` quarantine), `#26` (POSIX user-space copy-and-replace to fix `root`-owned `.git/` files without `sudo` + `safe.directory`), and releases stale `.lock` files (`#17`).
+       - **Priority Tier 2 (Object DB, Corrupt Index, Ref Hierarchy Collisions & Wedged Sequencers):** Fixes `#24` (quarantines 0-byte loose objects, fetches missing objects from remote, rebuilds `.git/index`), `#25` (`cannot lock ref` file/dir collision & `packed-refs`), `#27` (worktree/submodule prune), and cleanly aborts stuck rebase/merge/cherry-pick sequencers (`#17`).
+       - **Priority Tier 3 (Dangling Blob, Dropped Stash & Orphaned Commit Rescue — Must Run BEFORE Any History Rewrite or `git gc`!):** Rescues `#8` (never-committed `git add` dangling blobs), `#9` (dropped stashes), `#7` (detached `HEAD` commits), and `#10` (deleted branches) BEFORE Tier 4 runs `git gc --prune=now`!
+       - **Priority Tier 4 (Single-Pass Consolidated History & DAG Sanitizer):** Unshallows (`#6`), untangles unrelated histories (`#14`) or rebase+pull spaghetti (`#13`), splits accidental `--amend` (`#15`), moves unpushed commits off protected `main` (`#12`), and **merges `#1` (LFS/oversized blobs) + `#2` (leaked secrets) + `#3` (wrong/private email) + `#4` (`refs/original` purge) into ONE atomic `<remote_base>..HEAD` history pass**!
+       - **Priority Tier 5 (Working-Tree & Index Normalization):** Converts `#18` (`160000` nested `.git` grey folder) into normal files, untracks `#19` (`node_modules`/`.venv`) and `#20` (retroactive `.gitignore` rules) while keeping files on disk, fixes `#21` (case collisions), `#22` (`core.symlinks=true`), `#29` (`core.longpaths=true`), `#23a` (`sparse-checkout disable`), and flags `#11` (conflict markers).
+       - **Priority Tier 6 (Commit Signing & Release Tag Sync):** Repairs `#28` (GPG/SSH signing lockout) and `#5` (tag clobber).
+     - **Automatic Escalation to "Mommy's Full Takeover" (Category 6 Out-of-Standard Re-Clone):** Whenever $N \ge 4$ disasters are active simultaneously, or when `.git/objects` has unrecoverable corrupt local objects combined with an LFS/history loop, `plan.recommends_nuclear_out_of_standard` is set to `True` so the user can hand over control and fix all $N$ problems in one stroke via the 4-stage Out-of-Standard Clean-Slate Re-Clone & File Transplant!
+
+   - **Category 1: `Push, Upload & Git LFS Loops` (`category_id="push_and_lfs"`, `icon_name="push"` — 6 Playbooks):**
+     1. **`"lfs_ghost_or_oversized_history_loop"` — The LFS Ghost / Deleted-Large-File Infinite Push Failure Loop ([GitHub Desktop #19099](https://github.com/desktop/desktop/issues/19099), [#4066](https://github.com/desktop/desktop/issues/4066), [SO #19573031](https://stackoverflow.com/questions/19573031)):**
+        - *Report Symptom:* *"I committed a large file or Git LFS file, deleted it in a new commit, and my push is STILL stuck in an infinite failure loop (or the remote isn't configured for LFS)."*
+        - *Detection:* Scans `<remote_base>..HEAD` (`git rev-list --objects` + `git cat-file --batch-check`) for any blob `>= 50 MB` / `>= 100 MB` (`GH001`) or LFS pointer (`version https://git-lfs.github.com/spec/v1`) in earlier unpushed commits even if deleted in `HEAD`, or active `.git/hooks/pre-push` LFS hooks / `.gitattributes` `filter=lfs` rules.
+        - *Automatic Fix (`fix_lfs_ghost_and_oversized_history_in_place`):* Soft-resets `<remote_base>..HEAD` keeping all current working-tree files on disk, runs `git lfs uninstall --local`, strips broken `filter=lfs` rules from `.gitattributes`, purges orphaned `.git/lfs` cache objects, and leaves the clean working tree ready to commit — OR directly invokes **Category 6 ("Out-of-Standard" Clean-Slate Re-Clone & File Transplant)**.
+     2. **`"secret_leak_in_unpushed_history"` — Committed `.env` / API Token / SSH Key in Earlier Commit (`GH007` Secret Scanning Loop):**
+        - *Report Symptom:* *"GitHub Secret Scanning (`GH007`) blocked my push for a `.env` or secret I already deleted in a newer commit (and I want to keep my local `.env` on disk!)."*
+        - *Detection:* Finds `.env*`, `*.pem`, `id_rsa*`, `credentials.json`, or token patterns in `<remote_base>..HEAD` trees.
+        - *Automatic Fix (`fix_excise_secrets_keep_on_disk`):* Backs up the secret files to temp, rewrites `<remote_base>..HEAD` so the secret paths are purged from all unpushed commit trees, restores the secret files back onto local disk as untracked files, and appends them to `.gitignore`.
+     3. **`"private_or_wrong_email_in_unpushed_commits"` — GitHub `GH007` Private Email Push Block or Wrong Work/Personal Email Across Commits ([GitHub Desktop #19254](https://github.com/desktop/desktop/issues/19254)):**
+        - *Report Symptom:* *"My push is blocked because earlier commits contain a private email address (`GH007`) or my wrong corporate/personal author identity."*
+        - *Automatic Fix (`fix_rewrite_unpushed_author_identity`):* Sets `user.name` / `user.email` (with 1-click `@users.noreply.github.com` helper) and batch-rewrites author + committer identity across all unpushed commits in `<remote_base>..HEAD`.
+     4. **`"filter_branch_leftover_refs_original_bloat"` — Tried `git filter-branch` / BFG But Push Still Uploads Giant Files ([GitHub Community #63388](https://github.com/orgs/community/discussions/63388), [SO #51637695](https://stackoverflow.com/questions/51637695)):**
+        - *Report Symptom:* *"I ran `git filter-branch` to delete a huge file, and `.git` is still gigantic or still fails when pushing."*
+        - *Detection:* Detects `.git/refs/original/` backup refs or unpruned packfiles pinning oversized blobs.
+        - *Automatic Fix (`fix_purge_filter_branch_originals_and_gc`):* Deletes `refs/original/*`, expires reflogs (`git reflog expire --expire-unreachable=now --all`), and runs `git gc --prune=now`.
+     5. **`"tag_clobber_or_moved_release_tag_rejection"` — `! [rejected] <tag> (already exists / would clobber existing tag)`:**
+        - *Report Symptom:* *"Fetch or push fails because a tag (`v1.0.0`) differs between my local repo and the remote (`would clobber existing tag`)."*
+        - *Automatic Fix (`fix_sync_clobbered_tags`):* Lets the user choose 1-click **"Match Remote Tags (`git fetch --tags --force`)"** or **"Force-Update Remote Tag from Local (`git push --force origin refs/tags/<tag>`)"**.
+     6. **`"shallow_clone_push_or_fetch_deadlock"` — `! [remote rejected] (shallow update not allowed)` ([SO #28983842](https://stackoverflow.com/questions/28983842), [Jira BAM-12737](https://jira.atlassian.com/browse/BAM-12737)):**
+        - *Report Symptom:* *"Push, fetch, or merge fails with `shallow update not allowed` because this repo was cloned with `--depth`."*
+        - *Detection:* Checks if `.git/shallow` exists.
+        - *Automatic Fix (`fix_unshallow_repository`):* Runs `git fetch --unshallow` (or cleans corrupt shallow grafts and fetches full history).
+
+   - **Category 2: `Lost Work, Deleted Files & Accidental Resets` (`category_id="lost_work"`, `icon_name="history"` — 5 Playbooks):**
+     7. **`"orphaned_detached_head_commits"` — Committed in Detached `HEAD` or Lost Commits After `git reset --hard`:**
+        - *Report Symptom:* *"I made commits in Detached HEAD (or ran `git reset --hard`), switched branches, and all my commits vanished!"*
+        - *Detection:* Scans `git reflog -n 100` and unreachable commits from the last 14 days not reachable from any `refs/heads/*`.
+        - *Automatic Fix (`fix_rescue_orphaned_commits`):* Grafts the lost commits onto `rescue/<date>-<short_oid>` or cherry-picks them onto the active branch.
+     8. **`"dangling_blobs_never_committed_hard_reset"` — Staged Files with `git add`, Then Ran `git reset --hard` Before Ever Committing ([SO #9750049](https://stackoverflow.com/questions/9750049), [#5473](https://stackoverflow.com/questions/5473)):**
+        - *Report Symptom:* *"I ran `git add` on my code, then ran `git reset --hard` BEFORE ever committing — and `git reflog` has nothing!"*
+        - *Detection:* Runs `git fsck --full --unreachable --no-reflogs` to find recent unreachable `blob` objects written to `.git/objects/` by `git add`.
+        - *Automatic Fix (`fix_recover_dangling_blobs`):* Previews the recovered file contents, matches them to workspace filenames via header/import heuristics, and restores them to disk or `.git/wrench-recovered-files/`.
+     9. **`"accidentally_dropped_or_cleared_stash"` — Accidentally Ran `git stash drop` or `git stash clear`:**
+        - *Report Symptom:* *"I accidentally dropped or cleared a stash (`git stash drop` / `clear`) and lost my stashed changes!"*
+        - *Detection:* Scans `git fsck --unreachable` for dangling commit objects with 2–3 parents whose subject starts with `WIP on ` or `On <branch>:`.
+        - *Automatic Fix (`fix_recover_dropped_stashes`):* Previews each recovered stash diff and 1-click restores it to `refs/stash` or applies it to the working tree.
+     10. **`"accidentally_deleted_branch_or_force_pushed_remote"` — Deleted an Unmerged Branch or Overwrote Remote Commits with `git push --force`:**
+         - *Report Symptom:* *"I accidentally deleted a branch with unmerged commits, OR force-pushed over my teammate's commits on `origin/<branch>`."*
+         - *Detection:* Scans `.git/logs/HEAD` and `.git/logs/refs/remotes/origin/*` for recent non-fast-forward / deleted ref transitions.
+         - *Automatic Fix (`fix_restore_deleted_branch_or_force_pushed_remote`):* Restores the deleted local branch at its last reflog SHA, or restores `origin/<branch>` to its pre-force-push SHA (`origin/<branch>@{1}`).
+     11. **`"committed_leftover_conflict_markers"` — Accidentally Staged & Committed `<<<<<<< HEAD` Conflict Markers into Code:**
+         - *Report Symptom:* *"I accidentally committed raw `<<<<<<< HEAD` / `=======` / `>>>>>>>` conflict markers into my source files."*
+         - *Detection:* Scans tracked working-tree files and the top unpushed commit diff for raw Git conflict marker lines (`^<{7} `, `^={7}$`, `^>{7} `).
+         - *Automatic Fix (`fix_clean_committed_conflict_markers`):* Soft-undoes the accidental conflict-marker commit (if at `HEAD`) and opens the affected files in Wrench's conflict resolution banner.
+
+   - **Category 3: `Tangled History, Bad Merges & Rebase Hell` (`category_id="history_and_merges"`, `icon_name="branch"` — 6 Playbooks):**
+     12. **`"committed_to_wrong_protected_branch"` — Unpushed Commits Accidentally Made Directly on `main`/`master` (`GH006`):**
+         - *Report Symptom:* *"I accidentally made my commits directly on `main`/`master` instead of a feature branch, and now I can't push."*
+         - *Automatic Fix (`fix_move_unpushed_commits_to_feature_branch`):* Creates `<new_branch>` at `HEAD`, resets `main`/`master` cleanly to `origin/main` while preserving all uncommitted working files, and switches to `<new_branch>`.
+     13. **`"diverged_rebase_merge_spaghetti"` — Rebased Already-Pushed Commits + Pulled Duplicate-Commit Tangled History:**
+         - *Report Symptom:* *"I rebased a branch I had already pushed, then clicked Pull, and now my history has duplicate commits and merge conflicts."*
+         - *Detection:* Branch is both `ahead > 0` and `behind > 0` of `@{u}` with duplicated commit subjects in `@{u}..HEAD` and `HEAD..@{u}`.
+         - *Automatic Fix (`fix_untangle_diverged_spaghetti`):* Offers 1-click **"Match Remote History Exactly (Keep All My Current Working Files)"** (`git reset --soft @{u}`) or safe `--force-with-lease` after creating a backup tag.
+     14. **`"unrelated_histories_deadlock"` — `fatal: refusing to merge unrelated histories` ([GitHub Desktop #1484](https://github.com/desktop/desktop/issues/1484), [SO #37937984](https://stackoverflow.com/questions/37937984)):**
+         - *Report Symptom:* *"I ran `git init` locally and committed, then linked a GitHub repo that had a README/License, and now pull/push fails with `refusing to merge unrelated histories`."*
+         - *Detection:* `git merge-base HEAD origin/<branch>` exits `1` (two disjoint root commits).
+         - *Automatic Fix (`fix_graft_unrelated_histories`):* Rebases/grafts local commits on top of `origin/<branch>` or merges with `--allow-unrelated-histories -X ours`.
+     15. **`"accidental_amend_squashed_two_commits"` — Accidentally Ran `git commit --amend` and Squashed New Work into the Previous Commit:**
+         - *Report Symptom:* *"I checked `Amend` by mistake and squashed my new changes into the previous commit — split them back into two separate commits!"*
+         - *Detection:* Checks if `HEAD@{0}` in reflog is a `commit (amend):` entry.
+         - *Automatic Fix (`fix_unamend_and_split_commit`):* Resets `--soft` to `HEAD@{1}` (restoring the previous commit intact as `HEAD` while leaving only the newly amended changes staged in the index ready to be committed separately!).
+     16. **`"reverted_merge_commit_blocks_remerge"` — Reverted a Merged PR Earlier (`git revert -m 1`) and Now Re-Merging That Branch Drops Its Changes ("Revert the Revert" Trap):**
+         - *Report Symptom:* *"We reverted a merged branch/PR earlier, and now when we try to merge that branch again, Git says `'Already up to date'` or refuses to bring the branch's files back!"*
+         - *Detection:* Scans recent `git log --grep="Revert "` on the target branch for a revert of a merge commit whose second parent is an ancestor of the feature branch.
+         - *Automatic Fix (`fix_revert_the_revert_and_remerge`):* Automatically reverts the earlier revert commit first (`"Revert the Revert"`) so the original branch changes are restored cleanly alongside the new branch commits.
+     17. **`"wedged_sequencer_and_locks"` — Stuck Inside a Half-Finished Rebase / Merge / Cherry-Pick / `git am` + Stale `.lock` Deadlock:**
+         - *Report Symptom:* *"My repo is paralyzed mid-rebase/merge/cherry-pick with `.lock` files and conflict debris and won't let me switch branches or pull."*
+         - *Automatic Fix (`fix_unwedge_sequencer_and_locks`):* Backs up modified working files, removes stale `.lock` files (verified via `process_guard`), aborts/cleans all stuck `.git/rebase-merge` / `rebase-apply` / `MERGE_HEAD` state, and restores working files.
+
+   - **Category 4: `Files, .gitignore, Submodules & Weird Folders` (`category_id="files_and_folders"`, `icon_name="folder"` — 6 Playbooks):**
+     18. **`"nested_git_grey_folder_trap"` — Accidental Nested `.git` Repo / Unclickable Grey Folder on GitHub ([GitHub Desktop #16819](https://github.com/desktop/desktop/issues/16819), [#1770](https://github.com/desktop/desktop/issues/1770)):**
+         - *Report Symptom:* *"One of my folders shows up as an empty, unclickable grey folder on GitHub (or Git refuses to track any files inside a subfolder)."*
+         - *Detection:* Scans `git ls-files --stage` for mode `160000` (`gitlink`) entries missing from `.gitmodules`, or nested `<subdir>/.git` directories not registered as submodules.
+         - *Automatic Fix (`fix_nested_gitlink_grey_folder`):* Archives `<subdir>/.git` to `<repo_parent>/.wrench-nested-git-backup/`, runs `git rm --cached <subdir>`, and stages all actual files inside `<subdir>/` as normal project files.
+     19. **`"mass_artifact_bomb_tracked"` — Accidentally Tracked `node_modules/`, `.venv/`, `target/`, `dist/`, `build/` (`git add .` Bomb):**
+         - *Report Symptom:* *"I accidentally ran `git add .` and committed `node_modules/`, `.venv/`, `target/`, or `build/` (thousands of files slowing everything down)."*
+         - *Automatic Fix (`fix_defuse_mass_artifact_bomb`):* Runs `git rm -r --cached` on the artifact directories, adds them to `.gitignore`, rewrites unpushed commits if needed, and keeps the folders untouched on disk.
+     20. **`"gitignore_still_tracking_committed_files"` — Added Files to `.gitignore` But Git Still Tracks & Commits Them ([Reddit `r/git` #1gkc7ox](https://www.reddit.com/r/git/comments/1gkc7ox/)):**
+         - *Report Symptom:* *"I added files/folders to `.gitignore`, why does Git STILL show them as modified and stage them every time?!"*
+         - *Detection:* Runs `git ls-files -i -c --exclude-standard` to find tracked files in `.git/index` that match `.gitignore`.
+         - *Automatic Fix (`fix_apply_gitignore_to_already_tracked_files`):* Runs `git rm -r --cached` on all matching paths so Git stops tracking them while keeping every file intact on disk.
+     21. **`"case_collision_or_ghost_dirty_files"` — Case-Insensitive Filename Collision (`Foo.py` vs `foo.py`) or `autocrlf`/`fileMode` Ghost Changes ([SO #6335521](https://stackoverflow.com/questions/6335521)):**
+         - *Report Symptom:* *"Two files differ only by uppercase/lowercase (`Foo.py` vs `foo.py`), OR phantom modified files immediately come back right after I click Discard."*
+         - *Automatic Fix (`fix_case_collision_and_ghost_files`):* Normalizes index line endings (`git add --renormalize .`), resets `core.fileMode` ghost diffs, and resolves case-colliding index entries.
+     22. **`"broken_symlinks_turned_into_text_files"` — Symlinks Turned into Plain Text Files Containing a Path (`core.symlinks=false` — [GitHub Desktop #20269](https://github.com/desktop/desktop/issues/20269), [SO #47374490](https://stackoverflow.com/questions/47374490)):**
+         - *Report Symptom:* *"My symbolic links were replaced by 1-line text files containing the target path, or constantly show up as modified."*
+         - *Detection:* Scans `git ls-files --stage` for mode `120000` (symlink) entries where the working-tree path is a regular file (`not os.path.islink(p)`).
+         - *Automatic Fix (`fix_broken_symlinks`):* Sets `git config core.symlinks true` and recreates proper filesystem symlinks for all mode `120000` index entries.
+     23. **`"sparse_checkout_vanished_files_or_accidental_home_git_init"` — 90% of Project Folders Vanished (Accidental Sparse-Checkout) OR Accidentally Ran `git init` in `$HOME` / `Desktop`:**
+         - *Report Symptom:* *"Most of my repo's folders disappeared from disk even though `git status` says clean (Sparse-Checkout), OR I accidentally ran `git init` inside my Home/Desktop folder!"*
+         - *Detection:* Checks if `core.sparseCheckout` is `true` with missing top-level tree directories, OR if `Path(repo_path).resolve()` equals `Path.home()` or `Path.home() / "Desktop"`.
+         - *Automatic Fix (`fix_sparse_vanished_or_home_git_init`):* If sparse-checkout is active, runs `git sparse-checkout disable` + `git checkout -f HEAD` (after backing up dirty files) so all missing project folders reappear; if `repo_path` is `$HOME`/`Desktop`, safely moves the accidental `$HOME/.git` directory to `$HOME/.wrench-quarantined-home-git-<ts>` and unregisters it from Wrench without touching a single personal file!
+
+   - **Category 5: `Corrupted .git, Locks, Permissions & Signing Blockers` (`category_id="corruption_and_locks"`, `icon_name="shield"` — 6 Playbooks):**
+     24. **`"corrupt_loose_objects_or_index"` — 0-Byte / Corrupt `.git/objects` After Power Loss (`fatal: loose object is corrupt` / `bad signature 0x00000000` — [SO #1115854](https://stackoverflow.com/questions/1115854), [#69062907](https://stackoverflow.com/questions/69062907)):**
+         - *Report Symptom:* *"Every Git command crashes with `fatal: loose object ... is corrupt`, `fatal: bad object HEAD`, or `index file corrupt` after a crash or power outage."*
+         - *Detection:* Scans `.git/objects/??/*` for `0`-byte or unreadable zlib files and validates `.git/index` header signature (`DIRC`).
+         - *Automatic Fix (`fix_corrupt_objects_or_escalate`):* Quarantines 0-byte corrupt loose objects into `.git/wrench-quarantine/corrupt-objects/`, runs `git fetch --all --prune` to re-download missing objects from remote, and rebuilds `.git/index` via `git read-tree HEAD` (or auto-escalates to Category 6 if local unpushed objects were destroyed).
+     25. **`"ref_directory_file_hierarchy_collision"` — `fatal: cannot lock ref 'refs/heads/a/b': 'refs/heads/a' exists` & Corrupt `packed-refs` ([SO #45141188](https://stackoverflow.com/questions/45141188), [#62639637](https://stackoverflow.com/questions/62639637)):**
+         - *Report Symptom:* *"Pull, fetch, or checkout fails with `cannot lock ref ... exists; cannot create` or `unable to update local ref`."*
+         - *Automatic Fix (`fix_ref_hierarchy_collision_and_packed_refs`):* Prunes stale remote refs (`git remote prune origin`), deduplicates `.git/packed-refs`, resolves conflicting parent/child ref files vs directories, and repairs `refs/remotes/origin/HEAD`.
+     26. **`"dubious_ownership_or_root_owned_git_files"` — `fatal: detected dubious ownership` or `sudo git` Root-Owned `.git/objects` Permission Lockout:**
+         - *Report Symptom:* *"Git refuses to run (`dubious ownership`), OR I ran `sudo git` once and now commits/fetches fail with `Permission denied` inside `.git/`."*
+         - *Detection:* Checks for `dubious ownership` and scans `.git/` for files owned by `uid 0` (`root`) or lacking user write permissions (`not os.access(p, os.W_OK)`).
+         - *Automatic Fix (`fix_dubious_ownership_and_root_permissions`):* Adds `safe.directory` and repairs root-owned files inside `.git/` **without requiring `sudo`** by performing a POSIX user-space copy-and-replace swap (`shutil.copyfile(src, tmp)` -> `os.replace(tmp, src)`).
+     27. **`"broken_submodule_or_worktree_metadata"` — Deleted Submodule / Linked Worktree Folder (`fatal: not a git repository: ../.git/modules/...` / `already used by worktree` — [GitHub Desktop #17325](https://github.com/desktop/desktop/issues/17325), [#18821](https://github.com/desktop/desktop/issues/18821)):**
+         - *Report Symptom:* *"I deleted or moved a submodule or worktree folder in my file manager, and now `git status` or branch checkout fails."*
+         - *Automatic Fix (`fix_broken_submodules_and_worktrees`):* Runs `git worktree prune`, cleans orphaned `.git/worktrees/*` locks and stale `.git/modules/*` entries, runs `git submodule absorbgitdirs`, and re-syncs `.gitmodules`.
+     28. **`"gpg_or_ssh_commit_signing_lockout"` — `error: gpg failed to sign the data` / `failed to write commit object` Locking Out All Commits & Rebases:**
+         - *Report Symptom:* *"Every commit, merge, or rebase fails with `gpg failed to sign the data` or `error: failed to write commit object`."*
+         - *Detection:* Checks `commit.gpgsign` / `gpg.format` / `user.signingkey` and tests signing a dummy payload or checks key expiration.
+         - *Automatic Fix (`fix_commit_signing_lockout`):* Offers 1-click **"Repair GPG/SSH Agent & Test Key"** or **"Temporarily Disable Commit Signing (`commit.gpgsign=false`) for This Repository So I Can Commit Now"**.
+     29. **`"cross_platform_invalid_paths_or_longpaths"` — `Invalid path` (`: * ? " < > |`, `CON`/`AUX`, trailing dot/space) or `Filename too long` Blocking Checkout ([SO #22575662](https://stackoverflow.com/questions/22575662), [Reddit `r/git` #o9w65d](https://www.reddit.com/r/git/comments/o9w65d/)):**
+         - *Report Symptom:* *"Clone or branch checkout fails with `error: invalid path` or `Filename too long: unable to checkout working tree`."*
+         - *Detection:* Scans `HEAD` tree paths for `> 240` char paths or cross-platform reserved characters/names (`CON`, `PRN`, `AUX`, `NUL`, `:`, `*`, `?`, trailing `.` or space).
+         - *Automatic Fix (`fix_invalid_paths_and_longpaths`):* Enables `git config core.longpaths true`, renames illegal index paths safely via `git update-index`, and completes working-tree checkout.
+
+   - **Category 6: `Out-of-Standard: Save My Files, Nuke Local Repo & Fresh-Clone from Remote` (`category_id="out_of_standard_nuclear"`, `icon_name="refresh"` — Fix #30, The Signature Last Hope):**
+     30. **`"out_of_standard_clean_reclone_transplant"` — The Signature `"Out-of-Standard"` Clean-Slate Re-Clone & Working-Tree File Transplant Engine (`inspect_remote_rescue_state` & `execute_out_of_standard_reclone_transplant`):**
+         - *Report Symptom:* *"Everything in my local `.git` history / LFS queue is hopelessly fucked — back up my working files (excluding `.git`), show me the last remote commit state, nuke my local repo, clone fresh from remote, and copy my working files back!"*
+     Designed as the **ultimate, 100% foolproof last hope** when `.git` history, LFS queues, packfiles, or refs are completely FUBAR:
+     1. **`inspect_remote_rescue_state(repo_path: str, remote_name: str = "origin") -> RemoteRescueState`:**
+        - Reads `remote.<remote_name>.url` from `.git/config` (even if `.git/HEAD` or `.git/objects` is corrupt, by parsing `.git/config` directly with `configparser` if `git remote get-url` fails!).
+        - Queries the remote server live via `git ls-remote --heads --symref <remote_url>` (with a 15s timeout) to find the exact remote default/current branch and its latest commit SHA (`remote_head_oid`).
+        - Fetches commit metadata (`remote_head_subject`, `remote_head_author`, `remote_head_date`) from local `refs/remotes/<remote>/<branch>` or a temporary shallow fetch if needed.
+        - Walks the local working tree (`os.walk(repo_path)`) — **strictly skipping `.git/`** — to count every user file (`working_files_to_backup_count`) and total byte size (`working_files_total_bytes`), plus checks whether `.gitattributes` / `.git/hooks/pre-push` has active Git LFS hooks/filters.
+     2. **`execute_out_of_standard_reclone_transplant(...) -> DisasterRecoveryResult`:**
+        ```python
+        def execute_out_of_standard_reclone_transplant(
+            repo_path: str,
+            *,
+            remote_url: str,
+            target_branch: str,
+            preserve_ignored_env_files: bool = True,
+            preserve_heavy_build_dirs: bool = False,
+            disable_lfs_hooks_and_filters: bool = True,
+            sync_deleted_tracked_files: bool = False,
+            keep_old_broken_archive: bool = True,
+            progress_callback: Callable[[Any, Any], None] | None = None,
+            cancel_event: threading.Event | None = None,
+        ) -> DisasterRecoveryResult:
+        ```
+        - **Stage 1 (0–20% on `ProgressEvent` bar) — Safe Non-`.git` Working-Tree Backup to Temp Directory:**
+          - Creates `<repo_parent>/.wrench-rescue-<repo_name>-<timestamp>/working_files/` on the same filesystem as `repo_path`.
+          - Copies all working-tree files from `repo_path` into `working_files/`, **strictly excluding `.git/` and any local commit history / `.git/lfs` cache**.
+          - If `preserve_ignored_env_files=True` (default), includes untracked/ignored `.env*` and local config files. If `preserve_heavy_build_dirs=False` (default), skips `node_modules/`, `.venv/`, `target/` during copy (or moves them via instant O(1) `os.rename` into a sibling cache folder and moves them back after clone!).
+          - If `disable_lfs_hooks_and_filters=True` and `working_files/.gitattributes` contains `filter=lfs`, comments out or removes `filter=lfs diff=lfs merge=lfs` lines in `working_files/.gitattributes` so the user is never re-trapped in an LFS push loop on a non-LFS remote!
+        - **Stage 2 (20–25% on `ProgressEvent` bar) — Atomic Archive of Old Broken Repo ("Nuke Local Repo Safely"):**
+          - Moves the broken `repo_path` directory to `<repo_parent>/.wrench-rescue-<repo_name>-<timestamp>/old_broken_repo/` via atomic `shutil.move`.
+          - **Safety Guarantee:** If the subsequent `git clone` fails (e.g., network disconnect or user clicks Cancel), Wrench immediately moves `old_broken_repo/` right back to `repo_path` so the user never ends up with an empty folder!
+        - **Stage 3 (25–85% on `ProgressEvent` bar) — Fresh Clean Clone from Remote:**
+          - Runs `clone_repo(remote_url, repo_path, branch=target_branch, progress_callback=..., cancel_event=cancel_event)` streaming real `ProgressEvent` object counts and MiB/s transfer rates into `BusyOperationDialog` (`VP-2.6c`).
+          - If `disable_lfs_hooks_and_filters=True`, runs `git -C <repo_path> lfs uninstall --local` and removes `.git/hooks/pre-push` if it contains `git lfs`.
+        - **Stage 4 (85–100% on `ProgressEvent` bar) — Transplant Working Files Back Over Clean Clone:**
+          - Copies all backed-up working files from `working_files/` onto the freshly cloned `repo_path` (never touching the fresh `.git/` directory!).
+          - If `keep_old_broken_archive=False`, deletes `<repo_parent>/.wrench-rescue-<repo_name>-<timestamp>/`; if `True` (default per `recovery.keep_out_of_standard_backup_archive`), removes only the temporary `working_files/` duplicate and retains `old_broken_repo/` with a 1-click cleanup path returned in `DisasterRecoveryResult.backup_archive_path`.
+
+#### Step 10 — Build `DisasterRecoveryDialog` (`src/wrench/ui/recovery/disaster_recovery_dialog.py`) & Wire `"Help, I Messed Up Bad..."` into `Help` Menu (`src/wrench/ui/main_window.py`)
+
+1. **Help Dropdown Menu & Toolbar Wiring in `src/wrench/ui/main_window.py` (Minimal/Zero Emoji Clutter — Use Clean Typography & Vector SVG Icons from `ui/icons.py`):**
+   - In `MainWindow._create_menus()` (right at the top of `help_menu = menu_bar.addMenu(self.tr("&Help"))` at line `~754`):
+     ```python
+     self.act_messed_up_bad = help_menu.addAction(self.tr("&Help, I Messed Up Bad…"))
+     self.act_messed_up_bad.setShortcut(QKeySequence("Ctrl+Shift+H"))
+     self.act_messed_up_bad.setToolTip(
+         self.tr("Emergency last-resort Git disaster scanner & Out-of-Standard clean-slate recovery")
+     )
+     self.act_messed_up_bad.triggered.connect(self._on_open_disaster_recovery)
+     help_menu.addSeparator()
+     ```
+   - Also add `"Help, I Messed Up Bad…"` to `RecoveryDialog` (`src/wrench/ui/recovery/recovery_dialog.py`) as a secondary button (`[Help, I Messed Up Bad…]`) whenever any Git operation fails, so a user stuck in an error dialog can escalate directly in 1 click.
+2. **Build `DisasterRecoveryDialog(QDialog)` in `src/wrench/ui/recovery/disaster_recovery_dialog.py` (`minWidth = 880`, `minHeight = 620`, Catppuccin Mocha theme — Structured Like a "Report a Person / Report an Issue" Category Wizard with Composed "Mommy" Persona & Minimal/Zero Emoji Clutter):**
+   - **AST Guard Reminder:** `src/wrench/ui/recovery/disaster_recovery_dialog.py` lives under `src/wrench/ui/`. NEVER import `pygit2`, `subprocess`, `sqlite3`, `httpx`, `wrench.core.read_ops`, or `wrench.core.write_ops` in this file! Route all forensic scans and recovery executions through `from wrench.core import engine` and `ui.workers.run_in_background`.
+   - **Strict Visual Restraint Rule (No Emoji Spam):** Do NOT litter labels, category rows, or buttons with cartoon emojis (`🚨`, `😤`, `🩴`, `🧹`, `🕯️`, `👐`, `📤`, `💥`). Use `ui/icons.py` tintable SVG vector icons and clean Catppuccin typography (`#cdd6f4` Text, `#fab387` Peach, `#f38ba8` Red, `#cba6f7` Mauve). The "Mommy" persona comes through her composed, teasing, softly dominant dialogue copy — not emoji spam.
+   - **Proactive Status-Bar `"Mommy found N mess(es) — Come here"` Live Pulse Pill in `MainWindow`:**
+     - When `recovery.live_background_health_pulse.enabled` is `True`, whenever a Git operation fails or a repository is opened, `MainWindow` runs `engine.diagnose_catastrophic_repo_state(repo_path, fast_pulse_only=True)` in a background worker.
+     - If $N \ge 1$ active disasters are found, a sleek status-bar pill button (`self.mommy_alert_btn = QPushButton("Mommy found N mess(es) — Come here")`, styled in `#fab387` Peach for $N \le 2$ or `#f38ba8` Red `"Mommy found N messes — Kneel by the desk"` for $N \ge 3$) appears in `MainWindow.statusBar()`, opening `DisasterRecoveryDialog` on click.
+   - **Top `"Mommy's Inspection & Disappointment Meter"` Header Banner (`self.mommy_header_card`, governed by `recovery.mommy_scolding_persona.enabled`, default `True`):**
+     - **4-Level Mommy Disappointment Meter (`self.disappointment_meter = QProgressBar()` + `self.mommy_headline_label`):**
+       - **Level 0 ($N = 0$ Active Disasters — `#a6e3a1` Green, 5% fill):**
+         - *Headline:* **`Good Posture — Everything Is Clean (For Now)`**
+         - *Mommy's Line:* *"You called Mommy over and your repository is actually spotless? Just wanted my attention, didn't you. Pick a category on the left if you're hiding something from me, otherwise behave yourself."*
+       - **Level 1 ($N = 1$ Active Disaster — `#f9e2af` Yellow, 35% fill):**
+         - *Headline:* **`Disappointed Tilt of the Head (1 Mess Detected)`**
+         - *Mommy's Line:* Displays the detected finding's `mommy_scolding_quote` (e.g., for `#1 LFS Ghost Loop`: *"You force-committed a giant file without checking if the remote even supports LFS, and then deleted it in a new commit hoping nobody would notice? That isn't how Git works, sweetheart. Hands off the keyboard. Look at me while Mommy cleans up after you."*).
+       - **Level 2 ($N = 2..3$ Simultaneous Disasters — `#fab387` Peach, 70% fill):**
+         - *Headline:* **`Slow Sigh & Crossed Arms (N Simultaneous Messes Detected)`**
+         - *Mommy's Line:* *"I leave you alone with a terminal for ten minutes and you get yourself tangled in N different messes at once? Stop pasting random commands from the internet—you're only making the knot tighter. Be a good boy and click the button below; Mommy already lined up all N fixes in the exact order you need."*
+         - Shows a 1-click **`[Yes Mommy, Fix All N Messes in Safe Order]`** compound rescue button right in the header banner.
+       - **Level 3 ($N \ge 4$ Disasters or Corrupt ODB — `#f38ba8` Red, 100% fill):**
+         - *Headline:* **`Kneel by the Desk — Mommy Is Taking Over (N Compound Disasters)`**
+         - *Mommy's Line:* *"Look at the state of this repository. You broke N things at once (`<list of titles>`). Standard Git commands aren't going to bail you out of this one. Mommy is going to pack your working files into a safe temp folder, wipe this ruined `.git` directory, clone a fresh copy from the remote, and put your files right back where they belong. Don't touch a single key until I say I'm done."*
+         - Highlights both **`[Let Mommy Run the 6-Tier Compound Clean-Up]`** and **`[Let Mommy Burn Local .git, Save My Files & Re-Clone Fresh (Recommended)]`**.
+     - Search filter input (`self.search_input = QLineEdit()`, placeholder `"Tell Mommy what you broke (e.g. 'lfs loop', 'grey folder', 'dropped stash', 'wrong branch', 'sudo', 'reclone')…"`) + `[Re-Inspect Repository]` button.
+     - **Auto-Detected Quick-Jump Pill Strip (`self.auto_detected_banner`):** Clickable `#f38ba8` pills for each of the $N$ detected disasters that jump straight to its category and sub-issue card.
+   - **"Report-Page-Style" 2-Column Category ➔ Sub-Offense ➔ Automatic Fix Layout (`QSplitter(Qt.Orientation.Horizontal)`):**
+     - **Left Pane — The 6 Report Categories (`self.category_list = QListWidget()`, `280px` width, `#181825` Mantle, `58px` row height):**
+       - Styled like a clean "Report User / Report Issue" category picker using vector SVG icons from `ui/icons.py` (`icon_name`), bold title (`13px` `#cdd6f4`), 1-line subtitle (`10px` `#a6adc8`), a `#f38ba8` badge pill (`"N detected"`) whenever auto-detected issues exist in that category, and a right chevron `›`:
+         1. **`Push, Upload & Git LFS Loops`** (*6 fixes — LFS ghost loops, >100MB files, `GH007` secrets, private email, `filter-branch` bloat, tag clobber, shallow deadlock*)
+         2. **`Lost Work, Deleted Files & Resets`** (*5 fixes — Detached HEAD commits, `git add` + `reset --hard` never-committed dangling blobs, dropped stashes, deleted branches / force-push undo, committed conflict markers*)
+         3. **`Tangled History, Merges & Rebase Hell`** (*6 fixes — Committed on `main`, rebase+pull duplicate spaghetti, unrelated histories, accidental `--amend` split, revert-the-revert merge trap, wedged rebase/merge locks*)
+         4. **`Files, .gitignore, Submodules & Folders`** (*6 fixes — Unclickable grey GitHub folder / nested `.git`, `node_modules` bomb, `.gitignore` still tracking, case collisions, symlinks turned into text files, sparse vanished files / `$HOME` `git init`*)
+         5. **`Corrupt .git, Locks, Permissions & Signing`** (*6 fixes — 0-byte corrupt `.git/objects`, `cannot lock ref` hierarchy collision, `sudo git` root-owned `.git` repair without `sudo`, broken submodules/worktrees, GPG/SSH signing lockout, invalid paths / `longpaths`*)
+         6. **`Out-of-Standard: Save Files & Fresh Re-Clone`** (*Nuclear clean-slate: back up non-`.git` working files to temp, inspect remote state, archive/nuke local repo, fresh-clone from remote, copy files back*)
+     - **Right Pane — Vertical Stack (`self.right_pane_layout`):**
+       - **Top Half — `"Which specific mess did you make?"` Report Sub-Issue Cards (`self.sub_issue_list`):**
+         - Displays the selectable sub-issue radio cards for the chosen Category (or matching the search query across all 30 playbooks).
+         - Any sub-issue that `diagnose_catastrophic_repo_state` matched in the current repo is pinned to the top of its category with a **`[AUTO-DETECTED]`** pill badge.
+       - **Bottom Half — `"Mommy's Diagnosis & Automatic Clean-Up Plan"` Action & Preview Card (`self.fix_detail_card`):**
+         - For **Categories 1–5 (Surgical Playbooks #1–#29)**:
+           - **Mommy's Dialogue Callout (`self.mommy_speech_bubble`, `#11111b` Crust with `3px solid #cba6f7` Mauve left bar):** Displays **"What Mommy Says:"** (`finding.mommy_scolding_quote`, e.g.:
+             - *For `#18 Nested .git Grey Folder`:* *"You initialized a repo inside a subfolder and committed it, didn't you. Now it's an empty grey box on GitHub and none of your files inside that folder were uploaded. Don't pout—let Mommy unpack the gitlink and stage your files properly."*
+             - *For `#8 git add + reset --hard`:* *"You staged 400 lines of code with `git add` and immediately ran `git reset --hard` before committing? Good thing Mommy knows how to pull your dangling blobs out of `.git/objects`, or you'd be up all night retyping it for me."*
+             - *For `#20 .gitignore Still Tracking`:* *"Adding a file to `.gitignore` after you already committed it doesn't make Git stop watching it, darling. Let me untrack it from the index without touching your file."*
+             - *For `#26 sudo git Permission Lockout`:* *"Who told you to type `sudo git`? Forcing a command when it tells you no only locked you out of your own `.git/objects` folder. Keep your hands in your lap while I swap the file ownership back."*).
+           - **3 Structured Forensic Sections (Clean Labels, No Emoji Prefixes):**
+             1. **"Evidence Found in Your Repo (`affected_items`)"** — exact list of offending files, commits, 0-byte objects, or locks found.
+             2. **"Why Your Fix Didn't Work (`why_standard_git_is_stuck`)"** — plain-English explanation of the Git catch-22.
+             3. **"How Mommy Will Fix It (`how_wrench_fixes_it`)"** — step-by-step automated preview (always starting with a working-file backup).
+           - **Action Buttons:**
+             - Primary button: **`[Yes Mommy, Fix This Automatically]`** (and when $N \ge 2$ issues exist: **`[Yes Mommy, Fix All N Messes in Safe Order (Tier 1 ➔ Tier 6)]`**).
+             - Secondary button: **`[Let Mommy Burn Local .git, Save My Files & Re-Clone Fresh]`**.
+         - For **Category 6 (`Out-of-Standard: Save Files & Fresh Re-Clone`, Playbook #30)**:
+           - Displays the live **Remote State vs. Local Working Files Preview Card (`self.remote_state_card`)** populated by `engine.inspect_remote_rescue_state(repo_path)`:
+             - **Remote Repository:** `<remote_name>` (`<remote_url>`)
+             - **Last Remote Commit / State:** `<target_branch> @ <short_oid>` — `"<remote_head_subject>"` (`<remote_head_author>`, `<remote_head_date>`)
+             - **Local Unpushed History to Discard:** `<unpushed_commit_count> broken/unpushed local commit(s)`
+             - **Local Working Files to Backup & Restore:** `<working_files_to_backup_count> files (<size_mb> MiB)` (excludes `.git/` and local commit history)
+           - **4 Step-by-Step Pipeline Badges:**
+             - `1. Back up all working files (excluding .git) to temp dir` ➔ `2. Inspect & confirm remote state` ➔ `3. Nuke broken local repo & fresh-clone remote` ➔ `4. Copy working files back over clean clone`
+           - **Checkboxes:** `self.cb_disable_lfs`, `self.cb_preserve_env`, `self.cb_keep_archive`.
+           - **Primary Button:** `self.btn_execute_out_of_standard = QPushButton("Yes Mommy, Execute Out-of-Standard Clean Re-Clone & File Transplant…")` (runs inside `BusyOperationDialog` from `VP-2.6c` with real 4-stage `0..100%` progress and live log dropdown).
+- **Completion Gate (`VP-2.6d`):** `pytest tests/unit/test_disaster_recovery.py tests/ui/test_disaster_recovery_dialog.py tests/unit/test_no_shortcuts_guard.py`
+
 ### Forbidden Decisions for Lower-Tier Models
 
 - DO NOT use a native `QMenu` with `action.setCheckable(True)` for the repository selector; always use `RepoSwitcherPopover`.
@@ -1238,6 +1611,7 @@ class RebaseTodoEntry:
 - DO NOT break `MainWindow.changes_tab` or `MainWindow.history_tab` attribute access in existing unit/UI tests; they must always resolve to the currently active `RepoWorkspaceSession`'s `ChangesTab` and `HistoryTab`.
 - DO NOT emulate progress bars with fake `QTimer` percentage ticks or drop `stage`/`raw_line` in `WorkerThread._progress_cb`; always drive `BusyOperationDialog` from real `ProgressEvent` telemetry parsed from `git` sideband output or countable step indices, and keep legacy `Callable[[int], None]` callers working.
 - DO NOT print unredacted tokens/credentials in `detailed_telemetry.py` (`SEC-3`), and DO NOT install `conn.set_trace_callback` or telemetry hooks when `--detailed` (`DETAILED_TELEMETRY_ACTIVE`) is `False` (`OPT-1` zero overhead).
+- DO NOT copy `.git/` or `.git/lfs/` into the working-tree backup during an `"Out-of-Standard"` Clean-Slate Re-Clone (`execute_out_of_standard_reclone_transplant`), as doing so would copy the corrupted local commit history back into the fresh clone! Always exclude `.git` from `working_files/` and archive the old repo in `old_broken_repo/` before cloning so zero user files can ever be lost if the network drops mid-clone.
 
 ### Acceptance Check
 
@@ -1247,6 +1621,7 @@ class RebaseTodoEntry:
 - [ ] Multiple repositories can be opened simultaneously, every tab displays `(repo-name)` in circular brackets (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), each repository has its own `Launchpad (<repo>)` tab, and clicking any tab automatically switches `ContextHeaderBar` (Repo, Branch, Sync status) to that tab's repository.
 - [ ] `BusyOperationDialog` displays real phase-weighted `0..100%` progress (`ProgressEvent`) with live object counters (`1,420 / 2,119`), transfer rate (`12.15 MiB/s`), elapsed time, and an expandable `[▾ View Detailed Logs]` dropdown streaming every live `git` stderr/stdout line.
 - [ ] Running `./bin/wrench-debug --detailed` activates `install_detailed_telemetry()` and outputs microsecond-timestamped `[WORKER:SCHEDULED/STARTED/PROGRESS/COMPLETED/FAILED]`, `[GIT-CLI:SPAWN/STDERR_LINE/EXIT/EXCEPTION]`, `[PYGIT2:START/FINISH]`, `[SQLITE:EXEC]`, `[FORGE-HTTP:REQUEST/RESPONSE]`, `[WATCHER:FS_EVENT]`, `[SETTINGS:CHANGED/GATE_DISABLED]`, and full stack traces for every caught or uncaught exception.
+- [ ] Clicking `Help -> Help, I Messed Up Bad…` (`Ctrl+Shift+H`) opens the Report-Page-Style 6-Category `DisasterRecoveryDialog` with the composed "Mommy" persona (minimal/zero emoji clutter, vector SVG category icons), auto-detects any single or $N$-way compound combination across all 30 catastrophic Git states, displays the live remote commit state (`inspect_remote_rescue_state`), and executes either the 1-click surgical/compound playbook (`[Yes Mommy, Fix All N Messes in Safe Order]`) or the 4-stage `"Out-of-Standard"` Clean-Slate Re-Clone & Working-Tree File Transplant.
 
 ---
 
@@ -3099,6 +3474,7 @@ class TangledAdapter:
 - [ ] **VP-2.6.4 (`VP-2.6b`):** Implement Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), circular-bracket `(repo-name)` badges on every workspace tab (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), and dedicated per-repo GitKraken-style `RepoLaunchpadTab` (`ui/tabs/repo_launchpad_tab.py`, `FR-1.20`).  
 - [ ] **VP-2.6.5 (`VP-2.6c`):** Implement `ProgressEvent` dataclass, phase-weighted `parse_git_progress_event` in `write_ops.py`, full `ProgressEvent` forwarding in `ui/workers.py`, and upgrade `BusyOperationDialog` (`ui/recovery/busy_dialog.py`) with real object/byte/rate telemetry and a collapsible `[▾ View Detailed Logs]` live stream dropdown (`FR-11.13`).  
 - [ ] **VP-2.6.6 (`VP-2.6c`):** Build `src/wrench/core/detailed_telemetry.py` and wire `--detailed` (`wrench-debug --detailed`) in `src/wrench/app.py` to trace every scheduled/started/completed/failed worker, Git CLI subprocess, `pygit2` read op, SQLite query, Forge HTTP call, watcher event, settings short-circuit, and caught/uncaught exception traceback (`FR-11.14`).  
+- [ ] **VP-2.6.7 (`VP-2.6d`):** Build `src/wrench/core/recovery/disaster_recovery.py` and the 6-Category Report-Page-Style `src/wrench/ui/recovery/disaster_recovery_dialog.py` (`Help -> 🚨 Help, I Messed Up Bad…`, `Ctrl+Shift+H`), implementing all 30 real-world disaster playbooks and the 4-stage `"Out-of-Standard"` Clean-Slate Re-Clone & Working-Tree File Transplant engine (`FR-11.15`).  
 - [x] **VP-3.1:** Register `VP-3` settings and implement `worktrees.py`, path templates, cross-worktree cherry-pick, and Bare-Repo Worktree Hub mode.  
 - [x] **VP-3.2:** Build `worktree_panel.py`, full-path hover tooltips, and named workspace sessions in `wrench.db`.  
 - [ ] **VP-4.1:** Register `VP-4` settings and implement `submodules.py` (`list`, `init`, `sync`, `add`).  

@@ -81,11 +81,15 @@ class _LaunchpadActionCard(QFrame):
 
         self.setObjectName("LaunchpadActionCard")
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.setMinimumHeight(96)
+        self.setMinimumHeight(92)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self._title_offset_pt = 2
+        self._sub_offset_pt = 0
+        self._icon_size = 24
         card_layout = QHBoxLayout(self)
         card_layout.setContentsMargins(16, 12, 16, 12)
         card_layout.setSpacing(14)
+        self._card_layout = card_layout
         layout = card_layout
 
         # Icon
@@ -151,6 +155,24 @@ class _LaunchpadActionCard(QFrame):
         ):
             self._apply_theme()
 
+    def set_compact_metrics(
+        self,
+        *,
+        min_height: int,
+        margins: tuple[int, int, int, int],
+        spacing: int,
+        title_offset_pt: int,
+        sub_offset_pt: int,
+        icon_size: int,
+    ) -> None:
+        self.setMinimumHeight(min_height)
+        self._card_layout.setContentsMargins(*margins)
+        self._card_layout.setSpacing(spacing)
+        self._title_offset_pt = title_offset_pt
+        self._sub_offset_pt = sub_offset_pt
+        self._icon_size = icon_size
+        self._apply_theme()
+
     def _apply_theme(self) -> None:
         if getattr(self, "_applying_theme", False):
             return
@@ -168,11 +190,11 @@ class _LaunchpadActionCard(QFrame):
                 f"border-radius: 8px; }}"
             )
             self._title_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(2)}pt; font-weight: bold; color: {title_color}; "
+                f"font-size: {scaled_font_pt(self._title_offset_pt)}pt; font-weight: bold; color: {title_color}; "
                 f"background: transparent; border: none;"
             )
             self._sub_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(0)}pt; color: {sub_color}; "
+                f"font-size: {scaled_font_pt(self._sub_offset_pt)}pt; color: {sub_color}; "
                 f"background: transparent; border: none;"
             )
             if self._shortcut_lbl:
@@ -183,7 +205,9 @@ class _LaunchpadActionCard(QFrame):
                     f"background-color: {kbd_bg}; padding: 2px 6px; border-radius: 4px; border: none;"
                 )
 
-            self._icon_lbl.setPixmap(icons.get_pixmap(self._icon_name, color=icon_color, size=24))
+            self._icon_lbl.setPixmap(
+                icons.get_pixmap(self._icon_name, color=icon_color, size=self._icon_size)
+            )
             self._icon_lbl.setStyleSheet("background: transparent; border: none;")
 
             btn_style = get_secondary_button_style(dark)
@@ -220,6 +244,11 @@ class ZeroChangesLaunchpadWidget(QWidget):
         self._init_ui()
 
     def _init_ui(self) -> None:
+        self._responsive_tier: str | None = None
+        self._title_offset_pt = 8
+        self._sub_offset_pt = 1
+        self._icon_size = 40
+
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(12, 8, 12, 8)
         outer_layout.setSpacing(0)
@@ -232,8 +261,10 @@ class ZeroChangesLaunchpadWidget(QWidget):
         content = QWidget(scroll)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
-        layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+        layout.setSpacing(10)
+        layout.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1)
+        self._content_layout = layout
 
         # 1. Header with large check icon
         self._header_icon = QLabel(content)
@@ -262,9 +293,11 @@ class ZeroChangesLaunchpadWidget(QWidget):
         # 2. Four Action Cards
         cards_container = QWidget(content)
         cards_container.setMaximumWidth(540)
+        self._cards_container = cards_container
         cards_layout = QVBoxLayout(cards_container)
         cards_layout.setContentsMargins(0, 8, 0, 8)
         cards_layout.setSpacing(10)
+        self._cards_layout = cards_layout
 
         # Card 1: Remote Sync
         self.sync_card = _LaunchpadActionCard(
@@ -314,6 +347,12 @@ class ZeroChangesLaunchpadWidget(QWidget):
         self.history_card.action_clicked.connect(self.history_clicked.emit)
         cards_layout.addWidget(self.history_card)
 
+        self._cards = [
+            self.sync_card,
+            self.terminal_card,
+            self.file_manager_card,
+            self.history_card,
+        ]
         layout.addWidget(cards_container, 0, Qt.AlignmentFlag.AlignCenter)
 
         # 3. Rotating Quote Footer
@@ -328,11 +367,13 @@ class ZeroChangesLaunchpadWidget(QWidget):
         self._quote_author_lbl.setStyleSheet("font-size: 10px; font-weight: bold;")
         self._quote_author_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self._quote_author_lbl)
+        layout.addStretch(1)
 
         scroll.setWidget(content)
         outer_layout.addWidget(scroll)
 
         self.refresh_quote()
+        self._apply_responsive_metrics()
         self._apply_theme()
 
     def update_sync_status(self, ahead: int, behind: int, upstream: str | None = None) -> None:
@@ -383,6 +424,64 @@ class ZeroChangesLaunchpadWidget(QWidget):
         ):
             self._apply_theme()
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_responsive_metrics()
+
+    def _apply_responsive_metrics(self) -> None:
+        pane_w = self.width() or self.sizeHint().width()
+        pane_h = self.height() or self.sizeHint().height()
+        if pane_w < 560 or pane_h < 500:
+            tier = "compact"
+            title_off, sub_off, icon_sz = 3, -1, 32
+            layout_spacing, cards_max_w, cards_spacing = 6, 460, 6
+            card_kw = dict(
+                min_height=68,
+                margins=(12, 8, 12, 8),
+                spacing=10,
+                title_offset_pt=0,
+                sub_offset_pt=-1,
+                icon_size=20,
+            )
+        elif pane_w < 820 or pane_h < 680:
+            tier = "medium"
+            title_off, sub_off, icon_sz = 6, 0, 40
+            layout_spacing, cards_max_w, cards_spacing = 9, 520, 8
+            card_kw = dict(
+                min_height=80,
+                margins=(14, 10, 14, 10),
+                spacing=12,
+                title_offset_pt=1,
+                sub_offset_pt=0,
+                icon_size=22,
+            )
+        else:
+            tier = "large"
+            title_off, sub_off, icon_sz = 10, 1, 52
+            layout_spacing, cards_max_w, cards_spacing = 12, 580, 10
+            card_kw = dict(
+                min_height=92,
+                margins=(16, 12, 16, 12),
+                spacing=14,
+                title_offset_pt=2,
+                sub_offset_pt=0,
+                icon_size=24,
+            )
+
+        if tier == self._responsive_tier:
+            return
+        self._responsive_tier = tier
+        self._title_offset_pt = title_off
+        self._sub_offset_pt = sub_off
+        self._icon_size = icon_sz
+        self._header_icon.setFixedSize(icon_sz + 8, icon_sz + 8)
+        self._content_layout.setSpacing(layout_spacing)
+        self._cards_container.setMaximumWidth(cards_max_w)
+        self._cards_layout.setSpacing(cards_spacing)
+        for card in self._cards:
+            card.set_compact_metrics(**card_kw)
+        self._apply_theme()
+
     def _apply_theme(self) -> None:
         if getattr(self, "_applying_theme", False):
             return
@@ -394,10 +493,10 @@ class ZeroChangesLaunchpadWidget(QWidget):
             quote_color = SECONDARY_TEXT["dark" if dark else "light"]
 
             self._title_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(8)}pt; font-weight: bold; color: {title_color};"
+                f"font-size: {scaled_font_pt(self._title_offset_pt)}pt; font-weight: bold; color: {title_color};"
             )
             self._subtitle_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(1)}pt; color: {sub_color};"
+                f"font-size: {scaled_font_pt(self._sub_offset_pt)}pt; color: {sub_color};"
             )
             self._quote_lbl.setStyleSheet(
                 f"font-size: {scaled_font_pt(0)}pt; font-style: italic; color: {quote_color};"
@@ -407,6 +506,8 @@ class ZeroChangesLaunchpadWidget(QWidget):
             )
 
             check_color = DIFF_ADD_BAR
-            self._header_icon.setPixmap(icons.get_pixmap("check", color=check_color, size=40))
+            self._header_icon.setPixmap(
+                icons.get_pixmap("check", color=check_color, size=self._icon_size)
+            )
         finally:
             self._applying_theme = False

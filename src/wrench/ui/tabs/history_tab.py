@@ -210,15 +210,18 @@ class HistoryTab(QWidget):
         self.content_splitter.addWidget(self.detail_panel)
 
         if use_3col:
-            self.graph_container.setMinimumWidth(420)
+            self._use_3col = True
+            self.graph_container.setMinimumWidth(300)
             self.detail_panel.set_compact_vertical_layout(True)
-            self.detail_panel.setMinimumWidth(320)
+            self.detail_panel.setMinimumWidth(280)
             self.content_splitter.setSizes([220, 680, 480])
             self.content_splitter.setStretchFactor(0, 0)
             self.content_splitter.setStretchFactor(1, 3)
             self.content_splitter.setStretchFactor(2, 2)
             self.content_splitter.setChildrenCollapsible(False)
+            self._update_responsive_column_minimums()
         else:
+            self._use_3col = False
             self.content_splitter.setStretchFactor(0, 3)
             self.content_splitter.setStretchFactor(1, 2)
 
@@ -397,17 +400,39 @@ class HistoryTab(QWidget):
             except Exception as e:
                 logger.warning("Could not restore history splitter state: %s", e)
         if use_3col:
+            self._use_3col = True
             self.content_splitter.setOrientation(Qt.Orientation.Horizontal)
-            self.graph_container.setMinimumWidth(420)
             self.detail_panel.set_compact_vertical_layout(True)
-            self.detail_panel.setMinimumWidth(320)
+            self._update_responsive_column_minimums()
             self.content_splitter.setStretchFactor(0, 0)
             self.content_splitter.setStretchFactor(1, 3)
             self.content_splitter.setStretchFactor(2, 2)
             self.content_splitter.setChildrenCollapsible(False)
             sizes = self.content_splitter.sizes()
-            if len(sizes) == 3 and (sizes[1] < 350 or sizes[2] < 150 or sum(sizes) < 400):
+            if len(sizes) == 3 and (sizes[1] < 280 or sizes[2] < 150 or sum(sizes) < 400):
                 self.content_splitter.setSizes([220, 680, 480])
+
+    def _update_responsive_column_minimums(self) -> None:
+        if not getattr(self, "_use_3col", False) or not hasattr(self, "content_splitter"):
+            return
+        if self.content_splitter.count() < 3:
+            return
+        avail_w = self.content_splitter.width() or self.width()
+        refs_pane = self.content_splitter.widget(0)
+        if avail_w >= 880:
+            if refs_pane is not None:
+                refs_pane.setMinimumWidth(180)
+            self.graph_container.setMinimumWidth(360)
+            self.detail_panel.setMinimumWidth(320)
+        else:
+            if refs_pane is not None:
+                refs_pane.setMinimumWidth(150)
+            self.graph_container.setMinimumWidth(300)
+            self.detail_panel.setMinimumWidth(280)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._update_responsive_column_minimums()
 
     def closeEvent(self, event) -> None:
         if hasattr(self, "_debounce_timer"):

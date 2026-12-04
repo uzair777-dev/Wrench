@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Full Repository Symbol Map (`dev/REPO_MAP.md`)
 
-> Generated from `src/wrench/` at git HEAD `0902d6f` by
+> Generated from `src/wrench/` at git HEAD `2b0cd65` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -912,8 +912,8 @@
 - `def get_snapshot_settings(conn: sqlite3.Connection, repo_id: int) -> SnapshotSettingsRecord | None` (L83)
 - `def ensure_snapshot_settings(conn: sqlite3.Connection, repo_id: int) -> SnapshotSettingsRecord` (L104)
 
-### `src/wrench/ui/changes_view.py` (412 lines)
-- `class ZeroChangesLaunchpadWidget(QWidget)` (L195)
+### `src/wrench/ui/changes_view.py` (513 lines)
+- `class ZeroChangesLaunchpadWidget(QWidget)` (L219)
   - **Signals:** `sync_clicked = Signal(); terminal_clicked = Signal(); file_manager_clicked = Signal(); history_clicked = Signal(); command_palette_clicked = Signal()`
   - `cards(self) -> list[_LaunchpadActionCard]`
   - `quote_lbl(self) -> QLabel`
@@ -921,7 +921,7 @@
   - `update_sync_status(self, ahead: int, behind: int, upstream: str | None = None) -> None`
   - `refresh_quote(self) -> None`
 
-### `src/wrench/ui/commit_graph/detail_panel.py` (566 lines)
+### `src/wrench/ui/commit_graph/detail_panel.py` (574 lines)
 - `class CommitDetailPanel(QWidget)` (L118)
   - `__init__(self, parent: QWidget | None = None)`
   - `set_compact_vertical_layout(self, enabled: bool) -> None`
@@ -1221,7 +1221,7 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
 
-### `src/wrench/ui/main_window.py` (4709 lines)
+### `src/wrench/ui/main_window.py` (4721 lines)
 - `class MainWindow(QMainWindow)` (L289)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
@@ -1286,7 +1286,7 @@
   - `save_splitter_state(self) -> str`
   - `restore_splitter_state(self, hex_str: str) -> None`
 
-### `src/wrench/ui/tabs/history_tab.py` (458 lines)
+### `src/wrench/ui/tabs/history_tab.py` (483 lines)
 - `class HistoryTab(QWidget)` (L46)
   - **Signals:** `commit_hovered = Signal(str); commit_clicked = Signal(str); rebase_requested = Signal(str); interactive_rebase_requested = Signal(str); merge_requested = Signal(str); create_branch_requested = Signal(str); create_tag_requested = Signal(str); cherry_pick_to_worktree_requested = Signal(str, str)`
   - `__init__(self, parent: QWidget | None = None, *, settings_registry: SettingsRegistry | None = None)`

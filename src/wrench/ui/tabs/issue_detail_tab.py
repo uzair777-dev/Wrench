@@ -18,10 +18,11 @@ from PySide6.QtWidgets import (
 from wrench.forge.capability import ForgeAdapter
 from wrench.forge.models import Issue
 from wrench.forge.registry import get_adapter_for_account
-from wrench.storage import db, forge_accounts
+from wrench.storage import forge_accounts, get_connection
 from wrench.ui.forge_panel.badges import IssueStateBadge, RemoteBadge
 from wrench.ui.theme import get_banner_style, is_dark_theme
 from wrench.ui.widgets.avatar import AvatarWidget
+from wrench.ui.widgets.conversation_timeline import ConversationTimelineWidget
 from wrench.ui.workers import run_in_background
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,17 @@ class IssueDetailTab(QWidget):
 
         self.desc_viewer = QTextEdit(self)
         self.desc_viewer.setReadOnly(True)
-        main_layout.addWidget(self.desc_viewer, 1)
+        self.desc_viewer.setVisible(False)
+        main_layout.addWidget(self.desc_viewer)
+
+        self.conversation_timeline = ConversationTimelineWidget(
+            target_type="issue",
+            repo_path=self.repo_path,
+            remote_name=self.remote_name,
+            target_id=self.issue_id,
+            parent=self,
+        )
+        main_layout.addWidget(self.conversation_timeline, 1)
 
     def set_active_repository(self, active_path: str) -> None:
         """Called when user switches repositories in MainWindow."""
@@ -133,7 +144,7 @@ class IssueDetailTab(QWidget):
             self.stale_banner.setVisible(False)
 
     def _load_adapter_and_data(self) -> None:
-        conn = db.get_connection()
+        conn = get_connection()
         try:
             repo_row = conn.execute(
                 "SELECT id FROM repos WHERE path = ?", (self.repo_path,)
@@ -198,6 +209,7 @@ class IssueDetailTab(QWidget):
         created = issue.created_at[:10] if issue.created_at else "Unknown date"
         self.meta_label.setText(f"Opened by {issue.author} on {created}")
         self.desc_viewer.setPlainText(issue.description or "No description provided.")
+        self.conversation_timeline.load_thread()
 
     def _on_issue_failed(self, exc: Exception) -> None:
         if not shiboken6.isValid(self):

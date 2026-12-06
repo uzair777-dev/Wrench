@@ -325,10 +325,20 @@ def test_setting_tier_enum_and_normal_keys(registry):
 def test_requires_restart_metadata(registry):
     theme_spec = registry.get_spec("ui.theme_mode")
     font_spec = registry.get_spec("ui.font_size_pt")
-    assert theme_spec is not None and theme_spec.requires_restart is True
+    plugins_spec = registry.get_spec("forge.allow_third_party_entrypoint_plugins")
+    threads_spec = registry.get_spec("performance.worker_thread_count")
+
+    assert theme_spec is not None and theme_spec.requires_restart is False
     assert font_spec is not None and font_spec.requires_restart is False
+    assert plugins_spec is not None and plugins_spec.requires_restart is True
+    assert threads_spec is not None and threads_spec.requires_restart is True
+
+    restart_keys = {
+        "forge.allow_third_party_entrypoint_plugins",
+        "performance.worker_thread_count",
+    }
     for spec in registry.list_specs():
-        if spec.key == "ui.theme_mode":
+        if spec.key in restart_keys:
             assert spec.requires_restart is True
         else:
             assert spec.requires_restart is False

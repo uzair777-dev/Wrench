@@ -27,7 +27,7 @@ def is_pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
         return True
-    except ProcessLookupError, ValueError:
+    except (ProcessLookupError, ValueError):
         return False
     except PermissionError:
         # Process exists but owned by another user

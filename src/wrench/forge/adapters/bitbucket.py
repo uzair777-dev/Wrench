@@ -4,9 +4,20 @@ from typing import Any
 
 import httpx
 
-from wrench.forge.capability import ForgeAdapter, ForgeCapability
+from wrench.forge.capability import (
+    ForgeAdapter,
+    ForgeCapability,
+    now_utc_iso,
+    split_repo_slug,
+)
 from wrench.forge.exceptions import ForgeAuthenticationError, ForgeError
-from wrench.forge.models import CIStatus, Issue, PullRequest
+from wrench.forge.models import (
+    CIStatus,
+    ConversationThread,
+    ForgeComment,
+    Issue,
+    PullRequest,
+)
 
 
 def _extract_avatar_url(data: dict[str, Any] | None) -> str | None:
@@ -26,6 +37,7 @@ class BitbucketAdapter(ForgeAdapter):
             | ForgeCapability.CI_STATUS
             | ForgeCapability.ISSUE_LINKING
             | ForgeCapability.REVIEWS
+            | ForgeCapability.CONVERSATIONS
         )
 
     def _get_base_url(self) -> str:
@@ -262,3 +274,177 @@ class BitbucketAdapter(ForgeAdapter):
             return _extract_avatar_url(resp.json())
         except Exception:
             return None
+
+    # ------------------------------------------------------------------
+    # VP-22: Bitbucket Cloud Conversations
+    # ------------------------------------------------------------------
+
+    def _parse_bb_comment(
+        self,
+        item: dict[str, Any],
+        *,
+        target_type: str,
+        target_number: int | str,
+        commit_sha: str | None = None,
+    ) -> ForgeComment:
+        user = item.get("user") or {}
+        author = str(user.get("display_name") or user.get("nickname") or "")
+        inline = item.get("inline") or {}
+        parent_obj = item.get("parent") or {}
+        content_obj = item.get("content") or {}
+        return ForgeComment(
+            id=str(item.get("id", "")),
+            target_type=target_type,
+            target_number=target_number,
+            author=author,
+            author_avatar_url=str(_extract_avatar_url(user) or ""),
+            body=str(content_obj.get("raw") or ""),
+            created_at=str(item.get("created_on") or ""),
+            updated_at=str(item.get("updated_on") or item.get("created_on") or ""),
+            in_reply_to_id=str(parent_obj["id"]) if parent_obj.get("id") is not None else None,
+            file_path=inline.get("path"),
+            diff_line=int(inline["to"]) if inline.get("to") is not None else None,
+            html_url=str((item.get("links") or {}).get("html", {}).get("href") or ""),
+            commit_sha=commit_sha,
+        )
+
+    def get_conversation_thread(
+        self,
+        repo_slug: str,
+        target_type: str,
+        target_id: int | str,
+    ) -> ConversationThread:
+        owner, repo = split_repo_slug(repo_slug)
+        ttype = target_type.lower()
+        comments: list[ForgeComment] = []
+
+        if ttype == "commit":
+            sha = str(target_id)
+            op_comment = ForgeComment(
+                id=f"commit-op-{sha[:12]}",
+                target_type="commit",
+                target_number=sha,
+                author="unknown",
+                author_role="AUTHOR",
+                body=f"Commit {sha[:8]}",
+                commit_sha=sha,
+            )
+            data = self._get_json_with_etag(f"/repositories/{owner}/{repo}/commit/{sha}/comments")
+            for item in (data.get("values") if isinstance(data, dict) else []) or []:
+                comments.append(
+                    self._parse_bb_comment(
+                        item, target_type="commit", target_number=sha, commit_sha=sha
+                    )
+                )
+        else:
+            resource = "pullrequests" if ttype == "pr" else "issues"
+            item_data = self._request(
+                "GET", f"/repositories/{owner}/{repo}/{resource}/{target_id}"
+            ).json()
+            author_obj = item_data.get("author") or item_data.get("reporter") or {}
+            body = (
+                item_data.get("description")
+                if ttype == "pr"
+                else (item_data.get("content") or {}).get("raw", "")
+            )
+            op_comment = ForgeComment(
+                id=f"{ttype}-op-{target_id}",
+                target_type=ttype,
+                target_number=target_id,
+                author=str(author_obj.get("display_name") or author_obj.get("nickname") or ""),
+                author_avatar_url=str(_extract_avatar_url(author_obj) or ""),
+                author_role="AUTHOR",
+                body=str(body or ""),
+                created_at=str(item_data.get("created_on") or ""),
+                updated_at=str(item_data.get("updated_on") or ""),
+                html_url=str((item_data.get("links") or {}).get("html", {}).get("href") or ""),
+            )
+            data = self._get_json_with_etag(
+                f"/repositories/{owner}/{repo}/{resource}/{target_id}/comments"
+            )
+            for item in (data.get("values") if isinstance(data, dict) else []) or []:
+                comments.append(
+                    self._parse_bb_comment(item, target_type=ttype, target_number=target_id)
+                )
+
+        comments.sort(key=lambda c: c.created_at or "")
+        participants = tuple(sorted({op_comment.author, *(c.author for c in comments if c.author)}))
+        return ConversationThread(
+            repo_slug=repo_slug,
+            target_type=ttype,
+            target_number=target_id,
+            op_comment=op_comment,
+            comments=tuple(comments),
+            timeline_events=(),
+            participants=participants,
+            fetched_at=now_utc_iso(),
+        )
+
+    def post_comment(
+        self,
+        repo_slug: str,
+        target_type: str,
+        target_id: int | str,
+        body: str,
+        in_reply_to_id: str | None = None,
+        *,
+        file_path: str | None = None,
+        diff_line: int | None = None,
+    ) -> ForgeComment:
+        owner, repo = split_repo_slug(repo_slug)
+        ttype = target_type.lower()
+        payload: dict[str, Any] = {"content": {"raw": body}}
+        if in_reply_to_id and str(in_reply_to_id).isdigit():
+            payload["parent"] = {"id": int(in_reply_to_id)}
+        if file_path:
+            payload["inline"] = {"path": file_path}
+            if diff_line is not None:
+                payload["inline"]["to"] = diff_line
+        if ttype == "commit":
+            path = f"/repositories/{owner}/{repo}/commit/{target_id}/comments"
+        elif ttype == "pr":
+            path = f"/repositories/{owner}/{repo}/pullrequests/{target_id}/comments"
+        else:
+            path = f"/repositories/{owner}/{repo}/issues/{target_id}/comments"
+        resp = self._request("POST", path, json=payload)
+        return self._parse_bb_comment(
+            resp.json(),
+            target_type=ttype,
+            target_number=target_id,
+            commit_sha=str(target_id) if ttype == "commit" else None,
+        )
+
+    def edit_comment(
+        self,
+        repo_slug: str,
+        target_type: str,
+        comment_id: str,
+        new_body: str,
+        is_op: bool = False,
+        number: int | str | None = None,
+    ) -> ForgeComment:
+        owner, repo = split_repo_slug(repo_slug)
+        ttype = target_type.lower()
+        resource = "pullrequests" if ttype == "pr" else "issues"
+        resp = self._request(
+            "PUT",
+            f"/repositories/{owner}/{repo}/{resource}/{number}/comments/{comment_id}",
+            json={"content": {"raw": new_body}},
+        )
+        return self._parse_bb_comment(resp.json(), target_type=ttype, target_number=number or "")
+
+    def delete_comment(
+        self,
+        repo_slug: str,
+        target_type: str,
+        comment_id: str,
+        *,
+        number: int | str | None = None,
+    ) -> bool:
+        owner, repo = split_repo_slug(repo_slug)
+        resource = "pullrequests" if target_type.lower() == "pr" else "issues"
+        resp = self._request(
+            "DELETE",
+            f"/repositories/{owner}/{repo}/{resource}/{number}/comments/{comment_id}",
+        )
+        return resp.status_code in (200, 204)

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QStackedWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -25,6 +26,8 @@ from wrench.ui.forge_panel.badges import CIIconWidget, PRStateBadge, RemoteBadge
 from wrench.ui.forge_panel.review_dialog import SubmitReviewDialog
 from wrench.ui.theme import get_banner_style, is_dark_theme
 from wrench.ui.widgets.avatar import AvatarWidget
+from wrench.ui.widgets.conversation_timeline import ConversationTimelineWidget
+from wrench.ui.widgets.pr_review_overlay import CILogDrawer, PRReviewOverlayWidget
 from wrench.ui.workers import run_in_background
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,7 @@ class PRDetailTab(QWidget):
     """Dynamic detail tab displaying full information, CI status, and actions for a pull request."""
 
     branch_checkout_requested = Signal(str)  # branch name
+    open_conversation_tab_requested = Signal(str, str, str)  # (repo_path, remote_name, pr_id)
 
     def __init__(
         self,
@@ -146,14 +150,74 @@ class PRDetailTab(QWidget):
 
         main_layout.addWidget(self.ci_card)
 
-        # 6. Description Viewer
-        desc_label = QLabel("Description:", self)
-        desc_label.setStyleSheet("font-weight: bold; font-size: 12px;")
-        main_layout.addWidget(desc_label)
+        # 6. Segmented Mode Switcher + Pop-out Conversation Tab Button (VP-22b, FR-5.15)
+        mode_bar = QHBoxLayout()
+        mode_bar.setSpacing(6)
+        self.conv_mode_btn = QPushButton("💬 Conversation & Timeline (0)", self)
+        self.conv_mode_btn.setCheckable(True)
+        self.conv_mode_btn.setChecked(True)
+        self.conv_mode_btn.clicked.connect(lambda: self._switch_mode(0))
+        mode_bar.addWidget(self.conv_mode_btn)
 
-        self.desc_viewer = QTextEdit(self)
+        self.diff_mode_btn = QPushButton("📝 Files Changed & Inline Diff", self)
+        self.diff_mode_btn.setCheckable(True)
+        self.diff_mode_btn.clicked.connect(lambda: self._switch_mode(1))
+        mode_bar.addWidget(self.diff_mode_btn)
+
+        mode_bar.addStretch(1)
+
+        self.popout_conv_btn = QPushButton("↗ Open Conversation in Separate Tab", self)
+        self.popout_conv_btn.clicked.connect(
+            lambda: self.open_conversation_tab_requested.emit(
+                self.repo_path, self.remote_name, self.pr_id
+            )
+        )
+        mode_bar.addWidget(self.popout_conv_btn)
+        main_layout.addLayout(mode_bar)
+
+        self.mode_stack = QStackedWidget(self)
+
+        # Page 0: Full ConversationTimelineWidget
+        self.conversation_timeline = ConversationTimelineWidget(
+            target_type="pr",
+            repo_path=self.repo_path,
+            remote_name=self.remote_name,
+            target_id=self.pr_id,
+            parent=self.mode_stack,
+        )
+        self.conversation_timeline.comment_count_changed.connect(
+            lambda n: self.conv_mode_btn.setText(f"💬 Conversation & Timeline ({n})")
+        )
+        self.mode_stack.addWidget(self.conversation_timeline)
+
+        # Page 1: Description + Inline PR Review Overlay + CI Log Drawer (VP-6)
+        diff_page = QWidget(self.mode_stack)
+        diff_layout = QVBoxLayout(diff_page)
+        diff_layout.setContentsMargins(0, 0, 0, 0)
+        diff_layout.setSpacing(6)
+
+        desc_label = QLabel("Description:", diff_page)
+        desc_label.setStyleSheet("font-weight: bold; font-size: 12px;")
+        diff_layout.addWidget(desc_label)
+
+        self.desc_viewer = QTextEdit(diff_page)
         self.desc_viewer.setReadOnly(True)
-        main_layout.addWidget(self.desc_viewer, 1)
+        diff_layout.addWidget(self.desc_viewer, 1)
+
+        self.review_overlay = PRReviewOverlayWidget(repo_path=self.repo_path, parent=diff_page)
+        self.review_overlay.checkout_pr_requested.connect(self._checkout_branch)
+        diff_layout.addWidget(self.review_overlay)
+
+        self.ci_log_drawer = CILogDrawer(repo_path=self.repo_path, parent=diff_page)
+        diff_layout.addWidget(self.ci_log_drawer)
+
+        self.mode_stack.addWidget(diff_page)
+        main_layout.addWidget(self.mode_stack, 1)
+
+    def _switch_mode(self, index: int) -> None:
+        self.conv_mode_btn.setChecked(index == 0)
+        self.diff_mode_btn.setChecked(index == 1)
+        self.mode_stack.setCurrentIndex(index)
 
     def set_active_repository(self, active_path: str) -> None:
         """Called when user switches repositories in MainWindow."""
@@ -248,6 +312,7 @@ class PRDetailTab(QWidget):
             f"{target_pr.target_branch} · {created}"
         )
         self.desc_viewer.setPlainText(target_pr.description or "No description provided.")
+        self.conversation_timeline.load_thread()
 
         # Trigger CI status fetch
         if self._adapter and target_pr.source_branch:

@@ -54,6 +54,7 @@ from wrench.ui.theme import (
     get_repo_switcher_tokens,
     get_toolbar_button_qss,
     is_dark_theme,
+    scaled_font_pt,
 )
 
 
@@ -123,8 +124,12 @@ class RepoContextCell(QFrame):
         self.setStyleSheet(
             f"#RepoContextCell:focus {{ border: 1px solid {t['blue']}; border-radius: 4px; }}"
         )
-        self.subtitle_label.setStyleSheet(f"font-size: 10px; color: {sub_col};")
-        self.title_label.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {title_col};")
+        self.subtitle_label.setStyleSheet(
+            f"font-size: {scaled_font_pt(-1, minimum=8)}pt; color: {sub_col};"
+        )
+        self.title_label.setStyleSheet(
+            f"font-size: {scaled_font_pt(2)}pt; font-weight: bold; color: {title_col};"
+        )
         icon_col = ICON_COLOR_MOCHA if is_dark else ICON_COLOR_LATTE
         self.icon_label.setPixmap(get_pixmap("repo", color=icon_col, size=20))
 
@@ -206,7 +211,8 @@ class BranchContextCell(QFrame):
             self.badge_label.setText(f" {badge_text} ")
             self.badge_label.setStyleSheet(
                 "background-color: palette(button); color: palette(highlighted-text); "
-                "font-size: 10px; font-weight: bold; border-radius: 4px; padding: 1px 4px;"
+                f"font-size: {scaled_font_pt(-1, minimum=8)}pt; font-weight: bold; "
+                "border-radius: 4px; padding: 1px 4px;"
             )
             self.badge_label.setVisible(True)
         else:
@@ -220,8 +226,12 @@ class BranchContextCell(QFrame):
         self.setStyleSheet(
             f"#BranchContextCell:focus {{ border: 1px solid {t['blue']}; border-radius: 4px; }}"
         )
-        self.subtitle_label.setStyleSheet(f"font-size: 10px; color: {sub_col};")
-        self.title_label.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {title_col};")
+        self.subtitle_label.setStyleSheet(
+            f"font-size: {scaled_font_pt(-1, minimum=8)}pt; color: {sub_col};"
+        )
+        self.title_label.setStyleSheet(
+            f"font-size: {scaled_font_pt(2)}pt; font-weight: bold; color: {title_col};"
+        )
         icon_col = ICON_COLOR_MOCHA if is_dark else ICON_COLOR_LATTE
         self.icon_label.setPixmap(get_pixmap("branch", color=icon_col, size=20))
 
@@ -352,6 +362,16 @@ class SyncActionCell(QFrame):
             f"QPushButton {{ background-color: {bg_col}; border: 1px solid {border_col}; "
             f"border-radius: 6px; }} QPushButton:hover {{ background-color: palette(button); }}"
         )
+        if hasattr(self, "title_label"):
+            self.title_label.setStyleSheet(
+                f"font-size: {scaled_font_pt(1)}pt; font-weight: bold; "
+                "background: transparent; border: none;"
+            )
+        if hasattr(self, "subtitle_label"):
+            self.subtitle_label.setStyleSheet(
+                f"font-size: {scaled_font_pt(-1, minimum=8)}pt; "
+                "background: transparent; border: none;"
+            )
 
 
 class QuickActionsStrip(QWidget):
@@ -1046,6 +1066,16 @@ class GitTerminalDrawer(QFrame):
         self.clear_btn.setStyleSheet(btn_qss)
         self.close_btn.setStyleSheet(icon_btn_qss)
         self.close_btn.setIcon(get_icon("close", color=t["text"], size=13))
+        if hasattr(self, "title_lbl"):
+            self.title_lbl.setStyleSheet(f"font-size: {scaled_font_pt(0)}pt; font-weight: bold;")
+        if hasattr(self, "log_view"):
+            self.log_view.setStyleSheet(
+                f"font-family: monospace; font-size: {scaled_font_pt(0)}pt;"
+            )
+        if hasattr(self, "prompt_lbl"):
+            self.prompt_lbl.setStyleSheet(
+                f"font-family: monospace; font-weight: bold; font-size: {scaled_font_pt(1)}pt;"
+            )
         self._sync_maximize_btn()
         if hasattr(self, "resize_grip"):
             self.resize_grip.refresh_theme()

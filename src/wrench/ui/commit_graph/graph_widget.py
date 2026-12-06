@@ -852,7 +852,7 @@ class CommitGraphWidget(QTableView):
             return
         try:
             reg.setting_changed.disconnect(self._on_setting_changed)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
         self._connected_registry = None
 

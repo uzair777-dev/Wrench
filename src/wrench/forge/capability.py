@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
+import time
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
 from enum import Flag, auto
-from typing import Any
+from typing import Any, Protocol
 
 lazy import httpx
 
@@ -18,9 +21,71 @@ from wrench.forge.exceptions import (
     ForgeRateLimitedError,
     ForgeUnreachableError,
 )
-from wrench.forge.models import CIStatus, ForgeAccount, Issue, PullRequest
+from wrench.forge.models import (
+    CIStatus,
+    ConversationThread,
+    ForgeAccount,
+    ForgeComment,
+    Issue,
+    MentionCandidate,
+    PRReviewComment,
+    PullRequest,
+    ReactionSummary,
+)
 
 logger = logging.getLogger(__name__)
+
+_TASK_ITEM_RE = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+.*)$", re.MULTILINE)
+
+
+def split_repo_slug(repo_slug: str) -> tuple[str, str]:
+    """Split 'owner/repo' (or nested GitLab 'group/sub/repo') into (owner, repo)."""
+    cleaned = (repo_slug or "").strip().strip("/")
+    if "/" not in cleaned:
+        raise ValueError(f"Expected 'owner/repo' slug, got {repo_slug!r}")
+    owner, repo = cleaned.rsplit("/", 1)
+    if not owner or not repo:
+        raise ValueError(f"Expected 'owner/repo' slug, got {repo_slug!r}")
+    return owner, repo
+
+
+def toggle_markdown_task_checkbox(body: str, item_index: int, checked: bool) -> str:
+    """Toggle the item_index-th Markdown task list checkbox (- [ ] <-> - [x])."""
+    if item_index < 0:
+        raise ValueError("item_index must be >= 0")
+    matches = list(_TASK_ITEM_RE.finditer(body))
+    if item_index >= len(matches):
+        raise IndexError(f"Task list item index {item_index} out of range ({len(matches)} items)")
+    match = matches[item_index]
+    mark = "x" if checked else " "
+    return body[: match.start()] + f"{match.group(1)}{mark}{match.group(3)}" + body[match.end() :]
+
+
+def now_utc_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class SupportsPRReview(Protocol):
+    def list_pr_comments(self, repo_slug: str, pr_number: int) -> list[PRReviewComment]: ...
+    def post_pr_line_comment(
+        self, repo_slug: str, pr_number: int, commit_id: str, path: str, line: int, body: str
+    ) -> PRReviewComment: ...
+    def resolve_pr_thread(
+        self, repo_slug: str, pr_number: int, thread_id: str, resolved: bool
+    ) -> None: ...
+    def submit_pr_review(
+        self,
+        repo_slug: str,
+        pr_number: int,
+        event: str,
+        body: str,
+        comments: list[dict[str, Any]] | None = None,
+    ) -> ForgeComment: ...
+
+
+class SupportsCILogs(Protocol):
+    def get_ci_job_log(self, repo_slug: str, job_id: str) -> str: ...
+    def rerun_ci_job(self, repo_slug: str, job_id: str) -> bool: ...
 
 
 class ForgeCapability(Flag):
@@ -29,6 +94,7 @@ class ForgeCapability(Flag):
     CI_STATUS = auto()
     ISSUE_LINKING = auto()
     REVIEWS = auto()
+    CONVERSATIONS = auto()
 
 
 class ForgeAdapter(ABC):
@@ -43,6 +109,8 @@ class ForgeAdapter(ABC):
     def __init__(self, account: ForgeAccount) -> None:
         self.account = account
         self._cached_token: str | None = None
+        self._etag_cache: dict[str, tuple[str, Any]] = {}
+        self._mention_cache: dict[str, tuple[float, list[MentionCandidate]]] = {}
 
         # Resolve TLS policy
         verify: bool | str = True
@@ -173,7 +241,7 @@ class ForgeAdapter(ABC):
                         ]
                         if details:
                             msg += f": {', '.join(details)}"
-            except ValueError, KeyError:
+            except (ValueError, KeyError):
                 pass
             if not msg:
                 msg = resp.text[:300]
@@ -301,3 +369,315 @@ class ForgeAdapter(ABC):
         Override in provider-specific adapters.
         """
         return None
+
+    # ------------------------------------------------------------------
+    # VP-22 & VP-6: Full Conversation Threads, Reactions, Inline Reviews & CI Logs
+    # ------------------------------------------------------------------
+
+    def _get_json_with_etag(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        extra_headers: dict[str, str] | None = None,
+    ) -> Any:
+        """Conditional GET with If-None-Match ETag caching (VP-6)."""
+        cache_key = f"{path}?{sorted(params.items()) if params else ''}"
+        headers = dict(extra_headers or {})
+        cached = self._etag_cache.get(cache_key)
+        if cached is not None:
+            headers["If-None-Match"] = cached[0]
+
+        # Relative path + client base_url, matching the existing _request convention.
+        auth_headers, auth = self._auth_headers_and_auth()
+        merged_headers = {**auth_headers, **headers}
+        try:
+            resp = self._client.request(
+                "GET", path, params=params, headers=merged_headers, auth=auth
+            )
+        except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            raise ForgeUnreachableError(self.account.instance_url, str(exc)) from exc
+
+        if resp.status_code == 304 and cached is not None:
+            return cached[1]
+        if resp.status_code >= 400:
+            # Delegate standard error handling through _request
+            return self._request("GET", path, params=params, headers=extra_headers).json()
+
+        data = resp.json()
+        etag = resp.headers.get("ETag") or resp.headers.get("etag")
+        if etag:
+            self._etag_cache[cache_key] = (etag, data)
+        return data
+
+    def get_conversation_thread(
+        self,
+        repo_slug: str,
+        target_type: str,
+        target_id: int | str,
+    ) -> ConversationThread:
+        """Fetch full conversation thread for an issue, PR, or commit."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support conversation threads"
+        )
+
+    def post_comment(
+        self,
+        repo_slug: str,
+        target_type: str,
+        target_id: int | str,
+        body: str,
+        in_reply_to_id: str | None = None,
+        *,
+        file_path: str | None = None,
+        diff_line: int | None = None,
+    ) -> ForgeComment:
+        """Post a comment or reply on an issue, PR, or commit."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support posting comments"
+        )
+
+    def edit_comment(
+        self,
+        repo_slug: str,
+        target_type: str,
+        comment_id: str,
+        new_body: str,
+        is_op: bool = False,
+        number: int | str | None = None,
+    ) -> ForgeComment:
+        """Edit an existing comment or OP description body."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support editing comments"
+        )
+
+    def delete_comment(
+        self,
+        repo_slug: str,
+        target_type: str,
+        comment_id: str,
+        *,
+        number: int | str | None = None,
+    ) -> bool:
+        """Delete a comment by ID."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support deleting comments"
+        )
+
+    def toggle_reaction(
+        self,
+        repo_slug: str,
+        subject_type: str,
+        subject_id: str,
+        reaction_code: str,
+        currently_reacted: bool,
+        reaction_id: str | None = None,
+        *,
+        number: int | str | None = None,
+    ) -> tuple[ReactionSummary, ...]:
+        """Add or remove a canonical emoji reaction on a comment or OP."""
+        raise ForgeCapabilityNotSupportedError(f"{self.provider_id} does not support reactions")
+
+    def set_thread_resolved(
+        self,
+        repo_slug: str,
+        pr_number: int,
+        thread_id: str,
+        resolved: bool,
+    ) -> bool:
+        """Mark a PR inline review thread resolved or unresolved."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support resolving review threads"
+        )
+
+    def submit_pr_review(
+        self,
+        repo_slug: str,
+        pr_number: int,
+        event: str,
+        body: str,
+        comments: list[dict[str, Any]] | None = None,
+    ) -> ForgeComment:
+        """Submit a PR review (COMMENT, APPROVE, REQUEST_CHANGES)."""
+        owner, repo = split_repo_slug(repo_slug)
+        action_map = {
+            "APPROVE": "approve",
+            "REQUEST_CHANGES": "request_changes",
+            "COMMENT": "comment",
+        }
+        action = action_map.get(event.upper(), "comment")
+        self.submit_review(owner, repo, int(pr_number), action=action, body=body)
+        now = now_utc_iso()
+        return ForgeComment(
+            id=f"review-{pr_number}-{int(time.time())}",
+            target_type="pr",
+            target_number=pr_number,
+            author=self.account.username or "you",
+            body=body,
+            created_at=now,
+            updated_at=now,
+            review_state=event.upper(),
+            viewer_can_edit=True,
+        )
+
+    def toggle_task_list_item(
+        self,
+        repo_slug: str,
+        target_type: str,
+        comment_id: str,
+        current_body: str,
+        item_index: int,
+        checked: bool,
+        *,
+        is_op: bool = False,
+        number: int | str | None = None,
+    ) -> ForgeComment:
+        """Toggle a `- [ ]` / `- [x]` checkbox in-place via edit_comment."""
+        updated_body = toggle_markdown_task_checkbox(current_body, item_index, checked)
+        return self.edit_comment(
+            repo_slug,
+            target_type,
+            comment_id,
+            updated_body,
+            is_op=is_op,
+            number=number,
+        )
+
+    def list_pr_comments(self, repo_slug: str, pr_number: int) -> list[PRReviewComment]:
+        """List inline PR diff review comments (VP-6)."""
+        thread = self.get_conversation_thread(repo_slug, "pr", pr_number)
+        results: list[PRReviewComment] = []
+        for c in thread.comments:
+            if c.file_path and c.diff_line is not None:
+                results.append(
+                    PRReviewComment(
+                        comment_id=c.id,
+                        thread_id=c.thread_id or c.in_reply_to_id or c.id,
+                        path=c.file_path,
+                        line=c.diff_line,
+                        author=c.author,
+                        body=c.body,
+                        created_at=c.created_at,
+                        is_resolved=c.is_resolved,
+                    )
+                )
+        return results
+
+    def post_pr_line_comment(
+        self,
+        repo_slug: str,
+        pr_number: int,
+        commit_id: str,
+        path: str,
+        line: int,
+        body: str,
+    ) -> PRReviewComment:
+        """Post an inline PR diff review comment at (path, line)."""
+        comment = self.post_comment(
+            repo_slug,
+            "pr",
+            pr_number,
+            body,
+            file_path=path,
+            diff_line=line,
+        )
+        return PRReviewComment(
+            comment_id=comment.id,
+            thread_id=comment.thread_id or comment.id,
+            path=comment.file_path or path,
+            line=comment.diff_line if comment.diff_line is not None else line,
+            author=comment.author,
+            body=comment.body,
+            created_at=comment.created_at,
+            is_resolved=comment.is_resolved,
+        )
+
+    def resolve_pr_thread(
+        self,
+        repo_slug: str,
+        pr_number: int,
+        thread_id: str,
+        resolved: bool,
+    ) -> None:
+        self.set_thread_resolved(repo_slug, pr_number, thread_id, resolved)
+
+    def get_ci_job_log(self, repo_slug: str, job_id: str) -> str:
+        """Fetch raw CI/CD job step logs (VP-6)."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support CI log streaming"
+        )
+
+    def rerun_ci_job(self, repo_slug: str, job_id: str) -> bool:
+        """Trigger a re-run of a failed CI/CD job (VP-6)."""
+        raise ForgeCapabilityNotSupportedError(
+            f"{self.provider_id} does not support re-running CI jobs"
+        )
+
+    def get_mention_candidates(
+        self,
+        repo_slug: str,
+        partial: str = "",
+    ) -> list[MentionCandidate]:
+        """Return cached @mention / #issue / #pr candidates (10-minute TTL cache)."""
+        now = time.monotonic()
+        cached = self._mention_cache.get(repo_slug)
+        if cached is None or (now - cached[0]) > 600.0:
+            owner, repo = split_repo_slug(repo_slug)
+            items: list[MentionCandidate] = []
+            seen_users: set[str] = set()
+            try:
+                for pr in self.list_pull_requests(owner, repo, state="open"):
+                    items.append(
+                        MentionCandidate(
+                            kind="pr",
+                            key=str(pr.id),
+                            title=pr.title,
+                            subtitle=f"@{pr.author}" if pr.author else "",
+                            state=pr.state,
+                        )
+                    )
+                    if pr.author and pr.author not in seen_users:
+                        seen_users.add(pr.author)
+                        items.append(
+                            MentionCandidate(
+                                kind="user", key=pr.author, title=pr.author, subtitle="contributor"
+                            )
+                        )
+            except ForgeError as exc:
+                logger.debug("Mention candidate PR fetch skipped: %s", exc)
+            try:
+                for iss in self.list_issues(owner, repo, state="open"):
+                    items.append(
+                        MentionCandidate(
+                            kind="issue",
+                            key=str(iss.id),
+                            title=iss.title,
+                            subtitle=f"@{iss.author}" if iss.author else "",
+                            state=iss.state,
+                        )
+                    )
+                    if iss.author and iss.author not in seen_users:
+                        seen_users.add(iss.author)
+                        items.append(
+                            MentionCandidate(
+                                kind="user",
+                                key=iss.author,
+                                title=iss.author,
+                                subtitle="contributor",
+                            )
+                        )
+            except ForgeError as exc:
+                logger.debug("Mention candidate issue fetch skipped: %s", exc)
+            self._mention_cache[repo_slug] = (now, items)
+            all_items = items
+        else:
+            all_items = cached[1]
+
+        q = (partial or "").strip().lower()
+        if not q:
+            return list(all_items)
+        return [
+            c
+            for c in all_items
+            if q in c.key.lower() or q in c.title.lower() or q in c.subtitle.lower()
+        ]

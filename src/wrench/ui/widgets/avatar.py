@@ -467,7 +467,7 @@ class AvatarWidget(QLabel):
         self._avatar_loader_connected = False
         try:
             self._loader.avatar_ready.disconnect(self._on_avatar_ready)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
 
     def set_avatar(self, url: str | None, name_or_email: str) -> None:
@@ -495,5 +495,5 @@ class AvatarWidget(QLabel):
         try:
             if url == self._url and (size == self._size or size == 0):
                 self._refresh()
-        except RuntimeError, AttributeError:
+        except (RuntimeError, AttributeError):
             pass

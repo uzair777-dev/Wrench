@@ -1028,10 +1028,17 @@ class TabContainer(QWidget):
         menu.exec(self._add_btn.mapToGlobal(QPoint(0, self._add_btn.height())))
 
     def refresh_theme(self) -> None:
-        """Refreshes all tab buttons and strip chrome when theme changes."""
+        """Refreshes all tab buttons and strip chrome when theme or font changes."""
         repolish_widget(self._strip_widget)
+        if self._orientation != Qt.Vertical:
+            min_strip_h = max(38, self.fontMetrics().height() + 20)
+            self._strip_widget.setMinimumHeight(min_strip_h)
+            self._strip_widget.setMaximumHeight(max(60, min_strip_h + 16))
+        self._refresh_add_btn_theme()
         repolish_widget(self._add_btn)
         for btn in self._tab_buttons:
             btn.refresh_theme()
             repolish_widget(btn)
+            btn.updateGeometry()
+        self._strip_widget.updateGeometry()
         repolish_widget(self)

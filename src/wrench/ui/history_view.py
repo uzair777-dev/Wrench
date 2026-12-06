@@ -79,6 +79,7 @@ from wrench.ui.theme import (
     SIDEBAR_BG_DARK,
     SIDEBAR_BG_LIGHT,
     is_dark_theme,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.avatar import get_avatar_loader, resolve_author_avatar_url
 
@@ -738,7 +739,9 @@ class CommitInspectorDock(QWidget):
 
         sha_row = QHBoxLayout()
         self.sha_lbl = QLabel(self.tr("No commit selected"), header_card)
-        self.sha_lbl.setStyleSheet("font-family: monospace; font-size: 12px; font-weight: bold;")
+        self.sha_lbl.setStyleSheet(
+            f"font-family: monospace; font-size: {scaled_font_pt(2)}pt; font-weight: bold;"
+        )
         sha_row.addWidget(self.sha_lbl, 1)
 
         self.copy_btn = QToolButton(header_card)
@@ -766,11 +769,11 @@ class CommitInspectorDock(QWidget):
         author_text_col.setContentsMargins(0, 0, 0, 0)
         author_text_col.setSpacing(2)
         self.author_name_lbl = QLabel("", self.author_card)
-        self.author_name_lbl.setStyleSheet("font-weight: bold; font-size: 12px;")
+        self.author_name_lbl.setStyleSheet(f"font-weight: bold; font-size: {scaled_font_pt(2)}pt;")
         author_text_col.addWidget(self.author_name_lbl)
 
         self.date_lbl = QLabel("", self.author_card)
-        self.date_lbl.setStyleSheet("font-size: 11px;")
+        self.date_lbl.setStyleSheet(f"font-size: {scaled_font_pt(1)}pt;")
         author_text_col.addWidget(self.date_lbl)
         author_layout.addLayout(author_text_col, 1)
         layout.addWidget(self.author_card)
@@ -783,7 +786,7 @@ class CommitInspectorDock(QWidget):
 
         # Files List Header + Diffstat
         self.files_header = QLabel(self.tr("Changed Files"), self)
-        self.files_header.setStyleSheet("font-weight: bold; font-size: 12px;")
+        self.files_header.setStyleSheet(f"font-weight: bold; font-size: {scaled_font_pt(2)}pt;")
         layout.addWidget(self.files_header)
 
         self.files_list = QListWidget(self)
@@ -940,7 +943,11 @@ class CommitInspectorDock(QWidget):
         if getattr(self, "_applying_theme", False):
             return
         super().changeEvent(event)
-        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ThemeChange):
+        if event.type() in (
+            QEvent.Type.PaletteChange,
+            QEvent.Type.ThemeChange,
+            QEvent.Type.FontChange,
+        ):
             self._apply_theme()
 
     def _apply_theme(self) -> None:
@@ -951,6 +958,14 @@ class CommitInspectorDock(QWidget):
             dark = is_dark_theme(self)
             bg = INSPECTOR_BG_DARK if dark else INSPECTOR_BG_LIGHT
             self.setStyleSheet(f"background-color: {bg}; border: none;")
+            self.sha_lbl.setStyleSheet(
+                f"font-family: monospace; font-size: {scaled_font_pt(2)}pt; font-weight: bold;"
+            )
+            self.author_name_lbl.setStyleSheet(
+                f"font-weight: bold; font-size: {scaled_font_pt(2)}pt;"
+            )
+            self.date_lbl.setStyleSheet(f"font-size: {scaled_font_pt(1)}pt;")
+            self.files_header.setStyleSheet(f"font-weight: bold; font-size: {scaled_font_pt(2)}pt;")
         finally:
             self._applying_theme = False
 

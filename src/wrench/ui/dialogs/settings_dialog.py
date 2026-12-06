@@ -922,7 +922,9 @@ class SettingsDialog(QDialog):
 
         self.btn_apply = QPushButton(self.tr("Apply Changes"), self)
         self.btn_apply.setEnabled(False)
-        self.btn_apply.setToolTip(self.tr("No pending preference changes"))
+        self.btn_apply.setToolTip(
+            self.tr("Safe settings apply live; pending restart-required changes appear here")
+        )
         self.btn_apply.clicked.connect(self._on_apply_clicked)
         self.bottom_bar.addWidget(self.btn_apply)
 
@@ -1177,6 +1179,11 @@ class SettingsDialog(QDialog):
                 self.btn_apply.setToolTip(self.tr("No pending preference changes"))
 
     def stage_change(self, key: str, val: Any, repo_path: str | None = None) -> None:
+        """Queue a change into _pending_changes. Never writes to the registry directly --
+        that only happens in apply_pending_changes(), when the user clicks 'Apply Changes'.
+        This applies uniformly to every setting, not just ones with requires_restart=True:
+        the dialog is buffer-then-Apply end to end, with no separate live-apply tier.
+        """
         scope = self._resolve_scope_for_key(key, repo_path)
         stored = self.registry.get(key, scope)
         if val == stored:
@@ -1300,7 +1307,7 @@ class SettingsDialog(QDialog):
         self._refresh_nav_list(preserve_selection=True)
 
     def _on_setting_modified(self, key: str, val: Any) -> None:
-        self._show_toast(self.tr("Saved '%s' → %s") % (key, str(val)))
+        self._show_toast(self.tr("Applied live: '%s' → %s") % (key, str(val)))
 
     @Slot(str, object)
     @Slot(str, object, object)
@@ -1443,12 +1450,22 @@ class SettingsDialog(QDialog):
         return [self._get_or_create_category_page(cat) for cat in self.categories]
 
     def _cleanup_connections(self) -> None:
+        if getattr(self, "_is_closing", False):
+            return
+        for page in getattr(self, "_category_pages", {}).values():
+            if not shiboken6.isValid(page):
+                continue
+            for row in getattr(page, "row_widgets", []):
+                if shiboken6.isValid(row) and not getattr(row, "is_buffered", False):
+                    if hasattr(row, "flush_pending"):
+                        row.flush_pending()
+
         self._is_closing = True
         reg = getattr(self, "_connected_registry", None)
         if reg is not None:
             try:
                 reg.setting_changed.disconnect(self._on_external_setting_changed)
-            except RuntimeError, TypeError:
+            except (RuntimeError, TypeError):
                 pass
             self._connected_registry = None
         if hasattr(self, "_pending_changes"):
@@ -1507,6 +1524,10 @@ class SettingRowWidget(QFrame):
         self.on_stage = on_stage
         self.value_getter = value_getter
         self.is_pending_fn = is_pending_fn
+        # Buffer-then-Apply model: every control stages into SettingsDialog._pending_changes
+        # and is only committed to the registry when the user clicks 'Apply Changes'. No
+        # setting applies on keystroke/tick alone, including on a bad/unintended value --
+        # Reset / Undo / closing without Apply are the recovery paths for that.
         self.is_buffered = on_stage is not None
         self._block_signals = False
 
@@ -1552,16 +1573,15 @@ class SettingRowWidget(QFrame):
         self.lbl_override.setVisible(False)
         header_layout.addWidget(self.lbl_override)
 
-        self.lbl_restart = QLabel(self.tr("Requires restart"), self)
-        self.lbl_restart.setVisible(bool(self.spec.requires_restart))
-        self.lbl_restart.setToolTip(
-            self.tr("Changing this setting restarts Wrench when you click Apply")
-        )
-        header_layout.addWidget(self.lbl_restart)
+        # No separate Live/Requires-restart badges: every setting now stages into the
+        # pending-changes queue the same way, so lbl_pending (below, in _init_ui's control
+        # section) is the single, consistent indicator of an unapplied change.
 
         self.lbl_pending = QLabel(self.tr("Pending"), self)
         self.lbl_pending.setVisible(False)
-        self.lbl_pending.setToolTip(self.tr("Unapplied change — click Apply Changes to save"))
+        self.lbl_pending.setToolTip(
+            self.tr("Unapplied restart change — click 'Apply Changes & Restart' to save")
+        )
         header_layout.addWidget(self.lbl_pending)
 
         text_layout.addLayout(header_layout)
@@ -1652,12 +1672,6 @@ class SettingRowWidget(QFrame):
         self.lbl_key.setStyleSheet(f"color: {muted}; font-size: {scaled_font_pt(-1)}pt;")
         self.lbl_desc.setStyleSheet(f"font-size: {scaled_font_pt(0)}pt;")
         self.lbl_override.setStyleSheet(get_settings_badge_qss(is_dark))
-        warn = get_banner_style("warning", is_dark)
-        self.lbl_restart.setStyleSheet(
-            f"QLabel {{ font-size: {scaled_font_pt(-1)}pt; color: {warn['fg']}; "
-            f"background-color: {warn['bg']}; border: 1px solid {warn['border']}; "
-            f"padding: 2px 6px; border-radius: 4px; }}"
-        )
         info = get_banner_style("info", is_dark)
         self.lbl_pending.setStyleSheet(
             f"QLabel {{ font-size: {scaled_font_pt(-1)}pt; font-weight: bold; color: {info['fg']}; "
@@ -1668,7 +1682,6 @@ class SettingRowWidget(QFrame):
         for attr in (
             "lbl_title",
             "lbl_desc",
-            "lbl_restart",
             "lbl_pending",
             "control_widget",
             "btn_reset",
@@ -1762,7 +1775,7 @@ class SettingRowWidget(QFrame):
         self._debounce_timer.start()
 
     def _on_spin_text_changed(self, text: str) -> None:
-        if self._block_signals or not self.is_buffered:
+        if self._block_signals:
             return
         raw = text.strip()
         if not raw:
@@ -1774,7 +1787,11 @@ class SettingRowWidget(QFrame):
         min_v = self.spec.min_value if self.spec.min_value is not None else 0
         max_v = self.spec.max_value if self.spec.max_value is not None else 100000
         clamped = max(min_v, min(max_v, parsed))
-        self._save_val(clamped)
+        if self.is_buffered:
+            self._save_val(clamped)
+        else:
+            self._pending_val = clamped
+            self._debounce_timer.start()
 
     @Slot()
     def _flush_spin_edit(self) -> None:
@@ -1821,6 +1838,8 @@ class SettingRowWidget(QFrame):
         """Flush any in-flight typed edits (including uncommitted QSpinBox/line edits)."""
         if not shiboken6.isValid(self):
             return
+        had_active_timer = hasattr(self, "_debounce_timer") and self._debounce_timer.isActive()
+        pending_snapshot = self._pending_val
         self.cancel_pending_timer()
         if self.is_buffered:
             if self.spec.setting_type == SettingType.INT and hasattr(self, "spin_control"):
@@ -1836,15 +1855,18 @@ class SettingRowWidget(QFrame):
                     self._save_val(current_text)
             return
 
+        if pending_snapshot is None and not had_active_timer:
+            return
         if self.spec.setting_type == SettingType.INT and hasattr(self, "spin_control"):
             self.spin_control.interpretText()
             current_spin = self.spin_control.value()
             stored = self.registry.get_int(self.spec.key, self.repo_path)
-            if self._pending_val is not None or current_spin != stored:
+            if current_spin != stored:
                 self._pending_val = current_spin
                 self._flush_debounced_save()
                 return
-        if self._pending_val is not None:
+        if pending_snapshot is not None:
+            self._pending_val = pending_snapshot
             self._flush_debounced_save()
 
     @Slot()
@@ -1861,7 +1883,7 @@ class SettingRowWidget(QFrame):
             self._save_val(val)
 
     def _save_val(self, val: Any) -> None:
-        if self.on_stage is not None:
+        if self.is_buffered and self.on_stage is not None:
             self.on_stage(self.spec.key, val, self.repo_path)
             self._sync_badges(val)
             return

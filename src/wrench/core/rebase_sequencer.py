@@ -131,7 +131,7 @@ def get_interactive_rebase_target_label(
                         break
                     if ref_name.startswith("refs/tags/"):
                         base_label = ref_name.removeprefix("refs/tags/")
-            except pygit2.GitError, KeyError:
+            except (pygit2.GitError, KeyError):
                 continue
     except pygit2.GitError:
         pass

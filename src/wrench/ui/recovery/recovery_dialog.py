@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEvent, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from wrench.core.recovery.actions import RecoveryAction
 from wrench.core.recovery.classifier import DiagnosticReport
+from wrench.ui.theme import scaled_font_pt
 
 logger = logging.getLogger(__name__)
 
@@ -52,14 +53,14 @@ class RecoveryDialog(QDialog):
 
         # Header
         header_layout = QHBoxLayout()
-        icon_lbl = QLabel("🛠️", self)
-        icon_lbl.setStyleSheet("font-size: 28px;")
-        header_layout.addWidget(icon_lbl)
+        self.icon_lbl = QLabel("🛠️", self)
+        self.icon_lbl.setStyleSheet(f"font-size: {scaled_font_pt(11)}pt;")
+        header_layout.addWidget(self.icon_lbl)
 
         title_layout = QVBoxLayout()
-        title_lbl = QLabel(f"<b>{self.report.title}</b>", self)
-        title_lbl.setStyleSheet("font-size: 15px;")
-        title_layout.addWidget(title_lbl)
+        self.title_lbl = QLabel(f"<b>{self.report.title}</b>", self)
+        self.title_lbl.setStyleSheet(f"font-size: {scaled_font_pt(1)}pt;")
+        title_layout.addWidget(self.title_lbl)
 
         desc_lbl = QLabel(self.report.description, self)
         desc_lbl.setWordWrap(True)
@@ -77,8 +78,8 @@ class RecoveryDialog(QDialog):
             self.details_edit.setReadOnly(True)
             self.details_edit.setFixedHeight(110)
             self.details_edit.setStyleSheet(
-                "background-color: palette(base); color: palette(text); "
-                "font-family: monospace; font-size: 11px;"
+                f"background-color: palette(base); color: palette(text); "
+                f"font-family: monospace; font-size: {scaled_font_pt(-2)}pt;"
             )
 
             layout.addWidget(self.details_edit)
@@ -111,6 +112,20 @@ class RecoveryDialog(QDialog):
         btn_bar.addWidget(self.cancel_btn)
 
         layout.addLayout(btn_bar)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._refresh_fonts()
+
+    def _refresh_fonts(self) -> None:
+        self.icon_lbl.setStyleSheet(f"font-size: {scaled_font_pt(11)}pt;")
+        self.title_lbl.setStyleSheet(f"font-size: {scaled_font_pt(1)}pt;")
+        if hasattr(self, "details_edit"):
+            self.details_edit.setStyleSheet(
+                f"background-color: palette(base); color: palette(text); "
+                f"font-family: monospace; font-size: {scaled_font_pt(-2)}pt;"
+            )
 
     def _on_execute_action(self, action: RecoveryAction) -> None:
         self.status_lbl.setText(f"Executing '{action.title}'...")

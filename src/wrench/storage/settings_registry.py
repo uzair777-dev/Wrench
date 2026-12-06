@@ -82,7 +82,7 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         choices=("system", "dark", "light"),
         scope=SettingScope.GLOBAL_ONLY,
         tier=SettingTier.NORMAL,
-        requires_restart=True,
+        requires_restart=False,
     ),
     "ui.font_size_pt": SettingSpec(
         key="ui.font_size_pt",
@@ -710,6 +710,7 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         setting_type=SettingType.BOOL,
         default=True,
         parent_toggle_key="forge.enabled",
+        requires_restart=True,
     ),
     # 9. Hooks & Signing
     "hooks.enabled": SettingSpec(
@@ -867,6 +868,7 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         min_value=1,
         max_value=16,
         scope=SettingScope.GLOBAL_ONLY,
+        requires_restart=True,
     ),
     "performance.max_diff_file_size_kb": SettingSpec(
         key="performance.max_diff_file_size_kb",
@@ -1146,6 +1148,164 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         max_value=600,
         scope=SettingScope.GLOBAL_ONLY,
     ),
+    "ui.undo_toast.enabled": SettingSpec(
+        key="ui.undo_toast.enabled",
+        category="General & UI",
+        label="Show Action Undo Toast",
+        description="Show a transient toast with an Undo button after commits and history edits.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "ui.undo_toast.duration_ms": SettingSpec(
+        key="ui.undo_toast.duration_ms",
+        category="General & UI",
+        label="Undo Toast Duration (ms)",
+        description="How long the action undo toast stays visible before auto-hiding.",
+        setting_type=SettingType.INT,
+        default=8000,
+        min_value=2000,
+        max_value=60000,
+        parent_toggle_key="ui.undo_toast.enabled",
+        scope=SettingScope.GLOBAL_ONLY,
+    ),
+    "ui.tabs_show_repo_name_mode": SettingSpec(
+        key="ui.tabs_show_repo_name_mode",
+        category="General & UI",
+        label="Show Repository Name on Conversation Tabs",
+        description="Whether Commit/PR/Issue conversation tab labels include the repository name.",
+        setting_type=SettingType.CHOICE,
+        default="always",
+        choices=("always", "multi_repo_only", "never"),
+    ),
+    "ui.multi_repo_workspace.enabled": SettingSpec(
+        key="ui.multi_repo_workspace.enabled",
+        category="General & UI",
+        label="Enable Multi-Repository Workspace",
+        description="Allow opening and switching between multiple repositories in one workspace.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "safety.op_log_restore_fidelity": SettingSpec(
+        key="safety.op_log_restore_fidelity",
+        category="Safety & Backups",
+        label="Op-Log Undo/Redo Restore Mode",
+        description=(
+            "ref_only: fast, restores HEAD/refs only. full_snapshot: also restores the "
+            "working tree and index from the safety snapshot taken at the time."
+        ),
+        setting_type=SettingType.CHOICE,
+        default="ref_only",
+        choices=["ref_only", "full_snapshot"],
+        parent_toggle_key="safety.op_log_undo_enabled",
+    ),
+    "forge.conversation_threads_enabled": SettingSpec(
+        key="forge.conversation_threads_enabled",
+        category="Forges & CI",
+        label="Enable Issue, PR & Commit Conversation Threads",
+        description="Show full conversation threads with in-app replies on Issues, PRs and Commits.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "forge.commit_conversations_enabled": SettingSpec(
+        key="forge.commit_conversations_enabled",
+        category="Forges & CI",
+        label="Enable Commit Conversation Threads",
+        description="Show the discussion thread attached to individual commits.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.review_comments_enabled": SettingSpec(
+        key="forge.review_comments_enabled",
+        category="Forges & CI",
+        label="Enable PR Review Comments",
+        description="Show and allow replying to pull request review comments.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.reactions_enabled": SettingSpec(
+        key="forge.reactions_enabled",
+        category="Forges & CI",
+        label="Enable Comment Reactions",
+        description="Show and allow toggling emoji reactions on comments.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.comment_edit_delete_enabled": SettingSpec(
+        key="forge.comment_edit_delete_enabled",
+        category="Forges & CI",
+        label="Enable Comment Edit & Delete",
+        description="Allow editing or deleting your own comments from within Wrench.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.mention_autocomplete_enabled": SettingSpec(
+        key="forge.mention_autocomplete_enabled",
+        category="Forges & CI",
+        label="Enable @Mention Autocomplete",
+        description="Show an autocomplete popup and hover cards for @mentions in comments.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.commit_mention_autocomplete": SettingSpec(
+        key="forge.commit_mention_autocomplete",
+        category="Forges & CI",
+        label="Enable Commit SHA Autocomplete",
+        description="Show an autocomplete popup for commit SHAs referenced in comments.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.cross_reference_links_enabled": SettingSpec(
+        key="forge.cross_reference_links_enabled",
+        category="Forges & CI",
+        label="Enable Cross-Reference Links",
+        description="Turn #issue, !pr, and commit-sha mentions in comments into clickable links.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.conversation_threads_enabled",
+    ),
+    "forge.pr_inline_comments.enabled": SettingSpec(
+        key="forge.pr_inline_comments.enabled",
+        category="Forges & CI",
+        label="Show inline PR review comments inside Diff Viewer",
+        description="Render inline pull request review comment threads inside the diff view.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.enabled",
+    ),
+    "forge.ci_log_streaming.enabled": SettingSpec(
+        key="forge.ci_log_streaming.enabled",
+        category="Forges & CI",
+        label="Enable live CI/CD job log streaming and re-run controls",
+        description="Stream live CI/CD step logs in PR detail tabs and allow re-running failed jobs.",
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.enabled",
+    ),
+    "reflog.inspector_ui.enabled": SettingSpec(
+        key="reflog.inspector_ui.enabled",
+        category="Safety & Backups",
+        label="Enable Reflog Inspector",
+        description="Show the reflog inspector UI for browsing and recovering past HEAD positions.",
+        setting_type=SettingType.BOOL,
+        default=True,
+    ),
+    "reflog.max_entries": SettingSpec(
+        key="reflog.max_entries",
+        category="Safety & Backups",
+        label="Reflog Inspector Max Entries",
+        description="Maximum number of reflog entries to load and display in the inspector.",
+        setting_type=SettingType.INT,
+        default=250,
+        min_value=50,
+        max_value=2000,
+        parent_toggle_key="reflog.inspector_ui.enabled",
+    ),
 }
 
 CATEGORIES_ORDER = (
@@ -1290,7 +1450,7 @@ class SettingsRegistry(QObject):
                     elif spec.setting_type == SettingType.INT:
                         try:
                             parsed_val = int(v)
-                        except ValueError, TypeError:
+                        except (ValueError, TypeError):
                             parsed_val = spec.default
                     else:
                         parsed_val = self._validate_value(spec, v)
@@ -1301,7 +1461,7 @@ class SettingsRegistry(QObject):
                     else:
                         try:
                             parsed_val = json.loads(v)
-                        except json.JSONDecodeError, TypeError:
+                        except (json.JSONDecodeError, TypeError):
                             parsed_val = v
 
                 conn.execute(
@@ -1476,7 +1636,7 @@ class SettingsRegistry(QObject):
         val = self.get(key, repo_path)
         try:
             return int(val)
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             spec = self._specs.get(key)
             return int(spec.default) if spec and spec.default is not None else 0
 
@@ -1571,7 +1731,7 @@ class SettingsRegistry(QObject):
                 return spec.default
             try:
                 int_val = int(value)
-            except ValueError, TypeError:
+            except (ValueError, TypeError):
                 return spec.default
             if spec.min_value is not None:
                 int_val = max(spec.min_value, int_val)
@@ -1919,9 +2079,20 @@ def peek_settings_registry() -> SettingsRegistry | None:
 
 
 def get_settings_registry(conn: sqlite3.Connection | None = None) -> SettingsRegistry:
-    """Return the global SettingsRegistry singleton, instantiating if needed."""
+    """Return the global SettingsRegistry singleton, instantiating only if none exists yet.
+
+    Deliberately does NOT replace an existing singleton just because a caller passes a
+    different (but equally valid) sqlite3.Connection object to the same on-disk database --
+    db.get_connection() opens a brand-new Connection object on every call, so comparing
+    connection identity here used to silently rebuild the registry (a fresh QObject with a
+    fresh, listener-less setting_changed Signal) any time a tab/dialog other than the one
+    that created the singleton asked for it. That severed every live-apply listener
+    (e.g. MainWindow._on_registry_setting_changed) without any error. The registry already
+    recovers a dead/closed connection on its own in _get_conn(), so no identity check is
+    needed here.
+    """
     global _GLOBAL_REGISTRY
     with _GLOBAL_REGISTRY_LOCK:
-        if _GLOBAL_REGISTRY is None or (conn is not None and _GLOBAL_REGISTRY._conn is not conn):
+        if _GLOBAL_REGISTRY is None:
             _GLOBAL_REGISTRY = SettingsRegistry(conn=conn)
         return _GLOBAL_REGISTRY

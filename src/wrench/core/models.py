@@ -463,3 +463,153 @@ class SyncStatusPayload:
     request_id: int
     repo_path: str
     status: BranchSyncStatus
+
+
+@dataclass(slots=True, frozen=True)
+class UndoCommitInspection:
+    head_oid: str
+    short_oid: str
+    subject: str
+    description: str
+    author_name: str
+    author_email: str
+    timestamp: int
+    parent_oids: tuple[str, ...]
+    is_root_commit: bool
+    is_merge_commit: bool
+    is_pushed_to_upstream: bool
+    upstream_name: str | None
+    was_amended: bool
+    pre_amend_oid: str | None
+    has_staged_changes: bool
+    has_unstaged_changes: bool
+    is_detached_head: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class UndoCommitResult:
+    status: str  # "undone_soft" | "undone_root" | "undone_amend_restored" | "reverted" | "backup_branch_created"
+    previous_head_oid: str
+    new_head_oid: str | None
+    restored_subject: str
+    restored_description: str
+    snapshot_id: str | None = None
+    backup_branch_name: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class OpLogEntry:
+    op_id: int
+    repo_path: str
+    op_type: str
+    description: str
+    timestamp: str
+    before_head_oid: str | None
+    after_head_oid: str | None
+    branch_ref: str | None
+    ref_deltas_json: str = "{}"
+    snapshot_oid: str | None = None
+    is_undone: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class ConflictPredictionResult:
+    base_ref: str
+    target_ref: str
+    clean_merge: bool
+    tree_oid: str | None
+    conflicting_files: tuple[str, ...] = ()
+
+
+CANONICAL_REACTION_EMOJIS: dict[str, str] = {
+    "+1": "👍",
+    "-1": "👎",
+    "laugh": "😄",
+    "hooray": "🎉",
+    "confused": "😕",
+    "heart": "❤️",
+    "rocket": "🚀",
+    "eyes": "👀",
+}
+
+
+@dataclass(slots=True, frozen=True)
+class ReactionSummary:
+    reaction_code: str
+    emoji: str
+    count: int
+    users: tuple[str, ...] = ()
+    viewer_has_reacted: bool = False
+    viewer_reaction_id: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class ForgeComment:
+    id: str
+    target_type: str  # "issue" | "pr" | "commit"
+    target_number: int | str
+    author: str
+    author_avatar_url: str = ""
+    author_role: str = ""
+    body: str = ""
+    created_at: str = ""
+    updated_at: str = ""
+    in_reply_to_id: str | None = None
+    thread_id: str | None = None
+    is_resolved: bool = False
+    is_outdated: bool = False
+    file_path: str | None = None
+    diff_line: int | None = None
+    diff_side: str = "RIGHT"
+    diff_hunk: str = ""
+    review_state: str | None = None
+    reactions: tuple[ReactionSummary, ...] = ()
+    viewer_can_edit: bool = False
+    html_url: str = ""
+    commit_sha: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class ForgeTimelineEvent:
+    id: str
+    event_type: str
+    actor: str
+    created_at: str
+    summary_text: str
+    linked_sha: str | None = None
+    linked_number: int | None = None
+    label_name: str | None = None
+    label_color: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class ConversationThread:
+    repo_slug: str
+    target_type: str
+    target_number: int | str
+    op_comment: ForgeComment
+    comments: tuple[ForgeComment, ...] = ()
+    timeline_events: tuple[ForgeTimelineEvent, ...] = ()
+    participants: tuple[str, ...] = ()
+    fetched_at: str = ""
+
+
+@dataclass(slots=True, frozen=True)
+class MentionCandidate:
+    kind: str  # "issue" | "pr" | "user" | "emoji" | "commit"
+    key: str
+    title: str
+    subtitle: str = ""
+    state: str = ""
+
+
+@dataclass(slots=True, frozen=True)
+class PRReviewComment:
+    comment_id: str
+    thread_id: str
+    path: str
+    line: int
+    author: str
+    body: str
+    created_at: str
+    is_resolved: bool = False

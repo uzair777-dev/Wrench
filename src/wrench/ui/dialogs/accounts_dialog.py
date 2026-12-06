@@ -1428,7 +1428,7 @@ class AccountsDialog(QDialog):
         self._avatar_loader_connected = False
         try:
             self._avatar_loader.avatar_ready.disconnect(self._on_avatar_ready)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
 
     @Slot(str, int)
@@ -1450,7 +1450,7 @@ class AccountsDialog(QDialog):
                         )
                         if not pixmap.isNull():
                             user_item.setIcon(QIcon(pixmap))
-                except RuntimeError, AttributeError:
+                except (RuntimeError, AttributeError):
                     pass
 
     def reload_accounts(self) -> None:

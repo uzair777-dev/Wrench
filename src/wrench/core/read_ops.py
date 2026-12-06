@@ -43,6 +43,7 @@ from .models import (
     RefSidebarTree,
     StashEntry,
     TagInfo,
+    UndoCommitInspection,
 )
 from .paths import resolve_common_git_dir, resolve_git_dir
 
@@ -304,7 +305,7 @@ def get_status(repo: RepoHandle) -> RepoStatus:
             branch = r.branches.get(current_branch)
             if branch and branch.upstream:
                 ahead, behind = r.ahead_behind(r.head.target, branch.upstream.target)
-        except KeyError, pygit2.GitError:
+        except (KeyError, pygit2.GitError):
             pass
 
     # Conflicts
@@ -1761,7 +1762,7 @@ def blame_file(repo: RepoHandle, path: str) -> list[BlameLine]:
         blob = tree[path]
         file_content = r[blob.id].data.decode("utf-8", errors="replace")
         file_lines = file_content.splitlines()
-    except KeyError, pygit2.GitError:
+    except (KeyError, pygit2.GitError):
         file_lines = []
 
     for hunk in blame_result:
@@ -1794,7 +1795,7 @@ def get_repo_refs_signature(
     r: pygit2.Repository | None = None
     try:
         r = pygit2.Repository(str(repo.path))
-    except KeyError, pygit2.GitError, OSError, TypeError:
+    except (KeyError, pygit2.GitError, OSError, TypeError):
         candidate = getattr(repo, "pygit2_repo", None)
         if candidate is not None and isinstance(getattr(candidate, "head_is_unborn", None), bool):
             r = candidate
@@ -1824,10 +1825,10 @@ def get_repo_refs_signature(
                 if getattr(ref, "type", None) == symbolic_type:
                     try:
                         resolved_target = str(ref.resolve().target)
-                    except KeyError, pygit2.GitError:
+                    except (KeyError, pygit2.GitError):
                         resolved_target = ""
                 h.update(f"{ref_name}={raw_target}->{resolved_target};".encode())
-            except KeyError, pygit2.GitError, OSError:
+            except (KeyError, pygit2.GitError, OSError):
                 h.update(f"{ref_name}=<unreadable>;".encode())
         return (str(repo.path), unborn, detached, head_name, head_target, h.hexdigest())
     except (KeyError, pygit2.GitError, OSError, AttributeError) as exc:
@@ -2062,3 +2063,80 @@ def get_ref_sidebar_tree(
     if use_cache and fp is not None:
         _cache_put(raw_path, "sidebar", fp, result)
     return result
+
+
+def get_merge_msg_path(repo: RepoHandle | Path | str) -> Path:
+    """Return the worktree-aware path to MERGE_MSG using resolve_git_dir."""
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return resolve_git_dir(repo_path) / "MERGE_MSG"
+
+
+def inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None:
+    """Inspect HEAD prior to Undo Last Commit (VP-1 Step 3, FR-2.13).
+
+    Returns None if HEAD is unborn (0 commits).
+    """
+    r = pygit2.Repository(str(repo.path))
+    if r.head_is_unborn:
+        return None
+
+    head_oid_obj = r.head.target
+    head_commit = r[head_oid_obj]
+    head_oid = str(head_commit.id)
+    short_oid = head_oid[:8]
+
+    raw_message = (head_commit.message or "").rstrip("\r\n")
+    parts = raw_message.split("\n", 1)
+    subject = parts[0].strip()
+    description = parts[1].lstrip("\r\n") if len(parts) > 1 else ""
+
+    parent_oids = tuple(str(p) for p in head_commit.parent_ids)
+    is_root_commit = len(parent_oids) == 0
+    is_merge_commit = len(parent_oids) >= 2
+    is_detached_head = bool(r.head_is_detached)
+
+    sync = get_branch_sync_status(repo.path, use_cache=False)
+    is_pushed_to_upstream = bool(sync.upstream_name and sync.ahead == 0)
+
+    was_amended = False
+    pre_amend_oid: str | None = None
+    try:
+        head_ref = r.references.get("HEAD")
+        if head_ref is not None:
+            # pygit2's HEAD reflog iterator yields NEWEST-first (HEAD@{0} is the
+            # first element). Only HEAD@{0} being an amend counts as "was amended".
+            reflog_entries = list(head_ref.log())
+            if reflog_entries:
+                latest = reflog_entries[0]
+                msg = (latest.message or "").strip()
+                old_hex = str(latest.oid_old)
+                if msg.startswith("commit (amend") and old_hex != "0" * 40:
+                    was_amended = True
+                    pre_amend_oid = old_hex
+    except (pygit2.GitError, KeyError, AttributeError, OSError) as exc:
+        logger.debug("Unable to inspect HEAD reflog for amend detection: %s", exc)
+
+    status = get_status(repo)
+    has_staged_changes = bool(status.staged)
+    has_unstaged_changes = bool(status.unstaged or status.untracked)
+
+    author = head_commit.author
+    return UndoCommitInspection(
+        head_oid=head_oid,
+        short_oid=short_oid,
+        subject=subject,
+        description=description,
+        author_name=author.name if author else "",
+        author_email=author.email if author else "",
+        timestamp=int(head_commit.commit_time),
+        parent_oids=parent_oids,
+        is_root_commit=is_root_commit,
+        is_merge_commit=is_merge_commit,
+        is_pushed_to_upstream=is_pushed_to_upstream,
+        upstream_name=sync.upstream_name,
+        was_amended=was_amended,
+        pre_amend_oid=pre_amend_oid,
+        has_staged_changes=has_staged_changes,
+        has_unstaged_changes=has_unstaged_changes,
+        is_detached_head=is_detached_head,
+    )

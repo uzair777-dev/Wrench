@@ -49,7 +49,7 @@ from PySide6.QtWidgets import (
 from wrench.core import engine
 from wrench.core.engine import RepoHandle, RepoStatus
 from wrench.core.exceptions import NothingToCommitError
-from wrench.storage import forge_accounts, repo_registry, settings
+from wrench.storage import cache, forge_accounts, repo_registry, settings
 from wrench.storage.settings_registry import get_settings_registry, peek_settings_registry
 from wrench.ui.changes_view import ZeroChangesLaunchpadWidget
 from wrench.ui.diff_view.diff_widget import DiffView
@@ -59,6 +59,7 @@ from wrench.ui.theme import (
     ACCENT_COLORS,
     CONFLICT_BANNER_STYLES,
     CONTEXT_BAR_BORDER_DARK,
+    DIFF_ADD_BAR,
     FORGE_LINK_STYLES,
     PRIMARY_BUTTON_STYLES,
     UI_CONTROL_METRICS,
@@ -70,11 +71,27 @@ from wrench.ui.theme import (
 )
 from wrench.ui.widgets.avatar import get_avatar_loader
 from wrench.ui.widgets.branch_switcher import BranchSwitcherWidget
+from wrench.ui.widgets.mention_completer import RefMentionCompleter
 from wrench.ui.workers import run_in_background
 
 logger = logging.getLogger(__name__)
 
 _HIGH_FILE_COUNT_THRESHOLD = 500
+
+
+class _LiveSyncRepoComboBox(QComboBox):
+    """QComboBox that refreshes missing-repository flags immediately when opened (Q3=a/a)."""
+
+    def __init__(self, owner: "ChangesTab", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._owner = owner
+
+    def showPopup(self) -> None:
+        try:
+            self._owner.reload_repo_combo()
+        except Exception as exc:
+            logger.debug("Live repo_combo sync skipped on popup: %s", exc)
+        super().showPopup()
 
 
 class _CompactCommitDescEdit(QTextEdit):
@@ -172,12 +189,13 @@ class FileListItemWidget(QWidget):
             self._change_type = change_type
         ct = getattr(self, "_change_type", "M")
         resolved_dark = is_dark_theme(self) if is_dark is None else bool(is_dark)
-        cache_key = (ct, resolved_dark)
+        cache_key = (ct, resolved_dark, scaled_font_pt(-1, minimum=8))
         qss = _BADGE_QSS_CACHE.get(cache_key)
         if qss is None:
             fg, bg = get_badge_colors(ct, is_dark=resolved_dark)
+            pt_sz = scaled_font_pt(-1, minimum=8)
             qss = (
-                f"QLabel {{ color: {fg}; background-color: {bg}; font-weight: bold; font-size: 11px; "
+                f"QLabel {{ color: {fg}; background-color: {bg}; font-weight: bold; font-size: {pt_sz}pt; "
                 f"border-radius: 3px; padding: 2px 4px; }}"
             )
             _BADGE_QSS_CACHE[cache_key] = qss
@@ -271,7 +289,7 @@ class ChangesTab(QWidget):
         self._avatar_loader_connected = False
         try:
             get_avatar_loader().avatar_ready.disconnect(self._on_avatar_ready)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
 
     @Slot(str, int)
@@ -281,7 +299,7 @@ class ChangesTab(QWidget):
             if not shiboken6.isValid(self):
                 return
             self._update_account_btn()
-        except RuntimeError, AttributeError:
+        except (RuntimeError, AttributeError):
             pass
 
     def _init_ui(self) -> None:
@@ -314,7 +332,7 @@ class ChangesTab(QWidget):
         repo_bar = QHBoxLayout()
         repo_bar.setSpacing(4)
 
-        self.repo_combo = QComboBox(self.header_container)
+        self.repo_combo = _LiveSyncRepoComboBox(self, self.header_container)
         self._update_repo_combo_theme()
         self.repo_combo.currentIndexChanged.connect(self._on_repo_combo_changed)
         repo_bar.addWidget(self.repo_combo, 1)
@@ -355,6 +373,21 @@ class ChangesTab(QWidget):
         self.conflict_banner.setVisible(False)
         self._update_conflict_banner_theme()
         left_layout.addWidget(self.conflict_banner)
+
+        # Status refresh error banner (dismissible inline banner when get_status fails — Q2=a/a)
+        self.status_error_banner = QFrame(self)
+        status_err_layout = QHBoxLayout(self.status_error_banner)
+        status_err_layout.setContentsMargins(6, 4, 6, 4)
+        self.status_error_label = QLabel("", self.status_error_banner)
+        self.status_error_label.setWordWrap(True)
+        status_err_layout.addWidget(self.status_error_label, 1)
+        self.status_error_dismiss_btn = QPushButton(self.tr("Dismiss"), self.status_error_banner)
+        self.status_error_dismiss_btn.clicked.connect(
+            lambda: self.status_error_banner.setVisible(False)
+        )
+        status_err_layout.addWidget(self.status_error_dismiss_btn)
+        self.status_error_banner.setVisible(False)
+        left_layout.addWidget(self.status_error_banner)
 
         # Forge link banner (hidden by default) — Phase 4.1
         self.forge_link_banner = QFrame(self)
@@ -463,6 +496,20 @@ class ChangesTab(QWidget):
         self.commit_desc_input.textChanged.connect(self._on_commit_text_changed)
         commit_layout.addWidget(self.commit_desc_input)
 
+        # Universal #Issue/#PR & @User mention completers + auto-close preview banner (VP-22b Step E)
+        self.msg_mention_completer = RefMentionCompleter(
+            self.commit_msg_input, conn=self._conn, parent=self
+        )
+        self.desc_mention_completer = RefMentionCompleter(
+            self.commit_desc_input, conn=self._conn, parent=self
+        )
+        self.closing_refs_banner = QLabel("", commit_group)
+        self.closing_refs_banner.setStyleSheet(
+            f"color: {DIFF_ADD_BAR}; font-size: 11px; font-weight: 600;"
+        )
+        self.closing_refs_banner.setVisible(False)
+        commit_layout.addWidget(self.closing_refs_banner)
+
         # Amend row + Full-width Commit button
         btn_row = QHBoxLayout()
         self.amend_cb = QCheckBox(self.tr("Amend last commit"), commit_group)
@@ -539,15 +586,13 @@ class ChangesTab(QWidget):
         commit_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         commit_shortcut.activated.connect(self._on_commit_shortcut)
 
-    def load_repos(
+    def _populate_repo_combo(
         self,
+        repos: list,
         select_path: str | None = None,
         *,
         auto_open: bool = True,
-        opened_repo: RepoHandle | None = None,
-    ) -> None:
-        """Populates the repository dropdown from registry."""
-        repos = repo_registry.list_repos(self._conn)
+    ) -> str | None:
         resolved_select: Path | None = None
         if select_path:
             try:
@@ -584,6 +629,34 @@ class ChangesTab(QWidget):
                 else:
                     self.repo_combo.setCurrentIndex(target_idx)
                     selected_path = self.repo_combo.currentData()
+        return selected_path
+
+    def reload_repo_combo(self) -> None:
+        """Synchronize missing flags on disk and repopulate repo_combo without losing selection."""
+        current_path = (
+            str(self._repo.path)
+            if self._repo is not None
+            else (self.repo_combo.currentData() or None)
+        )
+        repos = repo_registry.sync_missing_flags(self._conn)
+        self._populate_repo_combo(
+            repos,
+            select_path=str(current_path) if current_path else None,
+            auto_open=bool(current_path or repos),
+        )
+
+    def load_repos(
+        self,
+        select_path: str | None = None,
+        *,
+        auto_open: bool = True,
+        opened_repo: RepoHandle | None = None,
+    ) -> None:
+        """Populates the repository dropdown from registry with live missing-flag sync."""
+        repos = repo_registry.sync_missing_flags(self._conn)
+        selected_path = self._populate_repo_combo(
+            repos, select_path=select_path, auto_open=auto_open
+        )
 
         if not repos or not auto_open:
             self._show_zero_repos_state()
@@ -605,6 +678,11 @@ class ChangesTab(QWidget):
         self._current_status = None
         self._clear_files_list()
         self._repo = repo
+        repo_path_str = str(repo.path) if repo is not None else ""
+        if hasattr(self, "msg_mention_completer"):
+            self.msg_mention_completer.set_context(self._conn, repo_path_str)
+        if hasattr(self, "desc_mention_completer"):
+            self.desc_mention_completer.set_context(self._conn, repo_path_str)
         self.branch_switcher.set_repo(repo)
         self.diff_view.set_repo(repo)
         self.refresh()
@@ -617,6 +695,11 @@ class ChangesTab(QWidget):
 
         # Check if missing
         if not Path(path).exists():
+            try:
+                repo_registry.mark_missing(self._conn, path)
+                self.reload_repo_combo()
+            except Exception as exc:
+                logger.debug("Could not mark missing repo '%s': %s", path, exc)
             reply = QMessageBox.warning(
                 self,
                 self.tr("Repository Missing"),
@@ -713,17 +796,18 @@ class ChangesTab(QWidget):
 
         try:
             self._current_status = engine.get_status(self._repo)
+            if hasattr(self, "status_error_banner"):
+                self.status_error_banner.setVisible(False)
             self.branch_switcher.refresh(self._current_status)
             self._update_conflict_banner()
             self._populate_files_list()
             self._update_commit_button()
             self._update_account_btn()
 
-            # Check MERGE_MSG prefill
-
+            # Check MERGE_MSG prefill (worktree-safe via resolve_git_dir — E1.4)
             if self._current_status and self._current_status.merge_in_progress:
                 if not self.commit_msg_input.text().strip():
-                    merge_msg_file = Path(self._repo.path) / ".git" / "MERGE_MSG"
+                    merge_msg_file = engine.get_merge_msg_path(self._repo)
                     if merge_msg_file.exists():
                         try:
                             content = merge_msg_file.read_text(
@@ -738,6 +822,20 @@ class ChangesTab(QWidget):
                             logger.debug("Failed to read MERGE_MSG: %s", e)
         except Exception as e:
             logger.error("Failed to refresh status: %s", e)
+            self._show_status_error_state(str(e))
+
+    def _show_status_error_state(self, message: str) -> None:
+        """Clear file list, hide select_all_cb, and display inline status error banner (Q2=a/a)."""
+        self._current_status = None
+        self._clear_files_list()
+        self.files_count_label.setText(self.tr("Status unavailable"))
+        self.diff_view.setVisible(False)
+        if hasattr(self, "status_error_banner"):
+            self.status_error_label.setText(
+                self.tr(f"⚠️ Could not read repository status: {message}")
+            )
+            self.status_error_banner.setVisible(True)
+        self._sync_select_all_visibility()
 
     def _update_conflict_banner(self) -> None:
         if not self._current_status:
@@ -772,7 +870,7 @@ class ChangesTab(QWidget):
         if not hasattr(self, "repo_combo"):
             return
         self.repo_combo.setStyleSheet(
-            "QComboBox { border: none; font-weight: bold; font-size: 13px; "
+            f"QComboBox {{ border: none; font-weight: bold; font-size: {scaled_font_pt(2)}pt; "
             "padding: 4px; background: transparent; color: palette(window-text); } "
             "QComboBox:hover { background-color: rgba(128, 128, 128, 0.1); "
             "border-radius: 3px; } "
@@ -789,7 +887,10 @@ class ChangesTab(QWidget):
         if not hasattr(self, "commit_btn"):
             return
         is_dark = is_dark_theme(self)
-        self.commit_btn.setStyleSheet(PRIMARY_BUTTON_STYLES["dark" if is_dark else "light"])
+        base_qss = PRIMARY_BUTTON_STYLES["dark" if is_dark else "light"]
+        self.commit_btn.setStyleSheet(
+            f"{base_qss} QPushButton {{ font-size: {scaled_font_pt(1)}pt; }}"
+        )
 
     def _update_conflict_banner_theme(self) -> None:
         """Updates the conflict banner styling according to current theme."""
@@ -827,7 +928,7 @@ class ChangesTab(QWidget):
         self.large_list_notice_label.setStyleSheet(
             f"QLabel {{ background-color: {style['bg']}; color: {style['fg']}; "
             f"border: 1px solid {style['border']}; border-radius: 4px; "
-            f"padding: 3px 6px; font-size: 11px; }}"
+            f"padding: 3px 6px; font-size: {scaled_font_pt(-1, minimum=8)}pt; }}"
         )
 
     def _handle_forge_link_clicked(self) -> None:
@@ -910,6 +1011,11 @@ class ChangesTab(QWidget):
         if hasattr(self, "clean_author"):
             self.clean_author.setStyleSheet(
                 f"font-size: {scaled_font_pt(-1)}pt; color: palette(placeholder-text);"
+            )
+        if hasattr(self, "closing_refs_banner"):
+            self.closing_refs_banner.setStyleSheet(
+                f"color: {DIFF_ADD_BAR}; font-size: {scaled_font_pt(-1, minimum=8)}pt; "
+                "font-weight: 600;"
             )
 
     def _on_conflict_btn_clicked(self) -> None:
@@ -1051,6 +1157,7 @@ class ChangesTab(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
         self.files_list.clear()
+        self._sync_select_all_visibility()
 
     def _select_and_show_current_file(self) -> None:
         if self._selected_file:
@@ -1070,6 +1177,7 @@ class ChangesTab(QWidget):
 
     def _populate_files_list(self) -> None:
         if not self._current_status:
+            self._sync_select_all_visibility()
             return
 
         # Build list of all changed items (staged, unstaged, untracked)
@@ -1295,11 +1403,22 @@ class ChangesTab(QWidget):
             win.tab_container.set_current_index(1)
         self._update_account_btn()
 
+    def _is_purely_staged_file(self, path: str) -> bool:
+        """Return True if path has staged changes and no unstaged/untracked changes."""
+        if not self._current_status or not path:
+            return False
+        staged_paths = {fc.path for fc in self._current_status.staged}
+        if path not in staged_paths:
+            return False
+        unstaged_paths = {fc.path for fc in self._current_status.unstaged}
+        untracked_paths = set(self._current_status.untracked)
+        return path not in unstaged_paths and path not in untracked_paths
+
     def _show_file_diff(self, path: str) -> None:
         if not self._repo:
             return
         self._selected_file = path
-        self.diff_view.set_file(path, staged=False)
+        self.diff_view.set_file(path, staged=self._is_purely_staged_file(path))
 
     def _on_file_item_clicked(self, item: QListWidgetItem) -> None:
         path = item.data(Qt.UserRole)
@@ -1307,8 +1426,9 @@ class ChangesTab(QWidget):
             if not self._repo:
                 return
             self._selected_file = path
+            is_staged = self._is_purely_staged_file(path)
             if hasattr(self.diff_view, "set_file_async"):
-                self.diff_view.set_file_async(path, staged=False)
+                self.diff_view.set_file_async(path, staged=is_staged)
             else:
                 self._show_file_diff(path)
             self.state_changed.emit()
@@ -1322,8 +1442,9 @@ class ChangesTab(QWidget):
         if not path or path == self._selected_file:
             return
         self._selected_file = path
+        is_staged = self._is_purely_staged_file(path)
         if hasattr(self.diff_view, "set_file_async"):
-            self.diff_view.set_file_async(path, staged=False)
+            self.diff_view.set_file_async(path, staged=is_staged)
         else:
             self._show_file_diff(path)
         self.state_changed.emit()
@@ -1382,6 +1503,7 @@ class ChangesTab(QWidget):
             )
         else:
             self.commit_msg_input.setStyleSheet("")
+        self._update_closing_refs_banner()
         self._update_commit_button()
         self.state_changed.emit()
 
@@ -1898,6 +2020,27 @@ class ChangesTab(QWidget):
     def _show_account_menu(self) -> None:
         menu = self._build_account_menu()
         menu.exec(self.account_btn.mapToGlobal(QPoint(0, self.account_btn.height())))
+
+    def restore_undone_commit_draft(self, subject: str, description: str) -> None:
+        """Restore the undone commit's subject & description into the composer (N3=overwrite)."""
+        with QSignalBlocker(self.amend_cb):
+            self.amend_cb.setChecked(False)
+        self.commit_msg_input.setText(subject or "")
+        self.commit_desc_input.setPlainText(description or "")
+        self._update_closing_refs_banner()
+        self._update_commit_button()
+
+    def _update_closing_refs_banner(self) -> None:
+        if not hasattr(self, "closing_refs_banner"):
+            return
+        combined = f"{self.commit_msg_input.text()}\n{self.commit_desc_input.toPlainText()}"
+        refs = cache.parse_closing_issue_refs(combined)
+        if refs:
+            formatted = ", ".join(f"#{n}" for n in refs)
+            self.closing_refs_banner.setText(self.tr(f"✓ Closes {formatted} on merge"))
+            self.closing_refs_banner.setVisible(True)
+        else:
+            self.closing_refs_banner.setVisible(False)
 
     def has_unsaved_commit_text(self) -> bool:
         """Returns True if user has typed text into commit summary or description."""

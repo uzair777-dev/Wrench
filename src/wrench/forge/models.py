@@ -2,6 +2,16 @@
 
 from dataclasses import dataclass
 
+from wrench.core.models import (  # noqa: F401
+    CANONICAL_REACTION_EMOJIS,
+    ConversationThread,
+    ForgeComment,
+    ForgeTimelineEvent,
+    MentionCandidate,
+    PRReviewComment,
+    ReactionSummary,
+)
+
 
 @dataclass(frozen=True, slots=True)
 class PullRequest:

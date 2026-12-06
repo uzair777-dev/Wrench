@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from wrench.core.recovery.process_guard import GuardResult, acquire_repo_guard, remove_lock
+from wrench.ui.theme import scaled_font_pt
 
 logger = logging.getLogger(__name__)
 
@@ -55,14 +56,14 @@ class BusyDialog(QDialog):
 
         # Header with icon
         header_layout = QHBoxLayout()
-        icon_lbl = QLabel("⏳", self)
-        icon_lbl.setStyleSheet("font-size: 28px;")
-        header_layout.addWidget(icon_lbl)
+        self.icon_lbl = QLabel("⏳", self)
+        self.icon_lbl.setStyleSheet(f"font-size: {scaled_font_pt(11)}pt;")
+        header_layout.addWidget(self.icon_lbl)
 
         title_layout = QVBoxLayout()
-        title_lbl = QLabel("<b>Repository is Currently Busy</b>", self)
-        title_lbl.setStyleSheet("font-size: 14px;")
-        title_layout.addWidget(title_lbl)
+        self.title_lbl = QLabel("<b>Repository is Currently Busy</b>", self)
+        self.title_lbl.setStyleSheet(f"font-size: {scaled_font_pt(1)}pt;")
+        title_layout.addWidget(self.title_lbl)
 
         cmd = self.guard_result.process_cmd or "git operation"
         pid_text = f" (PID {self.guard_result.pid})" if self.guard_result.pid else ""
@@ -98,6 +99,15 @@ class BusyDialog(QDialog):
         btn_bar.addWidget(self.cancel_btn)
 
         layout.addLayout(btn_bar)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._refresh_fonts()
+
+    def _refresh_fonts(self) -> None:
+        self.icon_lbl.setStyleSheet(f"font-size: {scaled_font_pt(11)}pt;")
+        self.title_lbl.setStyleSheet(f"font-size: {scaled_font_pt(1)}pt;")
 
     def _check_lock_status(self) -> None:
         if not shiboken6.isValid(self) or self._is_closed:
@@ -177,7 +187,7 @@ class BusyOperationDialog(QDialog):
 
         self.humor_label = QLabel("", self)
         self.humor_label.setStyleSheet(
-            "font-size: 11px; font-style: italic; color: palette(placeholder-text);"
+            f"font-size: {scaled_font_pt(-2)}pt; font-style: italic; color: palette(placeholder-text);"
         )
         self.humor_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.humor_label.setVisible(False)
@@ -203,6 +213,16 @@ class BusyOperationDialog(QDialog):
         btn_bar.addWidget(self.cancel_btn)
 
         layout.addLayout(btn_bar)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self._refresh_fonts()
+
+    def _refresh_fonts(self) -> None:
+        self.humor_label.setStyleSheet(
+            f"font-size: {scaled_font_pt(-2)}pt; font-style: italic; color: palette(placeholder-text);"
+        )
 
     def _stop_timers(self) -> None:
         if hasattr(self, "_humor_timer") and shiboken6.isValid(self._humor_timer):

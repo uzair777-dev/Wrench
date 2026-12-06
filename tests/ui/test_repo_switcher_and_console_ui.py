@@ -561,7 +561,8 @@ def test_console_drawers_block_cap_redaction_settings_dialog_and_flush_on_close(
 
             term_row.spin_control.setValue(240)
             act_row.spin_control.setValue(190)
-            dlg.btn_apply.click()
+            term_row.flush_pending()
+            act_row.flush_pending()
             qapp.processEvents()
             assert reg.get_int("ui.terminal_drawer_height_px") == 240
             assert reg.get_int("ui.activity_log_height_px") == 190
@@ -857,3 +858,60 @@ def test_launchpad_scales_title_responsively_between_compact_and_large(
         assert large_pt > compact_pt
     finally:
         lp.close()
+
+
+def test_changes_tab_hides_select_all_and_shows_error_banner_when_get_status_fails(
+    qapp: QApplication, tmp_path: Path, monkeypatch
+) -> None:
+    """E1.1–E1.4 (Q2=a/a): select_all_cb hides and error banner shows when get_status fails."""
+    conn, _reg = _make_conn_and_registry()
+    handle = _init_committed_repo(tmp_path / "err_status_repo")
+    (handle.path / "dirty.txt").write_text("modified\n", encoding="utf-8")
+
+    tab = ChangesTab(conn)
+    try:
+        tab.resize(900, 620)
+        tab.show()
+        tab.set_repo(handle)
+        qapp.processEvents()
+        assert tab.select_all_cb.isVisible() is True
+
+        def _boom(_repo):
+            raise RuntimeError("simulated disk I/O error")
+
+        monkeypatch.setattr(engine, "get_status", _boom)
+        tab.refresh()
+        qapp.processEvents()
+
+        assert tab.select_all_cb.isVisible() is False
+        assert tab.select_all_cb.isEnabled() is False
+        assert tab.status_error_banner.isVisible() is True
+        assert "simulated disk I/O error" in tab.status_error_label.text()
+    finally:
+        tab.close()
+        conn.close()
+
+
+def test_changes_tab_repo_combo_live_syncs_missing_repo_on_disk(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    """E2.1–E2.4 (Q3=a/a): repo_combo syncs missing flags when a repo directory disappears."""
+    import shutil
+
+    conn, _reg = _make_conn_and_registry()
+    handle_a = _init_committed_repo(tmp_path / "combo_a")
+    handle_b = _init_committed_repo(tmp_path / "combo_b")
+    repo_registry.add_repo(conn, str(handle_a.path), "combo_a")
+    repo_registry.add_repo(conn, str(handle_b.path), "combo_b")
+
+    tab = ChangesTab(conn)
+    try:
+        tab.load_repos(select_path=str(handle_a.path), opened_repo=handle_a)
+        shutil.rmtree(handle_b.path)
+
+        tab.reload_repo_combo()
+        labels = [tab.repo_combo.itemText(i) for i in range(tab.repo_combo.count())]
+        assert any("⚠️ combo_b" in lbl and "missing" in lbl.lower() for lbl in labels)
+    finally:
+        tab.close()
+        conn.close()

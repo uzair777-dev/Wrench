@@ -25,10 +25,18 @@ from .models import (
     BranchSyncStatus,
     BundleInfo,
     CommitGraphStats,
+    ConflictPredictionResult,  # noqa: F401
+    ConversationThread,  # noqa: F401
     DiffLoadPayload,  # noqa: F401
+    ForgeComment,  # noqa: F401
+    ForgeTimelineEvent,  # noqa: F401
     LfsFileStatus,
     LFSLock,
     LogPage,
+    MentionCandidate,  # noqa: F401
+    OpLogEntry,  # noqa: F401
+    PRReviewComment,  # noqa: F401
+    ReactionSummary,  # noqa: F401
     RebaseTodoEntry,
     RefCacheStats,
     RefName,
@@ -38,6 +46,8 @@ from .models import (
     SparseCheckoutState,
     SyncStatusPayload,  # noqa: F401
     TreeDirectoryEntry,
+    UndoCommitInspection,  # noqa: F401
+    UndoCommitResult,  # noqa: F401
     WatcherStatusInfo,  # noqa: F401
     WorktreeInfo,
 )
@@ -501,30 +511,56 @@ def blame(repo: RepoHandle, path: str) -> list[BlameLine]:
 
 
 def stage_file(repo: RepoHandle, path: str) -> None:
-    """Stage an entire file (add to index, or remove from index for deleted files)."""
+    """Stage an entire file or directory/nested-repo entry."""
+    clean_path = (path or "").rstrip("/")
+    if not clean_path:
+        return
     repo.pygit2_repo.index.read()
-    full_path = repo.path / path
-    if full_path.exists():
-        repo.pygit2_repo.index.add(path)
+    full_path = repo.path / clean_path
+    is_dir_entry = path.endswith("/") or full_path.is_dir()
+    if is_dir_entry:
+        if full_path.exists():
+            write_ops.run_git(repo.path, ["add", "--", path])
+        else:
+            write_ops.run_git(
+                repo.path,
+                ["rm", "--cached", "-r", "--ignore-unmatch", "--", clean_path],
+            )
+        repo.pygit2_repo.index.read()
+        return
+
+    if full_path.exists() or full_path.is_symlink():
+        repo.pygit2_repo.index.add(clean_path)
     else:
         try:
-            repo.pygit2_repo.index.remove(path)
-        except KeyError, OSError:
+            repo.pygit2_repo.index.remove(clean_path)
+        except (KeyError, OSError):
             pass
     repo.pygit2_repo.index.write()
 
 
 def unstage_file(repo: RepoHandle, path: str) -> None:
-    """Unstage a file (restore index entry to match HEAD)."""
+    """Unstage a file or directory/nested-repo entry (restore index entry to HEAD)."""
+    clean_path = (path or "").rstrip("/")
+    if not clean_path:
+        return
+    is_dir_entry = path.endswith("/") or (repo.path / clean_path).is_dir()
     if repo.pygit2_repo.head_is_unborn:
         repo.pygit2_repo.index.read()
+        if is_dir_entry:
+            write_ops.run_git(
+                repo.path,
+                ["rm", "--cached", "-r", "--ignore-unmatch", "--", clean_path],
+            )
+            repo.pygit2_repo.index.read()
+            return
         try:
-            repo.pygit2_repo.index.remove(path)
+            repo.pygit2_repo.index.remove(clean_path)
             repo.pygit2_repo.index.write()
-        except KeyError, OSError:
+        except (KeyError, OSError):
             pass
     else:
-        write_ops.run_git(repo.path, ["reset", "HEAD", "--", path])
+        write_ops.run_git(repo.path, ["reset", "HEAD", "--", clean_path])
         repo.pygit2_repo.index.read()
 
 
@@ -631,9 +667,54 @@ def _apply_patch(repo: RepoHandle, patch_text: str) -> None:
             os.unlink(tmp_path)
 
 
-def commit(repo: RepoHandle, message: str, *, amend: bool = False) -> str:
+def commit(
+    repo: RepoHandle,
+    message: str,
+    *,
+    amend: bool = False,
+    conn: sqlite3.Connection | None = None,
+) -> str:
+    before_head: str | None = None
+    branch_ref: str | None = None
+    try:
+        r = pygit2.Repository(str(repo.path))
+        if not r.head_is_unborn:
+            before_head = str(r.head.target)
+        if not r.head_is_detached:
+            head_sym = r.references.get("HEAD")
+            branch_ref = str(head_sym.target) if head_sym is not None else None
+    except (pygit2.GitError, KeyError, OSError) as exc:
+        logger.debug("Pre-commit HEAD capture skipped: %s", exc)
+
     sha = write_ops.commit(repo.path, message, amend=amend)
     repo.pygit2_repo.index.read()
+
+    eff_conn = conn
+    if eff_conn is None:
+        try:
+            from wrench.storage.settings_registry import peek_settings_registry
+
+            reg = peek_settings_registry()
+            eff_conn = getattr(reg, "_conn", None) if reg is not None else None
+        except Exception as exc:
+            logger.debug("Peek settings registry conn skipped: %s", exc)
+
+    if eff_conn is not None:
+        try:
+            from . import op_log
+
+            subject = (message or "").splitlines()[0].strip() if message else ""
+            op_log.record_op_log_entry(
+                eff_conn,
+                repo_path=str(repo.path),
+                op_type="amend" if amend else "commit",
+                description=f"{'Amend' if amend else 'Commit'}: {subject[:72]}",
+                before_head_oid=before_head,
+                after_head_oid=sha,
+                branch_ref=branch_ref,
+            )
+        except Exception as exc:
+            logger.debug("Op-log record skipped after commit: %s", exc)
     return sha
 
 
@@ -1430,11 +1511,13 @@ class GitEngine:
         amend: bool = False,
         author: tuple[str, str] | None = None,
         repo: RepoHandle | None = None,
+        *,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         target = repo or self.repo
         if not target:
             raise ValueError("No repository provided")
-        return commit(target, message, amend=amend)
+        return commit(target, message, amend=amend, conn=conn)
 
     def get_diff(
         self,
@@ -2100,6 +2183,126 @@ class GitEngine:
         """Alias for run_terminal_command."""
         return self.run_terminal_command(subcommand_args, repo)
 
+    # True Undo Commit Engine (VP-1 Step 3, FR-2.13)
+    def inspect_head_for_undo(
+        self,
+        repo: RepoHandle | None = None,
+    ) -> UndoCommitInspection | None:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        if not self.is_feature_enabled("commit.undo_button.enabled", str(target.path)):
+            return None
+        return inspect_head_for_undo(target)
+
+    def undo_last_commit(
+        self,
+        *,
+        strategy: str = "auto",
+        pre_amend_oid: str | None = None,
+        repo: RepoHandle | None = None,
+        conn: sqlite3.Connection | None = None,
+    ) -> UndoCommitResult:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        if not self.is_feature_enabled("commit.undo_button.enabled", str(target.path)):
+            raise WrenchGitError("Undo Last Commit is disabled in Settings.")
+        return undo_last_commit(
+            target,
+            strategy=strategy,
+            pre_amend_oid=pre_amend_oid,
+            conn=conn,
+        )
+
+    # Op-Log Time Machine & Conflict Prediction (VP-11 Step 3 / OPT-10, FR-3.11, FR-8.15)
+    def list_op_log_entries(
+        self,
+        conn: sqlite3.Connection,
+        limit: int = 50,
+        repo: RepoHandle | Path | str | None = None,
+    ) -> list[OpLogEntry]:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        repo_path = str(target.path if isinstance(target, RepoHandle) else target)
+        if not self.is_feature_enabled("safety.op_log_undo_enabled", repo_path):
+            return []
+        return list_op_log_entries(conn, repo_path, limit=limit)
+
+    def undo_last_git_operation(
+        self,
+        conn: sqlite3.Connection,
+        repo: RepoHandle | None = None,
+        *,
+        fidelity: str | None = None,
+    ) -> OpLogEntry | None:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        if not self.is_feature_enabled("safety.op_log_undo_enabled", str(target.path)):
+            return None
+        return undo_last_git_operation(target, conn, fidelity=fidelity)
+
+    def redo_last_git_operation(
+        self,
+        conn: sqlite3.Connection,
+        repo: RepoHandle | None = None,
+        *,
+        fidelity: str | None = None,
+    ) -> OpLogEntry | None:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        if not self.is_feature_enabled("safety.op_log_undo_enabled", str(target.path)):
+            return None
+        return redo_last_git_operation(target, conn, fidelity=fidelity)
+
+    def predict_merge_conflicts(
+        self,
+        base_ref: str,
+        target_ref: str,
+        repo: RepoHandle | None = None,
+    ) -> ConflictPredictionResult:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        if not self.is_feature_enabled("rebase.conflict_prediction_enabled", str(target.path)):
+            return ConflictPredictionResult(
+                base_ref=base_ref,
+                target_ref=target_ref,
+                clean_merge=True,
+                tree_oid=None,
+                conflicting_files=(),
+            )
+        return predict_merge_conflicts(target, base_ref, target_ref)
+
+    def get_merge_msg_path(self, repo: RepoHandle | Path | str | None = None) -> Path:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        return get_merge_msg_path(target)
+
+    def checkout_pr_branch(
+        self,
+        remote_name: str,
+        pr_number: int | str,
+        local_branch_name: str,
+        *,
+        provider: str = "github",
+        repo: RepoHandle | None = None,
+    ) -> str:
+        target = repo or self.repo
+        if not target:
+            raise ValueError("No repository provided")
+        return checkout_pr_branch(
+            target,
+            remote_name,
+            pr_number,
+            local_branch_name,
+            provider=provider,
+        )
+
 
 def run_git_terminal_command(
     repo_path: Path | str,
@@ -2479,3 +2682,227 @@ def verify_commit_signatures(
 
 def list_signing_keys() -> list[SigningKey]:
     return signing_ops.list_available_signing_keys()
+
+
+def get_merge_msg_path(repo: RepoHandle | Path | str) -> Path:
+    return read_ops.get_merge_msg_path(repo)
+
+
+def inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None:
+    return read_ops.inspect_head_for_undo(repo)
+
+
+def undo_last_commit(
+    repo: RepoHandle,
+    *,
+    strategy: str = "auto",
+    pre_amend_oid: str | None = None,
+    conn: sqlite3.Connection | None = None,
+) -> UndoCommitResult:
+    from . import op_log, snapshots
+
+    branch_ref: str | None = None
+    try:
+        r = pygit2.Repository(str(repo.path))
+        if not r.head_is_detached:
+            head_sym = r.references.get("HEAD")
+            branch_ref = str(head_sym.target) if head_sym is not None else None
+    except (pygit2.GitError, KeyError, OSError) as exc:
+        logger.debug("Branch ref lookup before undo_last_commit skipped: %s", exc)
+
+    snap = snapshots.maybe_create_safety_snapshot(repo, "undo-commit", conn=conn)
+    snap_id = str(snap.id) if snap is not None else None
+
+    result = write_ops.undo_last_commit(
+        repo.path,
+        strategy=strategy,
+        pre_amend_oid=pre_amend_oid,
+    )
+    refresh_repo_handle(repo)
+    invalidate_ref_metadata_cache(repo.path)
+
+    if snap_id is not None:
+        result = UndoCommitResult(
+            status=result.status,
+            previous_head_oid=result.previous_head_oid,
+            new_head_oid=result.new_head_oid,
+            restored_subject=result.restored_subject,
+            restored_description=result.restored_description,
+            snapshot_id=snap_id,
+            backup_branch_name=result.backup_branch_name,
+        )
+
+    if conn is not None and result.status != "backup_branch_created":
+        try:
+            op_log.record_op_log_entry(
+                conn,
+                repo_path=str(repo.path),
+                op_type="undo-commit",
+                description=f"Undo commit ({result.status}): {result.restored_subject[:64]}",
+                before_head_oid=result.previous_head_oid,
+                after_head_oid=result.new_head_oid,
+                branch_ref=branch_ref,
+                snapshot_oid=snap_id,
+            )
+        except Exception as exc:
+            logger.debug("Op-log record skipped after undo_last_commit: %s", exc)
+
+    return result
+
+
+def record_op_log_entry(
+    conn: sqlite3.Connection,
+    *,
+    repo_path: str,
+    op_type: str,
+    description: str,
+    before_head_oid: str | None,
+    after_head_oid: str | None,
+    branch_ref: str | None = None,
+    ref_deltas: dict | None = None,
+    snapshot_oid: str | None = None,
+) -> int:
+    from . import op_log
+
+    return op_log.record_op_log_entry(
+        conn,
+        repo_path=repo_path,
+        op_type=op_type,
+        description=description,
+        before_head_oid=before_head_oid,
+        after_head_oid=after_head_oid,
+        branch_ref=branch_ref,
+        ref_deltas=ref_deltas,
+        snapshot_oid=snapshot_oid,
+    )
+
+
+def list_op_log_entries(
+    conn: sqlite3.Connection,
+    repo_path: str,
+    limit: int = 50,
+) -> list[OpLogEntry]:
+    from . import op_log
+
+    return op_log.list_op_log_entries(conn, repo_path, limit=limit)
+
+
+def undo_last_git_operation(
+    repo: RepoHandle,
+    conn: sqlite3.Connection,
+    *,
+    fidelity: str | None = None,
+) -> OpLogEntry | None:
+    from . import op_log
+
+    entry = op_log.undo_last_git_operation(repo, conn, fidelity=fidelity)
+    if entry is not None:
+        refresh_repo_handle(repo)
+        invalidate_ref_metadata_cache(repo.path)
+    return entry
+
+
+def redo_last_git_operation(
+    repo: RepoHandle,
+    conn: sqlite3.Connection,
+    *,
+    fidelity: str | None = None,
+) -> OpLogEntry | None:
+    from . import op_log
+
+    entry = op_log.redo_last_git_operation(repo, conn, fidelity=fidelity)
+    if entry is not None:
+        refresh_repo_handle(repo)
+        invalidate_ref_metadata_cache(repo.path)
+    return entry
+
+
+def predict_merge_conflicts(
+    repo: RepoHandle,
+    base_ref: str,
+    target_ref: str,
+) -> ConflictPredictionResult:
+    from . import op_log
+
+    return op_log.predict_merge_conflicts(repo, base_ref, target_ref)
+
+
+def checkout_pr_branch(
+    repo: RepoHandle | Path | str,
+    remote_name: str,
+    pr_number: int | str,
+    local_branch_name: str,
+    *,
+    provider: str = "github",
+) -> str:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    branch = write_ops.checkout_pr_branch(
+        repo_path, remote_name, pr_number, local_branch_name, provider=provider
+    )
+    if isinstance(repo, RepoHandle):
+        refresh_repo_handle(repo)
+    invalidate_ref_metadata_cache(repo_path)
+    return branch
+
+
+def read_commit_notes_thread(
+    repo: RepoHandle | Path | str,
+    commit_sha: str,
+    repo_slug: str = "",
+) -> ConversationThread:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return write_ops.read_commit_notes_thread(repo_path, commit_sha, repo_slug=repo_slug)
+
+
+def append_commit_note_comment(
+    repo: RepoHandle | Path | str,
+    commit_sha: str,
+    author: str,
+    body: str,
+    *,
+    in_reply_to_id: str | None = None,
+    file_path: str | None = None,
+    diff_line: int | None = None,
+) -> ForgeComment:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return write_ops.append_commit_note_comment(
+        repo_path,
+        commit_sha,
+        author,
+        body,
+        in_reply_to_id=in_reply_to_id,
+        file_path=file_path,
+        diff_line=diff_line,
+    )
+
+
+def update_commit_note_comment(
+    repo: RepoHandle | Path | str,
+    commit_sha: str,
+    comment_id: str,
+    new_body: str,
+) -> ForgeComment:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return write_ops.update_commit_note_comment(repo_path, commit_sha, comment_id, new_body)
+
+
+def delete_commit_note_comment(
+    repo: RepoHandle | Path | str,
+    commit_sha: str,
+    comment_id: str,
+) -> bool:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return write_ops.delete_commit_note_comment(repo_path, commit_sha, comment_id)
+
+
+def toggle_commit_note_reaction(
+    repo: RepoHandle | Path | str,
+    commit_sha: str,
+    comment_id: str,
+    reaction_code: str,
+    user: str = "you",
+) -> tuple[ReactionSummary, ...]:
+    repo_path = repo.path if isinstance(repo, RepoHandle) else Path(repo)
+    return write_ops.toggle_commit_note_reaction(
+        repo_path, commit_sha, comment_id, reaction_code, user=user
+    )

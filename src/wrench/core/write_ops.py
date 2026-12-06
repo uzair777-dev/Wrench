@@ -41,10 +41,21 @@ from .exceptions import (
     SecretScanningRejectedError,
     SignedCommitsRequiredError,
     WorkflowScopeRequiredError,
+    WrenchGitError,
     WrenchRepoNotFoundError,
 )
 from .git_credential_helper import _host_of
-from .models import CloneResult, CommitGraphStats, MergeResult, RebaseResult
+from .models import (
+    CANONICAL_REACTION_EMOJIS,
+    CloneResult,
+    CommitGraphStats,
+    ConversationThread,
+    ForgeComment,
+    MergeResult,
+    ReactionSummary,
+    RebaseResult,
+    UndoCommitResult,
+)
 from .paths import resolve_common_git_dir, resolve_git_dir
 from .security_sanitizer import redact_secrets, validate_clone_url, validate_git_ref
 
@@ -745,17 +756,22 @@ def stash_drop(repo_path: Path | str, stash_id: str) -> None:
 
 
 def discard_file(repo_path: Path | str, file_path: str) -> None:
-    """Discard changes in a file (restore tracked, unlink untracked)."""
-    p = Path(repo_path)
-    target = p / file_path
+    """Discard changes in a file or directory (restore tracked, unlink/rmtree untracked)."""
+    p = Path(repo_path).resolve()
+    clean_rel = (file_path or "").rstrip("/")
+    if not clean_rel or clean_rel.startswith("/") or ".." in Path(clean_rel).parts:
+        raise ValueError(f"Invalid repository-relative path: {file_path!r}")
+    target = (p / clean_rel).resolve()
+    if not target.is_relative_to(p):
+        raise ValueError(f"Path escapes repository root: {file_path!r}")
 
     # Check if tracked by git
-    result = run_git(p, ["ls-files", file_path], check=False)
+    result = run_git(p, ["ls-files", "--", clean_rel], check=False)
     if result.returncode == 0 and result.stdout.strip():
-        # Tracked file: restore in index and working tree
-        run_git(p, ["checkout", "HEAD", "--", file_path], check=False)
+        # Tracked file or gitlink: restore in index and working tree
+        run_git(p, ["checkout", "HEAD", "--", clean_rel], check=False)
     else:
-        # Untracked file: delete from filesystem
+        # Untracked file or nested directory/repo: delete from filesystem
         if target.is_dir() and not target.is_symlink():
             shutil.rmtree(target, ignore_errors=True)
         elif target.exists() or target.is_symlink():
@@ -1347,3 +1363,421 @@ def write_commit_graph(
         skipped_reason=None,
         graph_file_size_bytes=size_bytes,
     )
+
+
+_HEX_OID_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+_VALID_UNDO_STRATEGIES = frozenset(
+    {
+        "auto",
+        "soft_parent",
+        "unborn_root",
+        "restore_pre_amend",
+        "revert_pushed",
+        "backup_detached_root",
+    }
+)
+_NOTES_COMMENTS_REF = "refs/notes/comments"
+
+
+def _validate_oid_hex(oid: str, *, label: str = "OID") -> str:
+    cleaned = (oid or "").strip()
+    if not _HEX_OID_RE.match(cleaned):
+        raise ValueError(f"Invalid {label}: {oid!r}")
+    return cleaned
+
+
+def _split_commit_message(message: str) -> tuple[str, str]:
+    raw = (message or "").rstrip("\r\n")
+    parts = raw.split("\n", 1)
+    subject = parts[0].strip()
+    description = parts[1].lstrip("\r\n") if len(parts) > 1 else ""
+    return subject, description
+
+
+def undo_last_commit(
+    repo_path: Path | str,
+    *,
+    strategy: str = "auto",
+    pre_amend_oid: str | None = None,
+) -> UndoCommitResult:
+    """True Undo Commit execution (VP-1 Step 3, FR-2.13).
+
+    Handles:
+    - 1-commit root repos on a symbolic branch via ``git update-ref -d <ref>``
+    - 1-commit root repos on detached HEAD via ``git branch wrench-backup-<sha>``
+    - Amended commits via ``git reset --soft <pre_amend_oid>``
+    - Pushed commits via safe ``git revert --no-edit HEAD`` (``-m 1`` for merges)
+    - Standard commits via ``git reset --soft HEAD~1``
+    """
+    if strategy not in _VALID_UNDO_STRATEGIES:
+        raise ValueError(f"Unsupported undo strategy: {strategy!r}")
+
+    p = Path(repo_path)
+    rev_check = run_git(p, ["rev-parse", "--verify", "HEAD"], check=False)
+    if rev_check.returncode != 0:
+        raise WrenchGitError("No commits to undo on this branch yet.")
+    previous_head_oid = rev_check.stdout.strip()
+
+    r = pygit2.Repository(str(p))
+    head_commit = r[r.head.target]
+    subject, description = _split_commit_message(head_commit.message or "")
+    parent_oids = tuple(str(pid) for pid in head_commit.parent_ids)
+    is_root = len(parent_oids) == 0
+    is_merge = len(parent_oids) >= 2
+
+    sym_check = run_git(p, ["symbolic-ref", "--quiet", "HEAD"], check=False)
+    is_symbolic = sym_check.returncode == 0
+    symbolic_ref = sym_check.stdout.strip() if is_symbolic else None
+
+    effective_strategy = strategy
+    if effective_strategy == "auto":
+        if is_root:
+            effective_strategy = "unborn_root" if is_symbolic else "backup_detached_root"
+        else:
+            effective_strategy = "soft_parent"
+
+    if effective_strategy == "backup_detached_root" or (
+        effective_strategy == "unborn_root" and not is_symbolic
+    ):
+        backup_name = f"wrench-backup-{previous_head_oid[:8]}"
+        validate_git_ref(backup_name)
+        run_git(p, ["branch", "-f", backup_name, previous_head_oid])
+        return UndoCommitResult(
+            status="backup_branch_created",
+            previous_head_oid=previous_head_oid,
+            new_head_oid=previous_head_oid,
+            restored_subject=subject,
+            restored_description=description,
+            backup_branch_name=backup_name,
+        )
+
+    if effective_strategy == "unborn_root":
+        if not symbolic_ref:
+            raise WrenchGitError("Cannot undo root commit without a symbolic branch reference.")
+        validate_git_ref(symbolic_ref)
+        run_git(p, ["update-ref", "-d", symbolic_ref])
+        return UndoCommitResult(
+            status="undone_root",
+            previous_head_oid=previous_head_oid,
+            new_head_oid=None,
+            restored_subject=subject,
+            restored_description=description,
+        )
+
+    if effective_strategy == "restore_pre_amend":
+        target_oid = pre_amend_oid
+        if not target_oid:
+            head_ref = r.references.get("HEAD")
+            if head_ref is not None:
+                entries = list(head_ref.log())  # newest-first: HEAD@{0} is entries[0]
+                if entries:
+                    latest = entries[0]
+                    old_hex = str(latest.oid_old)
+                    if old_hex != "0" * 40 and (latest.message or "").startswith("commit (amend"):
+                        target_oid = old_hex
+        if not target_oid:
+            raise WrenchGitError("No pre-amend commit OID found in HEAD reflog.")
+        validated_oid = _validate_oid_hex(target_oid, label="pre_amend_oid")
+        run_git(p, ["reset", "--soft", validated_oid])
+        new_head = run_git(p, ["rev-parse", "HEAD"]).stdout.strip()
+        return UndoCommitResult(
+            status="undone_amend_restored",
+            previous_head_oid=previous_head_oid,
+            new_head_oid=new_head,
+            restored_subject=subject,
+            restored_description=description,
+        )
+
+    if effective_strategy == "revert_pushed":
+        args = ["revert", "--no-edit"]
+        if is_merge:
+            args.extend(["-m", "1"])
+        args.append("HEAD")
+        try:
+            run_git(p, args)
+        except GitCommandError:
+            run_git(p, ["revert", "--abort"], check=False)
+            raise
+        new_head = run_git(p, ["rev-parse", "HEAD"]).stdout.strip()
+        return UndoCommitResult(
+            status="reverted",
+            previous_head_oid=previous_head_oid,
+            new_head_oid=new_head,
+            restored_subject=subject,
+            restored_description=description,
+        )
+
+    # Default: soft_parent
+    if is_root:
+        raise WrenchGitError(
+            "Cannot run soft_parent reset on a 1-commit root repository; use unborn_root."
+        )
+    run_git(p, ["reset", "--soft", "HEAD~1"])
+    new_head = run_git(p, ["rev-parse", "HEAD"]).stdout.strip()
+    return UndoCommitResult(
+        status="undone_soft",
+        previous_head_oid=previous_head_oid,
+        new_head_oid=new_head,
+        restored_subject=subject,
+        restored_description=description,
+    )
+
+
+def checkout_pr_branch(
+    repo_path: Path | str,
+    remote_name: str,
+    pr_number: int | str,
+    local_branch_name: str,
+    *,
+    provider: str = "github",
+) -> str:
+    """Fetch and check out a Pull/Merge Request branch locally in 1 click (VP-6)."""
+    validate_git_ref(remote_name)
+    validate_git_ref(local_branch_name)
+    pr_num_str = str(pr_number).strip()
+    if not pr_num_str.isdigit():
+        raise ValueError(f"Invalid PR number: {pr_number!r}")
+
+    p = Path(repo_path)
+    if provider == "gitlab":
+        refspec = f"merge-requests/{pr_num_str}/head:{local_branch_name}"
+    else:
+        refspec = f"pull/{pr_num_str}/head:{local_branch_name}"
+
+    run_git(p, ["fetch", remote_name, refspec])
+    run_git(p, ["checkout", local_branch_name])
+    return local_branch_name
+
+
+def _parse_note_records(raw_notes: str, commit_sha: str) -> list[dict]:
+    import json
+
+    records: list[dict] = []
+    if not raw_notes.strip():
+        return records
+    for idx, line in enumerate(raw_notes.splitlines()):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, dict):
+                records.append(obj)
+                continue
+        except (ValueError, TypeError):
+            logger.debug("Treating plain-text git note line %d as local comment", idx)
+        records.append(
+            {
+                "id": f"note-{commit_sha[:8]}-{idx}",
+                "author": "local",
+                "body": stripped,
+                "created_at": "",
+                "updated_at": "",
+                "reactions": {},
+            }
+        )
+    return records
+
+
+def _write_note_records(repo_path: Path, commit_sha: str, records: list[dict]) -> None:
+    import json
+
+    if not records:
+        run_git(
+            repo_path,
+            ["notes", "--ref", _NOTES_COMMENTS_REF, "remove", commit_sha],
+            check=False,
+        )
+        return
+    payload = "\n".join(json.dumps(rec, ensure_ascii=False) for rec in records) + "\n"
+    run_git(
+        repo_path,
+        ["notes", "--ref", _NOTES_COMMENTS_REF, "add", "-f", "-F", "-", commit_sha],
+        input_text=payload,
+    )
+
+
+def _note_dict_to_comment(rec: dict, commit_sha: str) -> ForgeComment:
+    raw_reactions = rec.get("reactions") or {}
+    reactions: list[ReactionSummary] = []
+    if isinstance(raw_reactions, dict):
+        for code, users in raw_reactions.items():
+            if not users:
+                continue
+            user_tuple = tuple(str(u) for u in users)
+            reactions.append(
+                ReactionSummary(
+                    reaction_code=str(code),
+                    emoji=CANONICAL_REACTION_EMOJIS.get(str(code), "👍"),
+                    count=len(user_tuple),
+                    users=user_tuple,
+                    viewer_has_reacted="you" in user_tuple,
+                    viewer_reaction_id=str(code),
+                )
+            )
+    return ForgeComment(
+        id=str(rec.get("id", "")),
+        target_type="commit",
+        target_number=commit_sha,
+        author=str(rec.get("author", "local")),
+        author_role="LOCAL",
+        body=str(rec.get("body", "")),
+        created_at=str(rec.get("created_at", "")),
+        updated_at=str(rec.get("updated_at", "")),
+        in_reply_to_id=rec.get("in_reply_to_id"),
+        file_path=rec.get("file_path"),
+        diff_line=int(rec["diff_line"]) if rec.get("diff_line") is not None else None,
+        reactions=tuple(reactions),
+        viewer_can_edit=True,
+        commit_sha=commit_sha,
+    )
+
+
+def read_commit_notes_thread(
+    repo_path: Path | str,
+    commit_sha: str,
+    repo_slug: str = "",
+) -> ConversationThread:
+    """Read local offline commit comments stored in ``refs/notes/comments`` (VP-22, Q18=a)."""
+    sha = _validate_oid_hex(commit_sha, label="commit_sha")
+    p = Path(repo_path)
+
+    r = pygit2.Repository(str(p))
+    commit_obj = r.revparse_single(sha)
+    full_sha = str(commit_obj.id)
+    author = getattr(commit_obj, "author", None)
+    commit_time = getattr(commit_obj, "commit_time", 0)
+    created_iso = (
+        datetime.fromtimestamp(commit_time, tz=timezone.utc).isoformat() if commit_time else ""
+    )
+    op_comment = ForgeComment(
+        id=f"commit-op-{full_sha[:12]}",
+        target_type="commit",
+        target_number=full_sha,
+        author=author.name if author else "unknown",
+        author_role="AUTHOR",
+        body=(getattr(commit_obj, "message", "") or "").strip(),
+        created_at=created_iso,
+        updated_at=created_iso,
+        commit_sha=full_sha,
+    )
+
+    show_res = run_git(p, ["notes", "--ref", _NOTES_COMMENTS_REF, "show", full_sha], check=False)
+    records = _parse_note_records(show_res.stdout if show_res.returncode == 0 else "", full_sha)
+    comments = tuple(_note_dict_to_comment(rec, full_sha) for rec in records)
+    participants = tuple(sorted({op_comment.author, *(c.author for c in comments if c.author)}))
+    return ConversationThread(
+        repo_slug=repo_slug or p.name,
+        target_type="commit",
+        target_number=full_sha,
+        op_comment=op_comment,
+        comments=comments,
+        timeline_events=(),
+        participants=participants,
+        fetched_at=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+def append_commit_note_comment(
+    repo_path: Path | str,
+    commit_sha: str,
+    author: str,
+    body: str,
+    *,
+    in_reply_to_id: str | None = None,
+    file_path: str | None = None,
+    diff_line: int | None = None,
+) -> ForgeComment:
+    """Append a JSON-line comment to ``refs/notes/comments`` for offline commit discussions."""
+    import uuid
+
+    sha = _validate_oid_hex(commit_sha, label="commit_sha")
+    p = Path(repo_path)
+    full_sha = run_git(p, ["rev-parse", "--verify", sha]).stdout.strip()
+    show_res = run_git(p, ["notes", "--ref", _NOTES_COMMENTS_REF, "show", full_sha], check=False)
+    records = _parse_note_records(show_res.stdout if show_res.returncode == 0 else "", full_sha)
+    now = datetime.now(timezone.utc).isoformat()
+    rec = {
+        "id": f"note-{uuid.uuid4().hex[:10]}",
+        "author": author or "local",
+        "body": body,
+        "created_at": now,
+        "updated_at": now,
+        "in_reply_to_id": in_reply_to_id,
+        "file_path": file_path,
+        "diff_line": diff_line,
+        "reactions": {},
+    }
+    records.append(rec)
+    _write_note_records(p, full_sha, records)
+    return _note_dict_to_comment(rec, full_sha)
+
+
+def update_commit_note_comment(
+    repo_path: Path | str,
+    commit_sha: str,
+    comment_id: str,
+    new_body: str,
+) -> ForgeComment:
+    """Edit an existing local commit note comment by id."""
+    sha = _validate_oid_hex(commit_sha, label="commit_sha")
+    p = Path(repo_path)
+    full_sha = run_git(p, ["rev-parse", "--verify", sha]).stdout.strip()
+    show_res = run_git(p, ["notes", "--ref", _NOTES_COMMENTS_REF, "show", full_sha], check=False)
+    records = _parse_note_records(show_res.stdout if show_res.returncode == 0 else "", full_sha)
+    now = datetime.now(timezone.utc).isoformat()
+    for rec in records:
+        if str(rec.get("id")) == str(comment_id):
+            rec["body"] = new_body
+            rec["updated_at"] = now
+            _write_note_records(p, full_sha, records)
+            return _note_dict_to_comment(rec, full_sha)
+    raise WrenchGitError(f"Local commit note comment not found: {comment_id}")
+
+
+def delete_commit_note_comment(
+    repo_path: Path | str,
+    commit_sha: str,
+    comment_id: str,
+) -> bool:
+    """Delete a local commit note comment by id."""
+    sha = _validate_oid_hex(commit_sha, label="commit_sha")
+    p = Path(repo_path)
+    full_sha = run_git(p, ["rev-parse", "--verify", sha]).stdout.strip()
+    show_res = run_git(p, ["notes", "--ref", _NOTES_COMMENTS_REF, "show", full_sha], check=False)
+    records = _parse_note_records(show_res.stdout if show_res.returncode == 0 else "", full_sha)
+    filtered = [rec for rec in records if str(rec.get("id")) != str(comment_id)]
+    if len(filtered) == len(records):
+        return False
+    _write_note_records(p, full_sha, filtered)
+    return True
+
+
+def toggle_commit_note_reaction(
+    repo_path: Path | str,
+    commit_sha: str,
+    comment_id: str,
+    reaction_code: str,
+    user: str = "you",
+) -> tuple[ReactionSummary, ...]:
+    """Toggle a reaction on a local commit note comment."""
+    sha = _validate_oid_hex(commit_sha, label="commit_sha")
+    p = Path(repo_path)
+    full_sha = run_git(p, ["rev-parse", "--verify", sha]).stdout.strip()
+    show_res = run_git(p, ["notes", "--ref", _NOTES_COMMENTS_REF, "show", full_sha], check=False)
+    records = _parse_note_records(show_res.stdout if show_res.returncode == 0 else "", full_sha)
+    for rec in records:
+        if str(rec.get("id")) == str(comment_id):
+            reactions = rec.setdefault("reactions", {})
+            users = list(reactions.get(reaction_code) or [])
+            if user in users:
+                users.remove(user)
+            else:
+                users.append(user)
+            if users:
+                reactions[reaction_code] = users
+            else:
+                reactions.pop(reaction_code, None)
+            _write_note_records(p, full_sha, records)
+            return _note_dict_to_comment(rec, full_sha).reactions
+    raise WrenchGitError(f"Local commit note comment not found: {comment_id}")

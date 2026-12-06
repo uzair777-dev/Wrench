@@ -51,9 +51,11 @@ from wrench.ui.theme import (
     SECONDARY_TEXT,
     UI_CONTROL_METRICS,
     get_banner_style,
+    get_current_font_size_pt,
     get_repo_switcher_tokens,
     get_secondary_button_style,
     is_dark_theme,
+    scaled_font_pt,
 )
 
 logger = logging.getLogger(__name__)
@@ -290,7 +292,7 @@ class DiffWidget(QWidget):
         self.editor.anchorClicked.connect(self._on_anchor_clicked)
         self.editor.setUndoRedoEnabled(False)
         self.editor.document().setUndoRedoEnabled(False)
-        self.editor.setFont(QFont("Monospace", 10))
+        self.editor.setFont(QFont("Monospace", get_current_font_size_pt()))
         self.editor.setLineWrapMode(QTextEdit.NoWrap)
         layout.addWidget(self.editor)
 
@@ -386,6 +388,8 @@ class DiffWidget(QWidget):
         )
         if hasattr(self, "load_full_diff_btn"):
             self.load_full_diff_btn.setStyleSheet(sec_qss)
+        if hasattr(self, "editor"):
+            self.editor.setFont(QFont("Monospace", get_current_font_size_pt()))
 
     def _on_load_full_diff_clicked(self) -> None:
         prev_diff = self._diff
@@ -815,7 +819,7 @@ class DiffWidget(QWidget):
 
         # Build colored diff HTML with viewport-safe line cap unless full diff forced
         pre_tag = (
-            f"<pre style='font-family: monospace; font-size: 12px; line-height: 1.4; "
+            f"<pre style='font-family: monospace; font-size: {scaled_font_pt(0)}pt; line-height: 1.4; "
             f"margin: 0; padding: 6px; color: {text_color};'>"
         )
         # Always use compact CSS classes in <style> to cut generated HTML & CSS parse cost by ~65%

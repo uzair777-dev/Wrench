@@ -85,7 +85,14 @@ from wrench.core.exceptions import (
 from wrench.core.remote_urls import host_of_instance_url, parse_remote_url
 from wrench.core.security_sanitizer import redact_secrets
 from wrench.forge.registry import close_avatar_http_client
-from wrench.storage import forge_accounts, get_connection, repo_registry, session_storage, settings
+from wrench.storage import (
+    cache,
+    forge_accounts,
+    get_connection,
+    repo_registry,
+    session_storage,
+    settings,
+)
 from wrench.storage.settings_registry import SettingScope, SettingsRegistry, get_settings_registry
 from wrench.ui.dialogs.about_dialog import AboutDialog
 from wrench.ui.dialogs.accounts_dialog import AccountsDialog, AddAccountDialog
@@ -105,6 +112,7 @@ from wrench.ui.dialogs.sparse_checkout_dialog import SparseCheckoutDialog
 from wrench.ui.recovery.busy_dialog import BusyOperationDialog
 from wrench.ui.snapshots_panel import SnapshotsPanel
 from wrench.ui.tabs.changes_tab import ChangesTab
+from wrench.ui.tabs.commit_conversation_tab import CommitConversationTab
 from wrench.ui.tabs.history_tab import HistoryTab
 from wrench.ui.tabs.issue_detail_tab import IssueDetailTab
 from wrench.ui.tabs.issue_list_tab import IssueListTab
@@ -118,11 +126,14 @@ from wrench.ui.theme import (
     is_dark_theme,
     normalize_theme_mode,
     repolish_widget,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
 from wrench.ui.widgets.avatar import clear_author_avatar_cache
 from wrench.ui.widgets.context_header_bar import ContextHeaderBar, GitTerminalDrawer
+from wrench.ui.widgets.conversation_timeline import ConversationTimelineWidget
 from wrench.ui.widgets.repo_switcher_popover import RepoSwitcherItem, RepoSwitcherPopover
+from wrench.ui.widgets.undo_toast import UndoToastWidget
 from wrench.ui.widgets.worktree_panel import WorktreePanel
 from wrench.ui.workers import clear_activity_log, run_in_background, set_activity_log
 from wrench.watcher.inotify_watcher import RepoWatcher
@@ -436,6 +447,11 @@ class MainWindow(QMainWindow):
         self._sync_activity_dock_constraints()
 
         self.setCentralWidget(_central_widget)
+        self._pending_toast_action: Callable[[], None] | None = None
+        self._last_undone_commit_oid: str | None = None
+        self._last_post_undo_head_oid: str | None = None
+        self.undo_toast = UndoToastWidget(_central_widget)
+        self.undo_toast.undo_requested.connect(self._on_undo_toast_requested)
 
         # 1. Changes tab (Default pinned, user can unpin/close)
         self.changes_tab = ChangesTab(self._conn, self)
@@ -463,6 +479,9 @@ class MainWindow(QMainWindow):
         self.history_tab.create_branch_requested.connect(self._on_history_create_branch)
         self.history_tab.create_tag_requested.connect(self._on_history_create_tag)
         self.history_tab.cherry_pick_to_worktree_requested.connect(self._on_cherry_pick_to_worktree)
+        self.history_tab.open_commit_conversation_requested.connect(
+            self._open_commit_conversation_tab
+        )
         self.tab_container.add_tab(
             widget=self.history_tab,
             label=self.tr("History"),
@@ -626,10 +645,21 @@ class MainWindow(QMainWindow):
         # ---------------- Edit Menu ----------------
         edit_menu = menu_bar.addMenu(self.tr("&Edit"))
 
-        act_undo = edit_menu.addAction(self.tr("&Undo"))
-        act_undo.setShortcut(QKeySequence.Undo)
-        act_redo = edit_menu.addAction(self.tr("&Redo"))
-        act_redo.setShortcut(QKeySequence.Redo)
+        self.act_undo = edit_menu.addAction(self.tr("&Undo Last Commit"))
+        self.act_undo.setShortcut(QKeySequence.Undo)
+        self.act_undo.triggered.connect(self._on_undo_last_commit)
+
+        self.act_redo = edit_menu.addAction(self.tr("&Redo Last Commit"))
+        self.act_redo.setShortcut(QKeySequence.Redo)
+        self.act_redo.triggered.connect(self._on_redo_last_commit)
+
+        self.act_op_log_undo = edit_menu.addAction(self.tr("Undo Last Git &Operation"))
+        self.act_op_log_undo.setShortcut(QKeySequence("Ctrl+Alt+Z"))
+        self.act_op_log_undo.triggered.connect(self._on_undo_last_git_operation)
+
+        self.act_op_log_redo = edit_menu.addAction(self.tr("Redo Last Git O&peration"))
+        self.act_op_log_redo.setShortcut(QKeySequence("Ctrl+Alt+Y"))
+        self.act_op_log_redo.triggered.connect(self._on_redo_last_git_operation)
 
         edit_menu.addSeparator()
 
@@ -954,6 +984,65 @@ class MainWindow(QMainWindow):
                                     is_pinned=is_pinned,
                                     activate=False,
                                 )
+                        elif t_type == "commit_conversation" and item.get("entity_id"):
+                            tab_repo = item.get("repo_path") or saved_repo_path or ""
+                            c_sha = item.get("entity_id", "")
+
+                            def _make_commit_conv(repo=tab_repo, sha=c_sha):
+                                tab = CommitConversationTab(
+                                    repo_path=repo,
+                                    commit_sha=sha,
+                                    conn=self._conn,
+                                    parent=self,
+                                )
+                                tab.reference_activated.connect(self._on_reference_activated)
+                                return tab
+
+                            self.tab_container.add_tab(
+                                widget=_make_commit_conv,
+                                label=label
+                                or self._format_tab_label_with_repo(
+                                    f"💬 Commit {c_sha[:8]}", tab_repo
+                                ),
+                                tab_type="commit_conversation",
+                                repo_path=tab_repo,
+                                entity_id=c_sha,
+                                closable=closable,
+                                is_pinned=is_pinned,
+                                activate=False,
+                            )
+                        elif t_type == "pr_conversation" and item.get("entity_id"):
+                            tab_repo = item.get("repo_path") or saved_repo_path or ""
+                            entity_id = item.get("entity_id", "")
+                            parts = entity_id.split(":", 1)
+                            if len(parts) == 2:
+
+                                def _make_pr_conv(repo=tab_repo, remote=parts[0], pr_id=parts[1]):
+                                    w = ConversationTimelineWidget(
+                                        target_type="pr",
+                                        repo_path=repo,
+                                        remote_name=remote,
+                                        target_id=pr_id,
+                                        conn=self._conn,
+                                        parent=self,
+                                    )
+                                    w.reference_activated.connect(self._on_reference_activated)
+                                    w.load_thread()
+                                    return w
+
+                                self.tab_container.add_tab(
+                                    widget=_make_pr_conv,
+                                    label=label
+                                    or self._format_tab_label_with_repo(
+                                        f"💬 PR #{parts[1]}", tab_repo
+                                    ),
+                                    tab_type="pr_conversation",
+                                    repo_path=tab_repo,
+                                    entity_id=entity_id,
+                                    closable=closable,
+                                    is_pinned=is_pinned,
+                                    activate=False,
+                                )
                         elif t_type == "worktrees":
                             self.tab_container.add_tab(
                                 widget=self.worktree_panel,
@@ -1050,6 +1139,24 @@ class MainWindow(QMainWindow):
             self.menu_workspace_sessions.menuAction().setVisible(
                 self._settings_registry.is_enabled("workspace.named_sessions.enabled")
             )
+        active_repo_str = str(self._current_repo.path) if self._current_repo else None
+        undo_enabled = self._settings_registry.is_enabled(
+            "commit.undo_button.enabled", active_repo_str
+        )
+        if hasattr(self, "context_header_bar"):
+            cell_act = getattr(self.context_header_bar, "cell_actions", None)
+            btn = getattr(cell_act, "undo_btn", None) or getattr(
+                self.context_header_bar, "undo_btn", None
+            )
+            if btn is not None:
+                btn.setVisible(undo_enabled)
+        if hasattr(self, "act_undo"):
+            self.act_undo.setVisible(undo_enabled)
+        if self._settings_registry.has_explicit_setting("performance.worker_thread_count"):
+            pool = QThreadPool.globalInstance()
+            if pool is not None:
+                cnt = self._settings_registry.get_int("performance.worker_thread_count")
+                pool.setMaxThreadCount(max(1, min(16, cnt)))
 
         # Mark restoration complete and ensure no lingering auto-save timer
         self._is_restoring = False
@@ -1062,7 +1169,7 @@ class MainWindow(QMainWindow):
             return
         try:
             pt = max(8, min(18, int(point_size)))
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             pt = 10
         app = QApplication.instance()
         if app is not None:
@@ -1089,6 +1196,12 @@ class MainWindow(QMainWindow):
             if hasattr(w, "refresh_font_metrics"):
                 w.refresh_font_metrics()
             w.updateGeometry()
+        if hasattr(self, "menuBar") and self.menuBar() is not None:
+            repolish_widget(self.menuBar())
+            self.menuBar().updateGeometry()
+        if hasattr(self, "statusBar") and self.statusBar() is not None:
+            repolish_widget(self.statusBar())
+            self.statusBar().updateGeometry()
 
     def _set_theme(self, mode: str, *, persist: bool = True) -> None:
         """Applies the selected theme mode, updates UI actions, and optionally persists setting."""
@@ -1141,14 +1254,28 @@ class MainWindow(QMainWindow):
     @Slot(Qt.ColorScheme)
     @Slot()
     def _on_system_color_scheme_changed(self, *_args: Any) -> None:
-        """Reacts when desktop/system color scheme changes while in 'auto' mode."""
+        """Reacts when desktop/system color scheme changes while in 'auto' mode.
+
+        Must arm _in_set_theme before calling apply_theme(), exactly like _set_theme does.
+        apply_theme()'s 'auto' branch calls hints.unsetColorScheme(), which on some desktop
+        environments (observed on GNOME) re-emits colorSchemeChanged itself. Without the
+        guard armed here, that re-entrant signal re-enters this handler, which calls
+        apply_theme() again, which unsets the scheme again, which can refire the signal
+        again -- a self-sustaining loop that re-applies the full theme/stylesheet every
+        ~15-20s with no user action, matching the repeated 'Applied theme mode: auto' log
+        lines and startup sluggishness. The guard was previously checked but never set here.
+        """
         if not shiboken6.isValid(self) or getattr(self, "_in_set_theme", False):
             return
         if getattr(self, "_current_theme_mode", "auto") == "auto":
-            app = QApplication.instance()
-            if app:
-                apply_theme(app, "auto")
-            self._propagate_theme_refresh()
+            self._in_set_theme = True
+            try:
+                app = QApplication.instance()
+                if app:
+                    apply_theme(app, "auto")
+                self._propagate_theme_refresh()
+            finally:
+                self._in_set_theme = False
 
     def _apply_status_bar_theme(self) -> None:
         """Apply theme-tokenized styles on status bar pills."""
@@ -1159,7 +1286,8 @@ class MainWindow(QMainWindow):
                 f"QToolButton {{ background-color: {sparse_style['bg']}; "
                 f"color: {sparse_style['fg']}; "
                 f"border: 1px solid {sparse_style['border']}; border-radius: 9px; "
-                f"padding: 1px 8px; font-size: 11px; font-weight: bold; }}"
+                f"padding: 1px 8px; font-size: {scaled_font_pt(-1, minimum=8)}pt; "
+                "font-weight: bold; }}"
             )
         if hasattr(self, "watcher_mode_label"):
             watcher_style = get_status_pill_style("watcher", is_dark)
@@ -1167,7 +1295,7 @@ class MainWindow(QMainWindow):
                 f"QLabel {{ background-color: {watcher_style['bg']}; "
                 f"color: {watcher_style['fg']}; "
                 f"border: 1px solid {watcher_style['border']}; border-radius: 9px; "
-                f"padding: 1px 8px; font-size: 11px; }}"
+                f"padding: 1px 8px; font-size: {scaled_font_pt(-1, minimum=8)}pt; }}"
             )
 
     def _propagate_theme_refresh(self) -> None:
@@ -1176,6 +1304,8 @@ class MainWindow(QMainWindow):
             return
         self._refreshing_theme = True
         try:
+            if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
+                self.context_header_bar._refresh_styles()
             if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
                 self.tab_container.refresh_theme()
             if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
@@ -1613,7 +1743,7 @@ class MainWindow(QMainWindow):
             if declined_raw:
                 try:
                     declined_list = json.loads(declined_raw)
-                except json.JSONDecodeError, TypeError:
+                except (json.JSONDecodeError, TypeError):
                     declined_list = []
 
             decline_key = f"{repo_id}:{remote.name}"
@@ -1692,7 +1822,7 @@ class MainWindow(QMainWindow):
                     if raw:
                         try:
                             lst = json.loads(raw)
-                        except json.JSONDecodeError, TypeError:
+                        except (json.JSONDecodeError, TypeError):
                             lst = []
                     if _key not in lst:
                         lst.append(_key)
@@ -2062,6 +2192,8 @@ class MainWindow(QMainWindow):
             return
         try:
             repo_registry.mark_missing(self._conn, repo_path)
+            if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
+                self.changes_tab.reload_repo_combo()
         except Exception as mark_err:
             logger.debug("Could not mark missing active repo '%s': %s", repo_path, mark_err)
         if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
@@ -2754,34 +2886,267 @@ class MainWindow(QMainWindow):
             self._refresh_after_git_op()
         return (code, out, err, dur)
 
-    def _on_undo_last_commit(self) -> None:
-        """Undo the most recent commit (git reset --soft HEAD~1)."""
-        if not self._current_repo:
-            return
+    def _ask_undo_choice(self, inspection: Any) -> str:
+        """Classify HEAD edge cases and prompt user for Undo Commit strategy (VP-1 Step 3).
+
+        Returns one of: 'cancel', 'soft_parent', 'unborn_root', 'restore_pre_amend',
+        'revert_pushed', or 'backup_detached_root'. Isolated so headless UI tests can stub it.
+        """
+        if inspection.is_root_commit and inspection.is_detached_head:
+            return "backup_detached_root"
+
+        if inspection.is_pushed_to_upstream:
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle(self.tr("Commit Already Pushed to Remote"))
+            box.setText(
+                self.tr(
+                    f"Commit {inspection.short_oid} ('{inspection.subject}') has already been "
+                    f"pushed to {inspection.upstream_name or 'upstream'}.\n\n"
+                    "Soft-undoing it locally will rewrite history and require a force-push."
+                )
+            )
+            btn_revert = box.addButton(
+                self.tr("Create Revert Commit (Safe)"), QMessageBox.ButtonRole.AcceptRole
+            )
+            btn_soft = box.addButton(
+                self.tr("Soft Undo Locally (Requires Force Push)"),
+                QMessageBox.ButtonRole.DestructiveRole,
+            )
+            box.addButton(self.tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked == btn_revert:
+                return "revert_pushed"
+            if clicked == btn_soft:
+                return "unborn_root" if inspection.is_root_commit else "soft_parent"
+            return "cancel"
+
+        if inspection.was_amended and inspection.pre_amend_oid:
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(self.tr("Undo Amended Commit"))
+            box.setText(
+                self.tr(
+                    f"Commit {inspection.short_oid} was created by amending "
+                    f"{inspection.pre_amend_oid[:8]}.\n\n"
+                    "Would you like to undo only the amend or uncommit the entire commit?"
+                )
+            )
+            btn_amend = box.addButton(
+                self.tr("Undo Amend Only (Restore Pre-Amend Commit)"),
+                QMessageBox.ButtonRole.AcceptRole,
+            )
+            btn_full = box.addButton(
+                self.tr("Uncommit Entire Commit to Staged"),
+                QMessageBox.ButtonRole.DestructiveRole,
+            )
+            box.addButton(self.tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked == btn_amend:
+                return "restore_pre_amend"
+            if clicked == btn_full:
+                return "unborn_root" if inspection.is_root_commit else "soft_parent"
+            return "cancel"
+
+        if inspection.is_merge_commit:
+            res = QMessageBox.warning(
+                self,
+                self.tr("Undo Merge Commit"),
+                self.tr(
+                    f"Commit {inspection.short_oid} is a merge commit with "
+                    f"{len(inspection.parent_oids)} parents.\n\n"
+                    "Undoing it will reset to the first parent and stage all merged changes. "
+                    "Continue?"
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            return "soft_parent" if res == QMessageBox.StandardButton.Yes else "cancel"
+
+        if inspection.is_root_commit:
+            res = QMessageBox.question(
+                self,
+                self.tr("Undo Initial Root Commit"),
+                self.tr(
+                    f"Commit {inspection.short_oid} ('{inspection.subject}') is the initial "
+                    "commit on this branch.\n\n"
+                    "Undoing it will return the branch to an unborn state with all files staged."
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            return "unborn_root" if res == QMessageBox.StandardButton.Yes else "cancel"
+
         res = QMessageBox.question(
             self,
             self.tr("Undo Last Commit"),
             self.tr(
-                "Are you sure you want to undo the last commit?\n\n"
-                "Your changes will be kept staged in the working area."
+                f"Undo commit {inspection.short_oid} ('{inspection.subject}')?\n\n"
+                "Your changes will be kept staged and the commit message will be restored."
             ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
         )
-        if res == QMessageBox.StandardButton.Yes:
-            code, stdout, stderr = self._engine.run_git_terminal_command(
-                ["reset", "--soft", "HEAD~1"],
-                cwd=self._current_repo.path,
+        return "soft_parent" if res == QMessageBox.StandardButton.Yes else "cancel"
+
+    def _on_undo_toast_requested(self) -> None:
+        action = self._pending_toast_action
+        self._pending_toast_action = None
+        if callable(action):
+            action()
+
+    def _on_redo_last_commit(self) -> None:
+        """1-Click Redo Commit (git reset --soft <previous_head_oid>)."""
+        if not self._current_repo or not self._last_undone_commit_oid:
+            return
+        try:
+            insp = self._engine.inspect_head_for_undo(self._current_repo)
+            current_oid = insp.head_oid if insp is not None else None
+            if current_oid != self._last_post_undo_head_oid:
+                self.status_label.setText(
+                    self.tr("Cannot redo commit: HEAD has changed since undo.")
+                )
+                return
+            target_oid = self._last_undone_commit_oid
+            code, _out, err, _dur = self._engine.run_git_terminal_command(
+                ["reset", "--soft", target_oid],
+                repo=self._current_repo,
             )
             if code == 0:
-                self.status_label.setText(self.tr("Last commit undone (changes kept staged)."))
+                self._last_undone_commit_oid = None
+                self._last_post_undo_head_oid = None
+                self.status_label.setText(self.tr(f"Redid commit {target_oid[:8]}."))
                 self._refresh_after_git_op()
             else:
                 QMessageBox.critical(
                     self,
-                    self.tr("Undo Commit Failed"),
-                    self.tr(f"git reset failed: {stderr or stdout}"),
+                    self.tr("Redo Commit Failed"),
+                    self.tr(f"git reset --soft failed: {err}"),
                 )
+        except Exception as exc:
+            logger.warning("Redo commit failed: %s", exc)
+
+    def _on_undo_last_git_operation(self) -> None:
+        """Op-Log Time Machine Undo (Ctrl+Alt+Z — VP-11 Step 3 / OPT-10)."""
+        if not self._current_repo:
+            return
+        entry = self._engine.undo_last_git_operation(self._conn, repo=self._current_repo)
+        if entry is None:
+            self.undo_toast.show_toast(
+                self.tr("No recorded Git operations to undo."),
+                can_undo=False,
+            )
+            return
+        self._refresh_after_git_op()
+        self._pending_toast_action = self._on_redo_last_git_operation
+        self.undo_toast.show_toast(
+            self.tr(f"Undid {entry.description}"),
+            can_undo=True,
+            action_text=self.tr("Redo"),
+        )
+
+    def _on_redo_last_git_operation(self) -> None:
+        """Op-Log Time Machine Redo (Ctrl+Alt+Y — VP-11 Step 3 / OPT-10)."""
+        if not self._current_repo:
+            return
+        entry = self._engine.redo_last_git_operation(self._conn, repo=self._current_repo)
+        if entry is None:
+            self.undo_toast.show_toast(
+                self.tr("No undone Git operations to redo."),
+                can_undo=False,
+            )
+            return
+        self._refresh_after_git_op()
+        self.undo_toast.show_toast(
+            self.tr(f"Redid {entry.description}"),
+            can_undo=False,
+        )
+
+    def _on_undo_last_commit(self) -> None:
+        """True Undo Last Commit with edge-case classification, draft restore & 1-click Redo."""
+        if not self._current_repo:
+            return
+        repo_str = str(self._current_repo.path)
+        if not self._settings_registry.is_enabled("commit.undo_button.enabled", repo_str):
+            return
+
+        inspection = self._engine.inspect_head_for_undo(self._current_repo)
+        if inspection is None:
+            self.undo_toast.show_toast(
+                self.tr("No commits to undo on this branch yet."),
+                can_undo=False,
+            )
+            return
+
+        strategy = self._ask_undo_choice(inspection)
+        if not strategy or strategy == "cancel":
+            return
+
+        try:
+            result = self._engine.undo_last_commit(
+                strategy=strategy,
+                pre_amend_oid=inspection.pre_amend_oid,
+                repo=self._current_repo,
+                conn=self._conn,
+            )
+        except Exception as exc:
+            QMessageBox.critical(
+                self,
+                self.tr("Undo Commit Failed"),
+                self.tr(f"Could not undo commit: {exc}"),
+            )
+            return
+
+        self._refresh_after_git_op()
+
+        if result.status == "backup_branch_created":
+            bname = result.backup_branch_name or f"wrench-backup-{inspection.short_oid}"
+            self.status_label.setText(
+                self.tr(f"Detached root commit preserved on branch '{bname}'.")
+            )
+            self._pending_toast_action = lambda b=bname: self._checkout_backup_branch(b)
+            self.undo_toast.show_toast(
+                self.tr(f"Commit {inspection.short_oid} preserved on {bname}"),
+                can_undo=True,
+                action_text=self.tr("Checkout"),
+                cli_command=f"git branch -f {bname} {inspection.short_oid}",
+            )
+            return
+
+        if result.status in ("undone_soft", "undone_root", "undone_amend_restored"):
+            self.changes_tab.restore_undone_commit_draft(
+                result.restored_subject, result.restored_description
+            )
+            self._last_undone_commit_oid = result.previous_head_oid
+            self._last_post_undo_head_oid = result.new_head_oid
+            self._pending_toast_action = self._on_redo_last_commit
+            self.status_label.setText(
+                self.tr("Last commit undone (changes kept staged, message restored).")
+            )
+            self.undo_toast.show_toast(
+                self.tr(f"Undid commit {inspection.short_oid} ('{inspection.subject}')"),
+                can_undo=True,
+                action_text=self.tr("Redo Commit"),
+                cli_command=f"git reset --soft {result.previous_head_oid[:8]}",
+            )
+        else:
+            self.status_label.setText(self.tr(f"Reverted pushed commit {inspection.short_oid}."))
+            self.undo_toast.show_toast(
+                self.tr(f"Created revert commit for {inspection.short_oid}"),
+                can_undo=False,
+                cli_command="git revert --no-edit HEAD",
+            )
+
+    def _checkout_backup_branch(self, branch_name: str) -> None:
+        if not self._current_repo:
+            return
+        try:
+            engine.switch_branch(self._current_repo, branch_name)
+            self._on_checkout_branch(branch_name)
+        except Exception as exc:
+            logger.warning("Failed checking out backup branch %s: %s", branch_name, exc)
 
     def _on_manage_remotes(self) -> None:
         if not self._current_repo:
@@ -3682,7 +4047,7 @@ class MainWindow(QMainWindow):
         if hints is not None and shiboken6.isValid(hints) and hasattr(hints, "colorSchemeChanged"):
             try:
                 hints.colorSchemeChanged.disconnect(self._on_system_color_scheme_changed)
-            except RuntimeError, TypeError:
+            except (RuntimeError, TypeError):
                 pass
         self._style_hints_connected = False
 
@@ -3691,7 +4056,7 @@ class MainWindow(QMainWindow):
             return
         try:
             self._settings_registry.setting_changed.disconnect(self._on_registry_setting_changed)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
         self._registry_connected = False
 
@@ -3916,10 +4281,37 @@ class MainWindow(QMainWindow):
         elif key == "maintenance.auto_commit_graph.enabled":
             if not self._settings_registry.is_enabled(key, eff_repo):
                 self._commit_graph_generation += 1
+        elif key == "commit.undo_button.enabled":
+            enabled = self._settings_registry.is_enabled(key, active_repo)
+            if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
+                cell_act = getattr(self.context_header_bar, "cell_actions", None)
+                btn = getattr(cell_act, "undo_btn", None) or getattr(
+                    self.context_header_bar, "undo_btn", None
+                )
+                if btn is not None:
+                    btn.setVisible(enabled)
+            if hasattr(self, "act_undo"):
+                self.act_undo.setVisible(enabled)
+        elif key in (
+            "forge.conversation_threads_enabled",
+            "forge.commit_conversations_enabled",
+        ):
+            if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
+                self.history_tab.detail_panel._update_discussion_button_state()
+            for i in range(self.tab_container.count()):
+                w = self.tab_container.widget(i)
+                if hasattr(w, "conversation_timeline"):
+                    w.conversation_timeline.refresh_from_settings()
+                elif isinstance(w, ConversationTimelineWidget):
+                    w.refresh_from_settings()
         elif key == "ui.show_context_header_bar":
             enabled = self._settings_registry.is_enabled(key, eff_repo)
             if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
                 self.context_header_bar.setVisible(enabled)
+        elif key == "ui.history_three_column_layout":
+            enabled = self._settings_registry.is_enabled(key, eff_repo)
+            if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
+                self.history_tab.set_three_column_mode(enabled)
         elif key == "worktrees.enabled":
             if (
                 not value
@@ -4154,6 +4546,27 @@ class MainWindow(QMainWindow):
             if hasattr(w, "reload_links_and_data"):
                 w.reload_links_and_data()
 
+    def _format_tab_label_with_repo(self, base_label: str, repo_path: str) -> str:
+        """Append `(<repo>)` badge per `ui.tabs_show_repo_name_mode` (Q13=b)."""
+        if not repo_path:
+            return base_label
+        mode = self._settings_registry.get_str("ui.tabs_show_repo_name_mode") or "always"
+        if mode == "never":
+            return base_label
+        repo_name = Path(repo_path).name
+        if mode == "always":
+            return f"{base_label} ({repo_name})"
+        distinct_repos: set[str] = set()
+        if self._current_repo is not None:
+            distinct_repos.add(str(self._current_repo.path))
+        distinct_repos.add(repo_path)
+        if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
+            for idx in range(self.tab_container.count()):
+                meta = self.tab_container.tab_metadata(idx)
+                if meta and meta.repo_path:
+                    distinct_repos.add(meta.repo_path)
+        return f"{base_label} ({repo_name})" if len(distinct_repos) > 1 else base_label
+
     def _open_pr_detail_tab(self, repo_path: str, remote_name: str, pr_id: str) -> None:
         entity_id = f"{remote_name}:{pr_id}"
         idx = self.tab_container.find_tab("pr_detail", repo_path, entity_id)
@@ -4163,6 +4576,8 @@ class MainWindow(QMainWindow):
 
         detail_tab = PRDetailTab(repo_path, remote_name, pr_id, self)
         detail_tab.branch_checkout_requested.connect(self._on_checkout_branch)
+        detail_tab.open_conversation_tab_requested.connect(self._open_pr_conversation_tab)
+        detail_tab.conversation_timeline.reference_activated.connect(self._on_reference_activated)
         if self._current_repo:
             detail_tab.set_active_repository(str(self._current_repo.path))
 
@@ -4175,6 +4590,65 @@ class MainWindow(QMainWindow):
             closable=True,
         )
 
+    def _open_pr_conversation_tab(self, repo_path: str, remote_name: str, pr_id: str) -> None:
+        """Open a dedicated pop-out PR Conversation tab alongside the PR detail tab (FR-5.15)."""
+        entity_id = f"{remote_name}:{pr_id}"
+        idx = self.tab_container.find_tab("pr_conversation", repo_path, entity_id)
+        if idx is not None:
+            self.tab_container.set_current_index(idx)
+            return
+
+        conv_tab = ConversationTimelineWidget(
+            target_type="pr",
+            repo_path=repo_path,
+            remote_name=remote_name,
+            target_id=pr_id,
+            conn=self._conn,
+            parent=self,
+        )
+        conv_tab.reference_activated.connect(self._on_reference_activated)
+        conv_tab.load_thread()
+
+        label = self._format_tab_label_with_repo(f"💬 PR #{pr_id}", repo_path)
+        self.tab_container.add_tab(
+            widget=conv_tab,
+            label=label,
+            tab_type="pr_conversation",
+            repo_path=repo_path,
+            entity_id=entity_id,
+            closable=True,
+        )
+
+    def _open_commit_conversation_tab(self, repo_path: str, commit_sha: str) -> None:
+        """Open a dedicated CommitConversationTab (`💬 Commit <sha> (<repo>)` — FR-5.15)."""
+        if not self._settings_registry.is_enabled(
+            "forge.conversation_threads_enabled", repo_path or None
+        ) or not self._settings_registry.is_enabled(
+            "forge.commit_conversations_enabled", repo_path or None
+        ):
+            return
+        idx = self.tab_container.find_tab("commit_conversation", repo_path, commit_sha)
+        if idx is not None:
+            self.tab_container.set_current_index(idx)
+            return
+
+        tab = CommitConversationTab(
+            repo_path=repo_path,
+            commit_sha=commit_sha,
+            conn=self._conn,
+            parent=self,
+        )
+        tab.reference_activated.connect(self._on_reference_activated)
+        label = self._format_tab_label_with_repo(f"💬 Commit {commit_sha[:8]}", repo_path)
+        self.tab_container.add_tab(
+            widget=tab,
+            label=label,
+            tab_type="commit_conversation",
+            repo_path=repo_path,
+            entity_id=commit_sha,
+            closable=True,
+        )
+
     def _open_issue_detail_tab(self, repo_path: str, remote_name: str, issue_id: str) -> None:
         entity_id = f"{remote_name}:{issue_id}"
         idx = self.tab_container.find_tab("issue_detail", repo_path, entity_id)
@@ -4183,6 +4657,7 @@ class MainWindow(QMainWindow):
             return
 
         detail_tab = IssueDetailTab(repo_path, remote_name, issue_id, self)
+        detail_tab.conversation_timeline.reference_activated.connect(self._on_reference_activated)
         if self._current_repo:
             detail_tab.set_active_repository(str(self._current_repo.path))
 
@@ -4194,6 +4669,37 @@ class MainWindow(QMainWindow):
             entity_id=entity_id,
             closable=True,
         )
+
+    def _on_reference_activated(self, kind: str, target: str) -> None:
+        if kind in ("issue", "pr", "issue_or_pr"):
+            self.navigate_to_issue_or_pr(target)
+        elif kind == "commit":
+            self.navigate_to_commit(target)
+
+    def navigate_to_issue_or_pr(self, number: int | str, repo_path: str | None = None) -> None:
+        """Navigate to an Issue or PR detail tab when clicking a `#42` cross-reference link."""
+        target_repo = repo_path or (str(self._current_repo.path) if self._current_repo else "")
+        num_str = str(number).lstrip("#!")
+        remote = self._get_default_remote() or "origin"
+        item = (
+            cache.get_mention_item(self._conn, target_repo, num_str)
+            if (self._conn is not None and target_repo)
+            else None
+        )
+        if isinstance(item, dict) and item.get("kind") == "pr":
+            self._open_pr_detail_tab(target_repo, remote, num_str)
+        else:
+            self._open_issue_detail_tab(target_repo, remote, num_str)
+
+    def navigate_to_commit(self, sha: str) -> None:
+        """Switch to HistoryTab and scroll to the referenced commit SHA."""
+        for idx in range(self.tab_container.count()):
+            meta = self.tab_container.tab_metadata(idx)
+            if meta and meta.tab_type == "history":
+                self.tab_container.set_current_index(idx)
+                break
+        if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
+            self.history_tab.graph_widget.select_and_scroll_to_commit(sha)
 
     def _on_checkout_branch(self, branch_name: str) -> None:
         self.status_label.setText(self.tr(f"Switched to branch: {branch_name}"))

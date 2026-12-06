@@ -142,3 +142,53 @@ class TestStagingGranularity:
         engine.restore_to_ref(simple_repo, sha1)
         status = engine.get_status(simple_repo)
         assert status.head_sha == sha1
+
+    def test_stage_unstage_and_discard_nested_repo_trailing_slash(self, simple_repo):
+        import subprocess
+
+        import pygit2
+
+        from wrench.core.exceptions import GitCommandError
+
+        # 1. Committed nested git repo (like cloned airgeddon/ inside parent repo)
+        nested = simple_repo.path / "airgeddon"
+        nested.mkdir()
+        pygit2.init_repository(str(nested), initial_head="main")
+        subprocess.run(["git", "-C", str(nested), "config", "user.name", "T"], check=True)
+        subprocess.run(["git", "-C", str(nested), "config", "user.email", "t@t"], check=True)
+        (nested / "run.sh").write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(nested), "add", "run.sh"], check=True)
+        subprocess.run(["git", "-C", str(nested), "commit", "-m", "nested init"], check=True)
+
+        status = engine.get_status(simple_repo)
+        assert "airgeddon/" in status.untracked
+
+        # Staging trailing-/ nested-repo path must not raise libgit2 invalid path
+        engine.stage_file(simple_repo, "airgeddon/")
+        status_staged = engine.get_status(simple_repo)
+        assert "airgeddon/" not in status_staged.untracked
+
+        # Unstaging restores untracked state cleanly
+        engine.unstage_file(simple_repo, "airgeddon/")
+        status_unstaged = engine.get_status(simple_repo)
+        assert "airgeddon/" in status_unstaged.untracked
+
+        # Discarding removes the untracked nested repo safely
+        engine.discard_file(simple_repo, "airgeddon/")
+        assert not nested.exists()
+
+        # 2. Normal untracked directory with trailing slash stages & unstages cleanly
+        plain_dir = simple_repo.path / "tools_dir"
+        plain_dir.mkdir()
+        (plain_dir / "tool.py").write_text("x = 1\n", encoding="utf-8")
+        engine.stage_file(simple_repo, "tools_dir/")
+        assert any(f.path == "tools_dir/tool.py" for f in engine.get_status(simple_repo).staged)
+        engine.unstage_file(simple_repo, "tools_dir/")
+        assert "tools_dir/tool.py" in engine.get_status(simple_repo).untracked
+
+        # 3. Unborn (0-commit) nested repo surfaces GitCommandError cleanly (not invalid path)
+        unborn_nested = simple_repo.path / "unborn_sub"
+        unborn_nested.mkdir()
+        pygit2.init_repository(str(unborn_nested), initial_head="main")
+        with pytest.raises(GitCommandError):
+            engine.stage_file(simple_repo, "unborn_sub/")

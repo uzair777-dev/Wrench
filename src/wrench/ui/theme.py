@@ -106,6 +106,12 @@ DIFF_GUTTER_TEXT_DARK = "#6c7086"
 DIFF_GUTTER_TEXT_LIGHT = "#9ca0b0"
 DIFF_ADD_BAR = "#a6e3a1"
 DIFF_DEL_BAR = "#f38ba8"
+ACCENT_BLUE_DARK = "#89b4fa"
+ACCENT_BLUE_LIGHT = "#1e66f5"
+ACCENT_MAUVE_DARK = "#cba6f7"
+ACCENT_YELLOW_DARK = "#f9e2af"
+TOAST_BTN_FG_DARK = "#11111b"
+TOAST_BTN_FG_LIGHT = "#ffffff"
 
 # --- History View & Neon Lane Tokens (FR-3.17) ---
 SIDEBAR_BG_DARK = "#181825"
@@ -400,7 +406,13 @@ def normalize_theme_mode(mode: str | None, *, target: str = "canonical") -> str:
 
 
 def repolish_widget(widget: QWidget | None) -> None:
-    """Re-polish a Qt widget and schedule a repaint so palette/QSS updates show live."""
+    """Re-polish a Qt widget and schedule a repaint so palette/QSS updates show live.
+
+    Calls updateGeometry() after polish so a stylesheet change that alters padding/border
+    (and therefore sizeHint()) actually re-layouts the widget at its new size, instead of
+    repainting at a stale cached geometry -- the cause of same-text badges/pills ending up
+    at visibly different widths after a theme or font change.
+    """
     if widget is None or not shiboken6.isValid(widget):
         return
     try:
@@ -408,6 +420,7 @@ def repolish_widget(widget: QWidget | None) -> None:
         if style is not None:
             style.unpolish(widget)
             style.polish(widget)
+        widget.updateGeometry()
         widget.update()
     except RuntimeError as exc:
         logger.debug("Skipping repolish on deleted widget: %s", exc)
@@ -1298,7 +1311,7 @@ def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str:
         f"border-color: {t['blue']}; }} "
         f"QToolButton:focus, QPushButton:focus {{ border: 1px solid {t['blue']}; }} "
         f"QToolButton:pressed, QPushButton:pressed {{ background-color: {t['base']}; }} "
-        f"QToolButton:disabled, QPushButton:disabled {{ color: {t['subtext0']}; opacity: 0.6; }}"
+        f"QToolButton:disabled, QPushButton:disabled {{ color: {t['subtext0']}; }}"
     )
 
 

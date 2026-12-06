@@ -119,3 +119,42 @@ CREATE TABLE IF NOT EXISTS workspace_sessions (
     updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS op_log_entries (
+    op_id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_path         TEXT NOT NULL,
+    op_type           TEXT NOT NULL,
+    description       TEXT NOT NULL,
+    timestamp         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    before_head_oid   TEXT,
+    after_head_oid    TEXT,
+    branch_ref        TEXT,
+    ref_deltas_json   TEXT NOT NULL DEFAULT '{}',
+    snapshot_oid      TEXT,
+    is_undone         INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_op_log_repo_time ON op_log_entries(repo_path, timestamp);
+
+CREATE TABLE IF NOT EXISTS forge_conversation_cache (
+    repo_path   TEXT NOT NULL,
+    forge_type  TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id   TEXT NOT NULL,
+    thread_json TEXT NOT NULL,
+    updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (repo_path, forge_type, target_type, target_id)
+);
+
+CREATE TABLE IF NOT EXISTS forge_mention_index (
+    repo_path    TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    item_key     TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    state        TEXT NOT NULL DEFAULT '',
+    author       TEXT NOT NULL DEFAULT '',
+    labels_json  TEXT NOT NULL DEFAULT '[]',
+    body_preview TEXT NOT NULL DEFAULT '',
+    updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (repo_path, kind, item_key)
+);
+

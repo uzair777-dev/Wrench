@@ -44,6 +44,7 @@ from wrench.ui.theme import (
     get_status_pill_style,
     get_tree_widget_qss,
     is_dark_theme,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.cli_preview_bar import CliCommandPreviewBar
 
@@ -492,7 +493,7 @@ class SparseCheckoutDialog(QDialog):
         self.status_pill.setStyleSheet(
             f"background-color: {style['bg']}; color: {style['fg']}; "
             f"border: 1px solid {style['border']}; border-radius: 10px; "
-            f"padding: 2px 8px; font-size: 11px; font-weight: bold;"
+            f"padding: 2px 8px; font-size: {scaled_font_pt(-1)}pt; font-weight: bold;"
         )
 
     def changeEvent(self, event: QEvent) -> None:
@@ -501,6 +502,7 @@ class SparseCheckoutDialog(QDialog):
             QEvent.Type.PaletteChange,
             QEvent.Type.ApplicationPaletteChange,
             QEvent.Type.ThemeChange,
+            QEvent.Type.FontChange,
         ):
             self._apply_theme()
 
@@ -536,7 +538,7 @@ class SparseCheckoutDialog(QDialog):
             return
         try:
             reg.setting_changed.disconnect(self._on_setting_changed)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
         self._connected_registry = None
 

@@ -38,6 +38,7 @@ from wrench.ui.commit_graph.graph_widget import CommitGraphWidget
 from wrench.ui.history_view import (
     RefsSidebarWidget,
 )
+from wrench.ui.theme import scaled_font_pt
 from wrench.ui.widgets.avatar import get_avatar_loader
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ class HistoryTab(QWidget):
     create_branch_requested = Signal(str)
     create_tag_requested = Signal(str)
     cherry_pick_to_worktree_requested = Signal(str, str)
+    open_commit_conversation_requested = Signal(str, str)
 
     def __init__(
         self,
@@ -207,6 +209,9 @@ class HistoryTab(QWidget):
 
         # Col 3: Detail panel
         self.detail_panel = CommitDetailPanel(self)
+        self.detail_panel.open_commit_conversation_requested.connect(
+            self.open_commit_conversation_requested.emit
+        )
         self.content_splitter.addWidget(self.detail_panel)
 
         if use_3col:
@@ -469,6 +474,19 @@ class HistoryTab(QWidget):
             finally:
                 self._refreshing_theme = False
 
+    def set_three_column_mode(self, enabled: bool) -> None:
+        """Apply 3-column or 2-pane layout live (ui.history_three_column_layout)."""
+        self._use_3col = bool(enabled)
+        if hasattr(self, "sidebar"):
+            self.sidebar.setVisible(self._use_3col)
+        if hasattr(self, "content_splitter"):
+            self.content_splitter.setOrientation(
+                Qt.Orientation.Horizontal if self._use_3col else Qt.Orientation.Vertical
+            )
+        if hasattr(self, "detail_panel"):
+            self.detail_panel.set_compact_vertical_layout(self._use_3col)
+        self._update_responsive_column_minimums()
+
     def refresh_theme(self) -> None:
         """Propagates theme change to detail panel, graph, and empty-state labels."""
         if hasattr(self, "detail_panel"):
@@ -477,7 +495,9 @@ class HistoryTab(QWidget):
             self.graph_widget.invalidate_paint_caches()
         if hasattr(self, "empty_title"):
             self.empty_title.setStyleSheet(
-                "font-size: 16px; font-weight: bold; color: palette(placeholder-text);"
+                f"font-size: {scaled_font_pt(4)}pt; font-weight: bold; color: palette(placeholder-text);"
             )
         if hasattr(self, "empty_sub"):
-            self.empty_sub.setStyleSheet("font-size: 12px; color: palette(placeholder-text);")
+            self.empty_sub.setStyleSheet(
+                f"font-size: {scaled_font_pt(1)}pt; color: palette(placeholder-text);"
+            )

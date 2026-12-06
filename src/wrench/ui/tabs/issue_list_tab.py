@@ -267,7 +267,7 @@ class IssueListTab(QWidget):
         self._avatar_loader_connected = False
         try:
             get_avatar_loader().avatar_ready.disconnect(self._on_avatar_ready)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
 
     @Slot(str, int)
@@ -279,7 +279,7 @@ class IssueListTab(QWidget):
             if not shiboken6.isValid(self.table_view):
                 return
             self.table_view.viewport().update()
-        except RuntimeError, AttributeError:
+        except (RuntimeError, AttributeError):
             pass
 
     def reload_links_and_data(self) -> None:

@@ -55,6 +55,7 @@ from wrench.ui.theme import (
     get_secondary_button_style,
     is_dark_theme,
     repolish_widget,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.cli_preview_bar import CliCommandPreviewBar
 
@@ -378,7 +379,7 @@ class InteractiveRebaseDialog(QDialog):
             self.tr(f"Loading commits onto {self._base_oid[:7]}…"),
             self,
         )
-        self.summary_label.setStyleSheet("font-size: 13px; font-weight: bold;")
+        self.summary_label.setStyleSheet(f"font-size: {scaled_font_pt(2)}pt; font-weight: bold;")
         header.addWidget(self.summary_label, 1)
 
         self.autostash_cb = QCheckBox(self.tr("Autostash (--autostash)"), self)
@@ -528,6 +529,9 @@ class InteractiveRebaseDialog(QDialog):
                 f"color: {t['header_fg']}; "
                 f"border: none; border-bottom: 1px solid {t['border']}; padding: 4px 6px; }}"
             )
+            self.summary_label.setStyleSheet(
+                f"font-size: {scaled_font_pt(2)}pt; font-weight: bold;"
+            )
             self.status_label.setStyleSheet(f"color: {SECONDARY_TEXT[mode]};")
             self.settings_btn.setStyleSheet(get_icon_button_style(dark))
             self.move_up_btn.setStyleSheet(get_secondary_button_style(dark, compact=True))
@@ -602,6 +606,7 @@ class InteractiveRebaseDialog(QDialog):
             QEvent.Type.ApplicationPaletteChange,
             QEvent.Type.ThemeChange,
             QEvent.Type.StyleChange,
+            QEvent.Type.FontChange,
         ):
             self._apply_theme()
 
@@ -623,7 +628,7 @@ class InteractiveRebaseDialog(QDialog):
             return
         try:
             reg.setting_changed.disconnect(self._on_setting_changed)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
         self._connected_registry = None
 

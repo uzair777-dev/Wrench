@@ -2,7 +2,7 @@
 
 import logging
 
-from PySide6.QtCore import QEvent, QModelIndex, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QModelIndex, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -23,13 +23,14 @@ from PySide6.QtWidgets import (
 
 from wrench.core import engine
 from wrench.core.engine import Commit, FileStat, RepoHandle
-from wrench.storage.settings_registry import peek_settings_registry
+from wrench.storage.settings_registry import get_settings_registry, peek_settings_registry
 from wrench.ui.diff_view.diff_widget import DiffWidget
 from wrench.ui.theme import (
     COMMIT_STAT_COLORS,
     get_badge_colors,
     get_signature_badge_qss,
     is_dark_theme,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.avatar import AvatarWidget, resolve_author_avatar_url
 
@@ -118,6 +119,8 @@ class _FileStatDelegate(QStyledItemDelegate):
 class CommitDetailPanel(QWidget):
     """Bottom split panel showing metadata, modified files, and read-only diff for a commit."""
 
+    open_commit_conversation_requested = Signal(str, str)  # (repo_path, commit_sha)
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._repo: RepoHandle | None = None
@@ -166,7 +169,9 @@ class CommitDetailPanel(QWidget):
         author_vbox.addWidget(self.author_name_label)
 
         self.author_date_label = QLabel("-", self)
-        self.author_date_label.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
+        self.author_date_label.setStyleSheet(
+            f"color: palette(placeholder-text); font-size: {scaled_font_pt(-1)}pt;"
+        )
         self.author_date_label.setMinimumWidth(0)
         self.author_date_label.setSizePolicy(
             QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
@@ -198,6 +203,14 @@ class CommitDetailPanel(QWidget):
         self.copy_sha_btn.setFixedHeight(22)
         self.copy_sha_btn.clicked.connect(self._copy_sha)
         row2_layout.addWidget(self.copy_sha_btn)
+
+        self.discussion_btn = QPushButton("💬 Discussion (0) ↗", self)
+        self.discussion_btn.setFixedHeight(22)
+        self.discussion_btn.setToolTip(
+            self.tr("Open full commit discussion thread in a dedicated tab")
+        )
+        self.discussion_btn.clicked.connect(self._on_open_discussion_clicked)
+        row2_layout.addWidget(self.discussion_btn)
 
         header_layout.addLayout(row2_layout)
 
@@ -293,6 +306,7 @@ class CommitDetailPanel(QWidget):
             QEvent.PaletteChange,
             QEvent.ApplicationPaletteChange,
             QEvent.ThemeChange,
+            QEvent.FontChange,
         ):
             self._refreshing_theme = True
             try:
@@ -308,7 +322,9 @@ class CommitDetailPanel(QWidget):
         if hasattr(self, "avatar_widget"):
             self.avatar_widget._refresh()
         if hasattr(self, "author_date_label"):
-            self.author_date_label.setStyleSheet("color: palette(placeholder-text);")
+            self.author_date_label.setStyleSheet(
+                f"color: palette(placeholder-text); font-size: {scaled_font_pt(-1)}pt;"
+            )
         if self._file_stats:
             self._populate_files_table()
 
@@ -490,6 +506,7 @@ class CommitDetailPanel(QWidget):
         short_sha = commit.sha[:8]
         self.sha_label.setText(f"SHA: {short_sha}")
         self.sha_label.setToolTip(f"Full SHA: {full_sha}")
+        self._update_discussion_button_state()
 
         auth_name = commit.author_name or "Unknown"
         auth_email = commit.author_email or ""
@@ -527,6 +544,37 @@ class CommitDetailPanel(QWidget):
             cb = QGuiApplication.clipboard()
             if cb:
                 cb.setText(self._current_commit.sha)
+
+    def _update_discussion_button_state(self) -> None:
+        if not hasattr(self, "discussion_btn"):
+            return
+        reg = (
+            get_settings_registry(getattr(self, "_conn", None))
+            if getattr(self, "_conn", None) is not None
+            else peek_settings_registry()
+        )
+        repo_str = str(self._repo.path) if self._repo is not None else None
+        enabled = True
+        if reg is not None:
+            enabled = reg.is_enabled(
+                "forge.conversation_threads_enabled", repo_str
+            ) and reg.is_enabled("forge.commit_conversations_enabled", repo_str)
+        self.discussion_btn.setVisible(enabled)
+        if not enabled or not self._current_commit or not self._repo:
+            return
+        count = 0
+        try:
+            thread = engine.read_commit_notes_thread(self._repo.path, self._current_commit.sha)
+            count = len(thread.comments)
+        except Exception:
+            count = 0
+        self.discussion_btn.setText(f"💬 Discussion ({count}) ↗")
+
+    def _on_open_discussion_clicked(self) -> None:
+        if self._repo is not None and self._current_commit is not None:
+            self.open_commit_conversation_requested.emit(
+                str(self._repo.path), self._current_commit.sha
+            )
 
     def _on_file_selected(self):
         selected_rows = self.files_table.selectionModel().selectedRows()

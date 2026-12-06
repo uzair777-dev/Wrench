@@ -44,6 +44,7 @@ from wrench.ui.theme import (
     get_secondary_button_style,
     get_status_pill_style,
     is_dark_theme,
+    scaled_font_pt,
 )
 from wrench.ui.widgets.cli_preview_bar import CliCommandPreviewBar
 
@@ -152,9 +153,9 @@ class CloneDialog(QDialog):
 
         # Header
         header = QHBoxLayout()
-        title_label = QLabel(self.tr("Clone Git Repository"), self)
-        title_label.setStyleSheet("font-size: 15px; font-weight: bold;")
-        header.addWidget(title_label)
+        self.title_label = QLabel(self.tr("Clone Git Repository"), self)
+        self.title_label.setStyleSheet(f"font-size: {scaled_font_pt(4)}pt; font-weight: bold;")
+        header.addWidget(self.title_label)
         header.addStretch()
 
         self.settings_btn = QToolButton(self)
@@ -314,6 +315,7 @@ class CloneDialog(QDialog):
             self.cancel_btn.setStyleSheet(get_secondary_button_style(is_dark))
             self.browse_btn.setStyleSheet(get_secondary_button_style(is_dark, compact=True))
             self.settings_btn.setStyleSheet(get_icon_button_style(is_dark))
+            self.title_label.setStyleSheet(f"font-size: {scaled_font_pt(4)}pt; font-weight: bold;")
         finally:
             self._applying_theme = False
 
@@ -357,7 +359,7 @@ class CloneDialog(QDialog):
             return
         try:
             reg.setting_changed.disconnect(self._on_setting_changed)
-        except RuntimeError, TypeError:
+        except (RuntimeError, TypeError):
             pass
         self._connected_registry = None
 

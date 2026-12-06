@@ -37,9 +37,9 @@ from wrench.core.remote_urls import host_of_instance_url, parse_remote_url
 from wrench.storage import forge_accounts
 from wrench.storage.settings_registry import SettingsRegistry, peek_settings_registry
 from wrench.ui.theme import (
-    PRIMARY_BUTTON_STYLES,
     get_banner_style,
     get_icon_button_style,
+    get_primary_button_style,
     get_readonly_field_qss,
     get_secondary_button_style,
     get_status_pill_style,
@@ -288,7 +288,6 @@ class CloneDialog(QDialog):
         self._applying_theme = True
         try:
             is_dark = is_dark_theme(self)
-            mode = "dark" if is_dark else "light"
             err_style = get_banner_style("error", is_dark)
             self.error_banner.setStyleSheet(
                 f"QFrame {{ background-color: {err_style['bg']}; "
@@ -311,7 +310,7 @@ class CloneDialog(QDialog):
             self.focus_settings_btn.setStyleSheet(get_secondary_button_style(is_dark, compact=True))
 
             self._update_resolved_dest_label_style()
-            self.clone_btn.setStyleSheet(PRIMARY_BUTTON_STYLES[mode])
+            self.clone_btn.setStyleSheet(get_primary_button_style(is_dark))
             self.cancel_btn.setStyleSheet(get_secondary_button_style(is_dark))
             self.browse_btn.setStyleSheet(get_secondary_button_style(is_dark, compact=True))
             self.settings_btn.setStyleSheet(get_icon_button_style(is_dark))

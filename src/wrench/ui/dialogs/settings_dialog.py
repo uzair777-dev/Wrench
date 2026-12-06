@@ -58,10 +58,10 @@ from wrench.ui.theme import (
     COMMIT_STAT_COLORS,
     FORGE_BADGE_COLORS,
     GRAPH_LANES,
-    PRIMARY_BUTTON_STYLES,
     SECONDARY_TEXT,
     TOAST_TEXT_COLOR,
     get_banner_style,
+    get_primary_button_style,
     get_secondary_button_style,
     get_settings_badge_qss,
     is_dark_theme,
@@ -1086,7 +1086,7 @@ class SettingsDialog(QDialog):
             if hasattr(self, "btn_minimalist"):
                 self.btn_minimalist.setStyleSheet(get_secondary_button_style(is_dark, compact=True))
             if hasattr(self, "btn_apply"):
-                self.btn_apply.setStyleSheet(PRIMARY_BUTTON_STYLES[mode])
+                self.btn_apply.setStyleSheet(get_primary_button_style(is_dark))
             for attr in (
                 "nav_list",
                 "page_stack",
@@ -1223,11 +1223,23 @@ class SettingsDialog(QDialog):
         requires_restart = False
         self._pending_changes.clear()
 
-        for (scope, key), val in items:
-            spec = self.registry.get_spec(key)
-            if spec is not None and spec.requires_restart:
-                requires_restart = True
-            self.registry.set(key, val, scope)
+        batching = (
+            self.main_window is not None
+            and shiboken6.isValid(self.main_window)
+            and hasattr(self.main_window, "begin_settings_batch")
+            and hasattr(self.main_window, "end_settings_batch")
+        )
+        if batching:
+            self.main_window.begin_settings_batch()
+        try:
+            for (scope, key), val in items:
+                spec = self.registry.get_spec(key)
+                if spec is not None and spec.requires_restart:
+                    requires_restart = True
+                self.registry.set(key, val, scope)
+        finally:
+            if batching:
+                self.main_window.end_settings_batch()
 
         for page in self._category_pages.values():
             if shiboken6.isValid(page):

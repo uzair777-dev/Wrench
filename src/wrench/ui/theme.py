@@ -327,7 +327,6 @@ def get_global_catppuccin_qss(theme_name: str = "mocha", font_size_pt: int | Non
         padding: 6px 10px;
         font-size: {max(8, pt - 1)}pt;
         font-weight: 700;
-        text-transform: uppercase;
     }}
     QSplitter::handle {{
         background-color: {border_col};
@@ -872,26 +871,37 @@ SUCCESS_BUTTON_STYLES = {
     ),
 }
 
-PRIMARY_BUTTON_STYLES = {
-    "light": (
+
+def get_primary_button_style(is_dark: bool) -> str:
+    """Return theme-aware QSS for primary/default QPushButton controls.
+
+    Deliberately omits any font-size rule so this button inherits the widget's
+    base font exactly like get_secondary_button_style() does. Setting an explicit
+    size here (even one driven by scaled_font_pt()) would visibly mismatch the
+    secondary button next to it, since that one has no font-size rule at all --
+    inheriting the app font is the only way to guarantee the two stay the same
+    size as the font-size setting changes.
+    """
+    if is_dark:
+        return (
+            "QPushButton { background-color: #89b4fa; color: #11111b; font-weight: bold; "
+            "padding: 5px 12px; border: none; border-radius: 4px; } "
+            "QPushButton:hover { background-color: #74c7ec; color: #11111b; } "
+            "QPushButton:pressed { background-color: #b4befe; color: #11111b; } "
+            "QPushButton:disabled { background-color: #313244; color: #a6adc8; "
+            "font-weight: bold; padding: 5px 12px; "
+            "border: 1px solid #45475a; border-radius: 4px; }"
+        )
+    return (
         "QPushButton { background-color: #1e66f5; color: #ffffff; font-weight: bold; "
-        "font-size: 12px; padding: 5px 12px; border: none; border-radius: 4px; } "
+        "padding: 5px 12px; border: none; border-radius: 4px; } "
         "QPushButton:hover { background-color: #1857d4; color: #ffffff; } "
         "QPushButton:pressed { background-color: #154bb8; color: #ffffff; } "
         "QPushButton:disabled { background-color: #e6e9ef; color: #7c7f93; "
-        "font-weight: bold; font-size: 12px; padding: 5px 12px; "
+        "font-weight: bold; padding: 5px 12px; "
         "border: 1px solid rgba(76, 79, 105, 0.2); border-radius: 4px; }"
-    ),
-    "dark": (
-        "QPushButton { background-color: #89b4fa; color: #11111b; font-weight: bold; "
-        "font-size: 12px; padding: 5px 12px; border: none; border-radius: 4px; } "
-        "QPushButton:hover { background-color: #74c7ec; color: #11111b; } "
-        "QPushButton:pressed { background-color: #b4befe; color: #11111b; } "
-        "QPushButton:disabled { background-color: #313244; color: #a6adc8; "
-        "font-weight: bold; font-size: 12px; padding: 5px 12px; "
-        "border: 1px solid #45475a; border-radius: 4px; }"
-    ),
-}
+    )
+
 
 SECONDARY_BUTTON_STYLES = {
     "light": {

@@ -46,12 +46,12 @@ from wrench.core.engine import (
 )
 from wrench.storage.settings_registry import SettingsRegistry, peek_settings_registry
 from wrench.ui.theme import (
-    PRIMARY_BUTTON_STYLES,
     REBASE_ACTION_COLORS,
     SECONDARY_TEXT,
     TREE_WIDGET_STYLES,
     get_banner_style,
     get_icon_button_style,
+    get_primary_button_style,
     get_secondary_button_style,
     is_dark_theme,
     repolish_widget,
@@ -537,7 +537,7 @@ class InteractiveRebaseDialog(QDialog):
             self.move_up_btn.setStyleSheet(get_secondary_button_style(dark, compact=True))
             self.move_down_btn.setStyleSheet(get_secondary_button_style(dark, compact=True))
             self.cancel_btn.setStyleSheet(get_secondary_button_style(dark))
-            self.start_btn.setStyleSheet(PRIMARY_BUTTON_STYLES[mode])
+            self.start_btn.setStyleSheet(get_primary_button_style(dark))
 
             info_style = get_banner_style("info", dark)
             self.settings_open_banner.setStyleSheet(

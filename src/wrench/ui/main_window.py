@@ -356,6 +356,13 @@ class MainWindow(QMainWindow):
         self._applying_theme_setting: bool = False
         self._in_set_theme: bool = False
         self._refreshing_theme: bool = False
+        # Batch-apply coalescing: when multiple settings (e.g. theme_mode AND
+        # font_size_pt) are applied together via Preferences' "Apply Changes",
+        # defer the expensive full apply_theme()+widget-walk passes until the
+        # whole batch has been written, so at most one pass runs instead of one
+        # per changed key. See begin_settings_batch()/end_settings_batch().
+        self._settings_batch_depth: int = 0
+        self._batch_pending_theme_keys: set[str] = set()
         self._style_hints = QGuiApplication.styleHints()
         self._style_hints_connected: bool = False
         if hasattr(self._style_hints, "colorSchemeChanged"):
@@ -1162,6 +1169,31 @@ class MainWindow(QMainWindow):
         self._is_restoring = False
         if hasattr(self, "_auto_save_timer"):
             self._auto_save_timer.stop()
+
+    def begin_settings_batch(self) -> None:
+        """Marks the start of a multi-setting apply so theme/font reapplication is coalesced."""
+        self._settings_batch_depth = getattr(self, "_settings_batch_depth", 0) + 1
+        if not hasattr(self, "_batch_pending_theme_keys"):
+            self._batch_pending_theme_keys = set()
+
+    def end_settings_batch(self) -> None:
+        """Ends a batch started by begin_settings_batch(), applying at most one
+        theme/font reapplication pass for everything deferred during it.
+        """
+        self._settings_batch_depth = max(0, getattr(self, "_settings_batch_depth", 1) - 1)
+        if self._settings_batch_depth > 0:
+            return
+        pending = getattr(self, "_batch_pending_theme_keys", set())
+        self._batch_pending_theme_keys = set()
+        if not pending or not shiboken6.isValid(self):
+            return
+        if "ui.font_size_pt" in pending:
+            # Subsumes a theme_mode change too: _apply_font_size_pt() calls
+            # apply_theme() with the current theme mode internally.
+            self._apply_font_size_pt(self._settings_registry.get_int("ui.font_size_pt"))
+        elif "ui.theme_mode" in pending:
+            eff_val = str(self._settings_registry.get("ui.theme_mode") or "system")
+            self._set_theme(eff_val, persist=False)
 
     def _apply_font_size_pt(self, point_size: int) -> None:
         """Applies interface point font size immediately across all open windows and widgets."""
@@ -4235,10 +4267,16 @@ class MainWindow(QMainWindow):
 
         if key == "ui.theme_mode":
             if not getattr(self, "_applying_theme_setting", False):
-                eff_val = str(self._settings_registry.get(key) or "system")
-                self._set_theme(eff_val, persist=False)
+                if getattr(self, "_settings_batch_depth", 0) > 0:
+                    self._batch_pending_theme_keys.add(key)
+                else:
+                    eff_val = str(self._settings_registry.get(key) or "system")
+                    self._set_theme(eff_val, persist=False)
         elif key == "ui.font_size_pt":
-            self._apply_font_size_pt(self._settings_registry.get_int(key))
+            if getattr(self, "_settings_batch_depth", 0) > 0:
+                self._batch_pending_theme_keys.add(key)
+            else:
+                self._apply_font_size_pt(self._settings_registry.get_int(key))
         elif key == "ui.avatars_gravatar":
             clear_author_avatar_cache()
             if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):

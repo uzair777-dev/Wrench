@@ -36,10 +36,10 @@ from wrench.core import engine
 from wrench.core.engine import SparseCheckoutState, TreeDirectoryEntry
 from wrench.storage.settings_registry import SettingsRegistry, peek_settings_registry
 from wrench.ui.theme import (
-    PRIMARY_BUTTON_STYLES,
     SECONDARY_TEXT,
     get_banner_style,
     get_icon_button_style,
+    get_primary_button_style,
     get_secondary_button_style,
     get_status_pill_style,
     get_tree_widget_qss,
@@ -467,7 +467,7 @@ class SparseCheckoutDialog(QDialog):
             self.selection_summary_label.setStyleSheet(f"color: {muted}; font-size: 12px;")
             self.busy_label.setStyleSheet(f"color: {muted}; font-size: 12px;")
 
-            self.apply_btn.setStyleSheet(PRIMARY_BUTTON_STYLES[mode])
+            self.apply_btn.setStyleSheet(get_primary_button_style(is_dark))
             self.disable_btn.setStyleSheet(get_secondary_button_style(is_dark))
             self.cancel_btn.setStyleSheet(get_secondary_button_style(is_dark))
             self.retry_btn.setStyleSheet(get_secondary_button_style(is_dark, compact=True))

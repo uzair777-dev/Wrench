@@ -187,7 +187,8 @@ class BusyOperationDialog(QDialog):
 
         self.humor_label = QLabel("", self)
         self.humor_label.setStyleSheet(
-            f"font-size: {scaled_font_pt(-2)}pt; font-style: italic; color: palette(placeholder-text);"
+            f"font-size: {scaled_font_pt(-2)}pt; font-style: italic; "
+            "color: palette(placeholder-text);"
         )
         self.humor_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.humor_label.setVisible(False)
@@ -221,7 +222,8 @@ class BusyOperationDialog(QDialog):
 
     def _refresh_fonts(self) -> None:
         self.humor_label.setStyleSheet(
-            f"font-size: {scaled_font_pt(-2)}pt; font-style: italic; color: palette(placeholder-text);"
+            f"font-size: {scaled_font_pt(-2)}pt; font-style: italic; "
+            "color: palette(placeholder-text);"
         )
 
     def _stop_timers(self) -> None:

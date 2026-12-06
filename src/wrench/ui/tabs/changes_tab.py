@@ -61,11 +61,11 @@ from wrench.ui.theme import (
     CONTEXT_BAR_BORDER_DARK,
     DIFF_ADD_BAR,
     FORGE_LINK_STYLES,
-    PRIMARY_BUTTON_STYLES,
     UI_CONTROL_METRICS,
     get_badge_colors,
     get_banner_style,
     get_icon_button_style,
+    get_primary_button_style,
     is_dark_theme,
     scaled_font_pt,
 )
@@ -887,10 +887,7 @@ class ChangesTab(QWidget):
         if not hasattr(self, "commit_btn"):
             return
         is_dark = is_dark_theme(self)
-        base_qss = PRIMARY_BUTTON_STYLES["dark" if is_dark else "light"]
-        self.commit_btn.setStyleSheet(
-            f"{base_qss} QPushButton {{ font-size: {scaled_font_pt(1)}pt; }}"
-        )
+        self.commit_btn.setStyleSheet(get_primary_button_style(is_dark))
 
     def _update_conflict_banner_theme(self) -> None:
         """Updates the conflict banner styling according to current theme."""

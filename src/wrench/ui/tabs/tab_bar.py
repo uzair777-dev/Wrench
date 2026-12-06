@@ -293,7 +293,7 @@ class TabButton(QWidget):
                 self.setStyleSheet(
                     f"TabButton {{ background-color: {bg_highlight}; {border_style} "
                     f"font-weight: bold; }} "
-                    f"TabButton:focus {{ border: 1px solid {t['blue']}; }} "
+                    f"TabButton:focus {{ outline: 1px solid {t['blue']}; }} "
                     f"QPushButton {{ text-align: left; border: none; font-weight: bold; "
                     f"padding: 3px 6px; margin: 0px; background: transparent; "
                     f"color: palette(window-text); }}"
@@ -301,7 +301,7 @@ class TabButton(QWidget):
             else:
                 self.setStyleSheet(
                     f"TabButton {{ background-color: transparent; border: none; }} "
-                    f"TabButton:focus {{ border: 1px solid {t['blue']}; }} "
+                    f"TabButton:focus {{ outline: 1px solid {t['blue']}; }} "
                     f"QPushButton {{ text-align: left; border: none; padding: 3px 6px; "
                     f"margin: 0px; background: transparent; color: palette(placeholder-text); }} "
                     f"TabButton:hover {{ background-color: rgba(128, 128, 128, 0.15); }} "

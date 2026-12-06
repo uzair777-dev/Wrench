@@ -872,27 +872,8 @@ SUCCESS_BUTTON_STYLES = {
 }
 
 
-def get_primary_button_style(is_dark: bool) -> str:
-    """Return theme-aware QSS for primary/default QPushButton controls.
-
-    Deliberately omits any font-size rule so this button inherits the widget's
-    base font exactly like get_secondary_button_style() does. Setting an explicit
-    size here (even one driven by scaled_font_pt()) would visibly mismatch the
-    secondary button next to it, since that one has no font-size rule at all --
-    inheriting the app font is the only way to guarantee the two stay the same
-    size as the font-size setting changes.
-    """
-    if is_dark:
-        return (
-            "QPushButton { background-color: #89b4fa; color: #11111b; font-weight: bold; "
-            "padding: 5px 12px; border: none; border-radius: 4px; } "
-            "QPushButton:hover { background-color: #74c7ec; color: #11111b; } "
-            "QPushButton:pressed { background-color: #b4befe; color: #11111b; } "
-            "QPushButton:disabled { background-color: #313244; color: #a6adc8; "
-            "font-weight: bold; padding: 5px 12px; "
-            "border: 1px solid #45475a; border-radius: 4px; }"
-        )
-    return (
+PRIMARY_BUTTON_STYLES = {
+    "light": (
         "QPushButton { background-color: #1e66f5; color: #ffffff; font-weight: bold; "
         "padding: 5px 12px; border: none; border-radius: 4px; } "
         "QPushButton:hover { background-color: #1857d4; color: #ffffff; } "
@@ -900,7 +881,28 @@ def get_primary_button_style(is_dark: bool) -> str:
         "QPushButton:disabled { background-color: #e6e9ef; color: #7c7f93; "
         "font-weight: bold; padding: 5px 12px; "
         "border: 1px solid rgba(76, 79, 105, 0.2); border-radius: 4px; }"
-    )
+    ),
+    "dark": (
+        "QPushButton { background-color: #89b4fa; color: #11111b; font-weight: bold; "
+        "padding: 5px 12px; border: none; border-radius: 4px; } "
+        "QPushButton:hover { background-color: #74c7ec; color: #11111b; } "
+        "QPushButton:pressed { background-color: #b4befe; color: #11111b; } "
+        "QPushButton:disabled { background-color: #313244; color: #a6adc8; "
+        "font-weight: bold; padding: 5px 12px; "
+        "border: 1px solid #45475a; border-radius: 4px; }"
+    ),
+}
+
+
+def get_primary_button_style(is_dark: bool) -> str:
+    """Return theme-aware QSS for primary/default QPushButton controls.
+
+    Thin accessor over PRIMARY_BUTTON_STYLES, mirroring get_secondary_button_style().
+    Carries no font-size rule so the button inherits the widget's base font exactly like
+    the secondary style does -- an explicit size here (even one driven by
+    scaled_font_pt()) visibly mismatches the secondary button beside it.
+    """
+    return PRIMARY_BUTTON_STYLES["dark" if is_dark else "light"]
 
 
 SECONDARY_BUTTON_STYLES = {
@@ -925,13 +927,18 @@ SECONDARY_BUTTON_STYLES = {
 }
 
 
-def get_secondary_button_style(is_dark: bool, *, compact: bool = False) -> str:
-    """Return theme-aware QSS for secondary QPushButton controls."""
+def get_secondary_button_style(is_dark: bool, *, compact: bool = False, bold: bool = False) -> str:
+    """Return theme-aware QSS for secondary QPushButton controls.
+
+    ``bold`` matches the primary button's text weight so two peer actions sharing one
+    footer render at the same size (SettingsDialog's bottom bar).
+    """
     c = SECONDARY_BUTTON_STYLES["dark" if is_dark else "light"]
     pad = "3px 8px" if compact else "5px 12px"
+    weight = "font-weight: bold; " if bold else ""
     return (
         f"QPushButton {{ background-color: {c['bg']}; color: {c['fg']}; "
-        f"border: 1px solid {c['border']}; border-radius: 4px; padding: {pad}; }} "
+        f"{weight}border: 1px solid {c['border']}; border-radius: 4px; padding: {pad}; }} "
         f"QPushButton:hover {{ background-color: {c['hover']}; }} "
         f"QPushButton:pressed {{ background-color: {c['pressed']}; }} "
         f"QPushButton:disabled {{ background-color: {c['disabled_bg']}; "

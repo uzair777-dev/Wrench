@@ -1084,7 +1084,7 @@ class SettingsDialog(QDialog):
                     f"color: {toast_fg}; font-weight: bold; padding: 2px;"
                 )
             if hasattr(self, "btn_minimalist"):
-                self.btn_minimalist.setStyleSheet(get_secondary_button_style(is_dark, compact=True))
+                self.btn_minimalist.setStyleSheet(get_secondary_button_style(is_dark, bold=True))
             if hasattr(self, "btn_apply"):
                 self.btn_apply.setStyleSheet(get_primary_button_style(is_dark))
             for attr in (

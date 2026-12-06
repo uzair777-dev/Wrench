@@ -1319,7 +1319,7 @@ class MainWindow(QMainWindow):
                 f"color: {sparse_style['fg']}; "
                 f"border: 1px solid {sparse_style['border']}; border-radius: 9px; "
                 f"padding: 1px 8px; font-size: {scaled_font_pt(-1, minimum=8)}pt; "
-                "font-weight: bold; }}"
+                "font-weight: bold; }"
             )
         if hasattr(self, "watcher_mode_label"):
             watcher_style = get_status_pill_style("watcher", is_dark)

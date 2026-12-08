@@ -19,7 +19,7 @@ logger = logging.getLogger("wrench")
 
 def setup_logging(debug: bool = False):
     """Configure structured logging output with timestamps and component filters."""
-    log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    log_format = "%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s"
     date_format = "%H:%M:%S"
 
     # Configure root handler

@@ -60,6 +60,7 @@ from wrench.ui.theme import (
     get_badge_colors,
     is_dark_theme,
     scaled_font_pt,
+    set_stylesheet_if_changed,
 )
 from wrench.ui.widgets.avatar import get_avatar_loader
 from wrench.ui.widgets.branch_switcher import BranchSwitcherWidget
@@ -190,7 +191,7 @@ class FileListItemWidget(QWidget):
                 f"border-radius: 3px; padding: 2px 4px; }}"
             )
             _BADGE_QSS_CACHE[cache_key] = qss
-        self.badge.setStyleSheet(qss)
+        set_stylesheet_if_changed(self.badge, qss)
 
     def is_checked(self) -> bool:
         return self.checkbox.isChecked()

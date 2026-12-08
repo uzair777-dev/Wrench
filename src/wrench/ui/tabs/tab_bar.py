@@ -267,6 +267,13 @@ class TabButton(QWidget):
         self._orientation = orientation
         self._update_style()
 
+    def _set_qss_cached(self, qss: str) -> None:
+        """setStyleSheet() re-polishes the widget and fires StyleChange; skip identical sheets."""
+        if getattr(self, "_last_qss", None) == qss:
+            return
+        self._last_qss = qss
+        self.setStyleSheet(qss)
+
     def _update_style(self) -> None:
         if getattr(self, "_updating_style", False):
             return
@@ -278,19 +285,22 @@ class TabButton(QWidget):
             t = get_repo_switcher_tokens(is_dark_theme(self))
             close_fg = t["text"] if self._is_active else t["subtext0"]
             if self.close_btn is not None:
-                self.close_btn.setIcon(get_icon("close", color=close_fg, size=12))
-                self.close_btn.setStyleSheet(
-                    f"QToolButton {{ border: none; border-radius: 4px; padding: 0px; "
-                    f"background: transparent; }} "
-                    f"QToolButton:hover {{ background-color: {t['surface0']}; }}"
-                )
+                close_key = (close_fg, t["surface0"])
+                if getattr(self, "_close_style_key", None) != close_key:
+                    self._close_style_key = close_key
+                    self.close_btn.setIcon(get_icon("close", color=close_fg, size=12))
+                    self.close_btn.setStyleSheet(
+                        f"QToolButton {{ border: none; border-radius: 4px; padding: 0px; "
+                        f"background: transparent; }} "
+                        f"QToolButton:hover {{ background-color: {t['surface0']}; }}"
+                    )
 
             if self._is_active:
                 if self._orientation == Qt.Vertical:
                     border_style = f"border-left: 3px solid {highlight_color};"
                 else:
                     border_style = f"border-bottom: 3px solid {highlight_color};"
-                self.setStyleSheet(
+                self._set_qss_cached(
                     f"TabButton {{ background-color: {bg_highlight}; {border_style} "
                     f"font-weight: bold; }} "
                     f"TabButton:focus {{ outline: 1px solid {t['blue']}; }} "
@@ -299,7 +309,7 @@ class TabButton(QWidget):
                     f"color: palette(window-text); }}"
                 )
             else:
-                self.setStyleSheet(
+                self._set_qss_cached(
                     f"TabButton {{ background-color: transparent; border: none; }} "
                     f"TabButton:focus {{ outline: 1px solid {t['blue']}; }} "
                     f"QPushButton {{ text-align: left; border: none; padding: 3px 6px; "

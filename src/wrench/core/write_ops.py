@@ -97,7 +97,8 @@ def run_git(
 
     if result.returncode != 0:
         logger.debug(
-            "[git] Failed (exit %d): git %s\n  stderr: %s\n  stdout: %s",
+            "[git] %s (exit %d): git %s\n  stderr: %s\n  stdout: %s",
+            "Failed" if check else "Non-zero exit (check=False)",
             result.returncode,
             safe_args,
             redact_secrets(result.stderr.strip()),
@@ -500,6 +501,13 @@ def init_repo(repo_path: Path | str) -> None:
     run_git(p, ["init"])
 
 
+def _branch_has_upstream(p: Path, branch: str) -> bool:
+    """True if branch.<name>.remote is configured, so a plain push already tracks it."""
+    clean = branch.replace("refs/heads/", "")
+    res = run_git(p, ["config", "--get", f"branch.{clean}.remote"], check=False)
+    return res.returncode == 0 and bool(res.stdout.strip())
+
+
 def push(
     repo_path: Path | str,
     remote: str,
@@ -520,6 +528,9 @@ def push(
     args.extend(["push", "--progress"])
     if force:
         args.append("--force-with-lease")
+    # First push of a plain branch name with no upstream: set it so ahead/behind works.
+    if branch and ":" not in branch and not _branch_has_upstream(p, branch):
+        args.append("--set-upstream")
     args.extend([remote, branch])
 
     def on_line(line: str):

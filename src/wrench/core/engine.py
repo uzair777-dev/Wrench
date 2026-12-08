@@ -1381,6 +1381,9 @@ def scan_unpushed_large_blobs(
     remote_commit = None
     try:
         remote_commit = pygit_repo.revparse_single(tracking_ref_name)
+    except KeyError:
+        # Branch has never been pushed, so there is no tracking ref yet. Normal state.
+        pass
     except Exception as e:
         logger.debug("Failed resolving tracking ref commit: %s", e)
 

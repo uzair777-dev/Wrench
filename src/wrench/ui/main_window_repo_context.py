@@ -122,6 +122,9 @@ class _RepoContextMixin:
                             parts = upstream_name[len("refs/remotes/") :].split("/")
                             if parts and parts[0] in remotes:
                                 return parts[0]
+                    except KeyError:
+                        # No upstream configured for this branch: a normal state, not an error.
+                        pass
                     except Exception as e:
                         logger.debug("Failed parsing upstream name: %s", e)
             except Exception as e:

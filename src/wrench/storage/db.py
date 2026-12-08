@@ -6,12 +6,24 @@ import sqlite3
 import threading
 from datetime import datetime
 from importlib import resources
+from pathlib import Path
 
 from wrench.core.paths import data_dir
 
 logger = logging.getLogger(__name__)
 
 _db_lock = threading.Lock()
+
+# Set when get_connection() had to discard a corrupt database (audit F-17). The UI layer
+# reads it once via take_corruption_notice() so the user is told why settings/undo vanished.
+_corruption_notice: Path | None = None
+
+
+def take_corruption_notice() -> Path | None:
+    """Return the backup path of a database reset since the last call, then clear it."""
+    global _corruption_notice
+    notice, _corruption_notice = _corruption_notice, None
+    return notice
 
 
 def _apply_connection_pragmas(conn: sqlite3.Connection) -> None:
@@ -40,6 +52,8 @@ def get_connection() -> sqlite3.Connection:
         corrupt_path = db_path.with_suffix(f".corrupt-{timestamp}")
         shutil.move(str(db_path), str(corrupt_path))
         logger.warning("Corrupt DB backed up to: %s", corrupt_path)
+        global _corruption_notice
+        _corruption_notice = corrupt_path
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         _apply_connection_pragmas(conn)

@@ -1,5 +1,6 @@
 """FR-5.4: Forgejo / Gitea adapter."""
 
+import logging
 from typing import Any
 
 import httpx
@@ -20,6 +21,8 @@ from wrench.forge.models import (
     PullRequest,
     ReactionSummary,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ForgejoAdapter(ForgeAdapter):
@@ -157,7 +160,8 @@ class ForgejoAdapter(ForgeAdapter):
             target_url = statuses[0].get("target_url") if statuses else None
             desc = statuses[0].get("description") if statuses else None
             return CIStatus(state=state, url=target_url, description=desc)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Forgejo CI status lookup failed: %s", exc)
             return CIStatus(state="unknown", url=None, description=None)
 
     def list_issues(self, owner: str, repo: str, state: str = "open") -> list[Issue]:
@@ -228,7 +232,8 @@ class ForgejoAdapter(ForgeAdapter):
             resp = self._request("GET", "/user")
             data = resp.json()
             return data.get("avatar_url")
-        except Exception:
+        except Exception as exc:
+            logger.debug("Forgejo avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------

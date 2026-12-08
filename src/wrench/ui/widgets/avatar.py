@@ -61,7 +61,8 @@ def resolve_author_avatar_url(
     if db_conn:
         try:
             is_gravatar_on = settings.get_setting(db_conn, "ui.avatars_gravatar") == "true"
-        except Exception:
+        except Exception as exc:
+            logger.debug("Gravatar setting unreadable, treating as off: %s", exc)
             is_gravatar_on = False
 
     cache_key = (norm_name, norm_email, norm_remotes, is_gravatar_on)

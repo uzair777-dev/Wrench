@@ -9,7 +9,7 @@ This document describes the design principles, component architecture, concurren
 Wrench is engineered around six non-negotiable architectural tenets:
 
 1. **Hybrid Core Git Engine (Split Read/Write Responsibility)**:
-   - **Read Operations** (`status`, `diff`, `log`, `blame`, `lfs_status`, `list_submodules`, `list_reflog`) are executed in-process using `pygit2` (libgit2 C bindings) for millisecond latency and structured in-memory traversal without process-spawning overhead.
+   - **Read Operations** (`status`, `diff`, `log`, `blame`, `lfs_status`, `list_submodules`, `list_reflog`) are executed in-process using `pygit2` (libgit2 C bindings) for millisecond latency and structured in-memory traversal without process-spawning overhead. Documented exceptions: `read_cli_fallbacks.py` (split out of `read_ops.py`) falls back to a read-only `git --no-optional-locks` CLI call (hardened read env, `shell=False`) where libgit2 cannot answer, namely sparse-checkout status, diffs in partial clones with missing objects, and commit file stats in treeless clones; `engine.py` also exposes a raw git command runner for the terminal drawer. `tests/unit/test_subprocess_gateway_guard.py` pins the number of such call sites.
    - **Write & Risky Operations** (`commit`, `branch`, `switch`, `merge`, `rebase`, `push`, `pull`, `fetch`, `credential negotiation`, `lfs_track`, `submodule_update`, `bundle`) are delegated to the system `git` CLI via subprocess. This guarantees 100% fidelity with git's battle-tested merge/rebase conflict handling, index updates, and credential protocols.
 2. **Strict Layering & One-Directional Data Flow**:
 
@@ -214,6 +214,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ## 3. Component Breakdown
 
 ### 3.1 UI Layer (`src/wrench/ui/`)
+
+- **Module layout (audit F-15)**: `MainWindow` inherits five mixins (`main_window_preferences/console/session/tabs/repo_context.py`) and `ChangesTab` inherits eight (`changes_tab_*.py`); methods that use names tests patch at `wrench.ui.main_window.*`, and Qt-decorated slots, stay in the main class. `settings_dialog.py` re-exports the pages (`settings_pages.py`) and row widgets (`settings_rows.py`). Settings stage until the user clicks Apply; restart-required rows carry a `Requires restart` label.
 
 - **`MainWindow` (`ui/main_window.py`)**: Root `QMainWindow` and lifecycle coordinator.
   - Native `QMenuBar` with **File**, **Edit**, **View**, **Repository**, and **Help** menus.
@@ -434,6 +436,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
 - **`workers.py`**: Concurrency execution engine using Python daemon `WorkerThread` workers and a thread-safe `_Dispatcher(QObject)` singleton on the Qt main thread. Delivers non-blocking background operations, progress streaming (`progress_cb(pct, stage)`), cooperative cancellation (`threading.Event`), and error recovery without deadlocks between Python GIL and Qt's `signalSlotLock`.
 
 ### 3.2 Core Git Engine (`src/wrench/core/`)
+
+- **Module layout (audit F-15)**: the large modules were split without changing any public name. `GitEngine` is composed from nine mixins (`engine_*.py`); their methods resolve module-level names through `wrench.core.engine` at call time, so `patch("wrench.core.engine.<name>")` keeps working. `read_ops.py` re-exports `read_diff_parse`, `read_cli_fallbacks` and `read_log`; `write_ops.py` re-exports `write_errors`, `write_notes` and `write_undo`; `settings_registry.py` re-exports `settings_types` and `settings_defaults`. Names tests patch (`run_git`, `run_git_streaming`, `push`, `_borrow_or_open_repo`, `_lookup_tree_entry`) deliberately stay in `write_ops.py` / `read_ops.py`. The subprocess call sites in the read path now live in `read_cli_fallbacks.py`, and `tests/unit/test_subprocess_gateway_guard.py` pins every process-spawning call site to an allowlist.
 
 - **`engine.py`**: Public façade exposing unified, typed functions. Converts internal errors into typed `WrenchGitError` derivatives.
   - Remote & Clone operations: `push(repo, remote, branch, force=False)` (enforces `--force-with-lease`), `pull(repo, remote, branch)` (enforces `--ff-only`), `fetch(repo, remote)` (with `--prune` and timestamp storage), and `clone_repo` / `clone_repository` (atomic staging via tempdir with automated rollback, `--filter=blob:none`/`tree:0`, `--sparse`).
@@ -1624,9 +1628,24 @@ wrench/
 │   ├── app.py                    # Application bootstrap, logging config & RESTART_EXIT_CODE os.execv loop
 │   ├── core/                     # Core Git engine & platform primitives
 │   │   ├── engine.py             # Public unified façade
+│   │   ├── engine_lfs.py                 # GitEngine mixin: Git LFS (audit F-15 split)
+│   │   ├── engine_submodules.py          # GitEngine mixin: submodules
+│   │   ├── engine_bundles_reflog.py      # GitEngine mixin: bundles & reflog
+│   │   ├── engine_sparse.py              # GitEngine mixin: sparse-checkout
+│   │   ├── engine_maintenance.py         # GitEngine mixin: repo utilities, commit-graph, terminal commands
+│   │   ├── engine_worktrees.py           # GitEngine mixin: worktrees
+│   │   ├── engine_undo.py                # GitEngine mixin: undo/redo & op-log
+│   │   ├── engine_rebase.py              # GitEngine mixin: interactive rebase, merge prediction, PR checkout
+│   │   ├── engine_signing.py             # GitEngine mixin: signature verification & signing keys
 │   │   ├── models.py             # Core dataclass models (WorktreeInfo, WorkspaceSession, SignatureStatus, VP-16)
 │   │   ├── read_ops.py           # pygit2 read operations & _ACTIVE_WALKER_CACHE
+│   │   ├── read_diff_parse.py            # Unified-diff parsing helpers (re-exported by read_ops)
+│   │   ├── read_cli_fallbacks.py         # Read-only git CLI fallbacks: sparse status, partial-clone diffs
+│   │   ├── read_log.py                   # Commit log walker, filters & paginated walker cache
 │   │   ├── write_ops.py          # subprocess CLI write, streaming ops & write_commit_graph
+│   │   ├── write_errors.py               # Git progress parsing & error classification
+│   │   ├── write_notes.py                # Commit-notes comment threads
+│   │   ├── write_undo.py                 # Undo-last-commit strategies
 │   │   ├── worktrees.py          # VP-3: Git worktrees lifecycle, path templates & cross-worktree cherry-pick
 │   │   ├── signing_ops.py        # VP-18: GPG/SSH commit & tag signature verification and batch queries
 │   │   ├── rebase_sequencer.py   # VP-2: pygit2 rebase walk & GIT_SEQUENCE_EDITOR runner
@@ -1675,6 +1694,8 @@ wrench/
 │   ├── storage/                  # SQLite storage & repository registry
 │   │   ├── db.py                 # SQLite connection management & locks
 │   │   ├── settings_registry.py  # Universal Settings Registry (13 cats, 83 specs, Normal/Advanced)
+│   │   ├── settings_types.py             # SettingType/Scope/Tier enums, SettingSpec, SettingDelta
+│   │   ├── settings_defaults.py          # DEFAULT_SETTING_SPECS table & CATEGORIES_ORDER
 │   │   ├── session_storage.py    # VP-3: WorkspaceSessions multi-tab persistence
 │   │   ├── repo_registry.py      # Repository tracking CRUD & clear_missing
 │   │   ├── settings.py           # App, session-blob & alias settings bridge
@@ -1684,6 +1705,11 @@ wrench/
 │   │   └── schema.sql            # Normalized relational schema (Schema v4)
 │   ├── ui/                       # PySide6 desktop UI
 │   │   ├── main_window.py        # Main application window, live settings & repository menu
+│   │   ├── main_window_preferences.py    # MainWindow mixin: theme, font & settings reactions
+│   │   ├── main_window_console.py        # MainWindow mixin: activity dock & terminal drawer
+│   │   ├── main_window_session.py        # MainWindow mixin: settings restore & workspace sessions
+│   │   ├── main_window_tabs.py           # MainWindow mixin: category, forge & detail tabs
+│   │   ├── main_window_repo_context.py   # MainWindow mixin: repo switching & context header
 │   │   ├── changes_view.py       # Pinned workspace changes viewport
 │   │   ├── history_view.py       # Commit history and graph viewport
 │   │   ├── icons.py              # Centralized SVG and UI icon resolver
@@ -1706,6 +1732,8 @@ wrench/
 │   │   │   ├── push_recovery_dialogs.py # Secret scanning, branch, network & size recovery
 │   │   │   ├── remotes_dialog.py # Repository remotes manager & reachability
 │   │   │   ├── settings_dialog.py# 13-cat preferences dialog (Normal/Advanced tier switcher)
+│   │   │   ├── settings_pages.py             # Appearance, tabs, repositories, snapshots, forge & advanced pages
+│   │   │   ├── settings_rows.py              # SettingRowWidget & CategorySettingsPage
 │   │   │   ├── sparse_checkout_dialog.py # Cone-mode sparse-checkout directory tree dialog
 │   │   │   └── submodule_dialog.py # Submodule manager (Add, Update, Sync, Init)
 │   │   ├── diff_view/            # Syntax-highlighted diff viewer & staging (5k-line cap)
@@ -1725,6 +1753,14 @@ wrench/
 │   │   ├── tabs/                 # Hybrid tab navigation system
 │   │   │   ├── tab_bar.py        # TabContainer, TabButton & SafeStackedWidget
 │   │   │   ├── changes_tab.py    # Primary Changes workspace, quotes & account avatar
+│   │   │   ├── changes_tab_theme.py          # ChangesTab mixin: theme refresh
+│   │   │   ├── changes_tab_repo.py           # ChangesTab mixin: repo combo & forge-link banner
+│   │   │   ├── changes_tab_account.py        # ChangesTab mixin: forge account button & avatar
+│   │   │   ├── changes_tab_launchpad.py      # ChangesTab mixin: clean-state & zero-repo launchpad
+│   │   │   ├── changes_tab_commit.py         # ChangesTab mixin: commit message, amend & commit button
+│   │   │   ├── changes_tab_conflicts.py      # ChangesTab mixin: conflict banner & rebase continue
+│   │   │   ├── changes_tab_files.py          # ChangesTab mixin: file list, selection & context menu
+│   │   │   ├── changes_tab_state.py          # ChangesTab mixin: per-repo state & splitters
 │   │   │   ├── history_tab.py    # History workspace, [0,3,2] splitters & detail dock
 │   │   │   ├── pr_list_tab.py    # Pull Requests virtualized list & 24px avatars
 │   │   │   ├── pr_detail_tab.py  # Pull Request discussion & 40px avatar header
@@ -1746,9 +1782,11 @@ wrench/
 │   │   ├── test_interactive_rebase.py # VP-2 interactive rebase core & helper tests
 │   │   ├── test_sparse_checkout.py     # Cone sparse-checkout, partial clone & sanitizer tests
 │   │   └── test_worktrees.py          # VP-3 worktrees core operations tests
-│   ├── integration/                    # Adapter integration suites (github, gitlab, forgejo, bitbucket)
+│   ├── integration/                    # Adapter integration suites (github, gitlab, forgejo, bitbucket) + test_audit_regressions.py (real git/registry/DB)
 │   ├── unit/                           # Core, storage, credentials, forge & theme/widget unit tests
 │   │   ├── test_no_shortcuts_guard.py  # AST security & anti-hallucination guard
+│   │   ├── test_subprocess_gateway_guard.py # F-10: process spawning limited to an allowlist
+│   │   ├── test_silent_broad_except_ratchet.py # F-09: no silent broad except handlers (baseline empty)
 │   │   ├── test_settings_registry.py   # SettingsRegistry unit tests
 │   │   ├── test_lfs_ops.py             # Git LFS ops unit tests
 │   │   ├── test_submodules.py          # Submodule operations unit tests

@@ -1,5 +1,6 @@
 """FR-5.5: Bitbucket Cloud adapter."""
 
+import logging
 from typing import Any
 
 import httpx
@@ -18,6 +19,8 @@ from wrench.forge.models import (
     Issue,
     PullRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _extract_avatar_url(data: dict[str, Any] | None) -> str | None:
@@ -178,7 +181,8 @@ class BitbucketAdapter(ForgeAdapter):
                 url=first.get("url"),
                 description=first.get("description") or f"Build: {state}",
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Bitbucket CI status lookup failed: %s", exc)
             return CIStatus(state="unknown", url=None, description=None)
 
     def list_issues(self, owner: str, repo: str, state: str = "open") -> list[Issue]:
@@ -272,7 +276,8 @@ class BitbucketAdapter(ForgeAdapter):
         try:
             resp = self._request("GET", "/user")
             return _extract_avatar_url(resp.json())
-        except Exception:
+        except Exception as exc:
+            logger.debug("Bitbucket avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------

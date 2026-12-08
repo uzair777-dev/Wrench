@@ -8,7 +8,8 @@ complete thread safety with GUI widgets without secondary Qt event loops or Shib
 import logging
 import threading
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot

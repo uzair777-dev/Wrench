@@ -79,7 +79,8 @@ def garbage_collect_snapshots(repo_path: Path | str, conn: sqlite3.Connection) -
         import pygit2
 
         pygit_repo = pygit2.Repository(str(git_dir))
-    except Exception:
+    except Exception as exc:
+        logger.debug("Snapshot GC skipped, cannot open %s: %s", git_dir, exc)
         return 0
 
     pruned = 0

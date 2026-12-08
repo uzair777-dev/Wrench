@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 import shutil
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Generator
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ class WorkspaceTransaction:
 def workspace_transaction(
     repo_path: Path | str,
     name: str = "operation",
-) -> Generator[WorkspaceTransaction, None, None]:
+) -> Generator[WorkspaceTransaction]:
     """Context manager for atomic workspace operations with automatic cleanup."""
     tx = WorkspaceTransaction(repo_path, name=name)
     try:

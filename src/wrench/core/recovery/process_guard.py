@@ -32,7 +32,8 @@ def is_pid_alive(pid: int) -> bool:
     except PermissionError:
         # Process exists but owned by another user
         return True
-    except Exception:
+    except Exception as exc:
+        logger.debug("PID liveness check failed: %s", exc)
         return False
 
 

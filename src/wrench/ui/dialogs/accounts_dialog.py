@@ -35,17 +35,17 @@ from wrench import credentials
 from wrench.forge.capability import ForgeAdapter
 from wrench.forge.exceptions import ForgeAuthenticationError, ForgeError
 from wrench.forge.models import ForgeAccount
-from wrench.forge.oauth.github_device_flow import (
-    GITHUB_CLIENT_ID,
-    DeviceFlowCodes,
-    poll_for_token,
-    request_device_code,
-)
 from wrench.forge.registry import get_adapter_class
 from wrench.storage import db, forge_accounts, settings
 from wrench.ui.forge_panel.info_popover import InfoButton
 from wrench.ui.widgets.avatar import get_avatar_loader
 from wrench.ui.workers import run_in_background
+lazy from wrench.forge.oauth.github_device_flow import (
+    GITHUB_CLIENT_ID,
+    DeviceFlowCodes,
+    poll_for_token,
+    request_device_code,
+)
 
 logger = logging.getLogger(__name__)
 

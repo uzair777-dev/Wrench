@@ -186,7 +186,7 @@ def lfs_status(repo) -> list[LfsFileStatus]:
         if file_path.exists() and file_path.is_file():
             try:
                 # Read up to first 1024 bytes for pointer detection
-                with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+                with open(file_path, encoding="utf-8", errors="replace") as f:
                     sample = f.read(1024)
                 if is_lfs_pointer(sample):
                     is_ptr = True

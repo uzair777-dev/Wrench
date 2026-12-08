@@ -7,7 +7,7 @@ referenced by refs/wrench/snapshots/{id} without modifying the active working tr
 import logging
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from wrench.storage import repo_registry as storage_repo_registry
 from wrench.storage import snapshots as storage_snapshots
@@ -118,7 +118,7 @@ def take_snapshot(
         commit_oid = str(r.head.target)
 
     is_manual = trigger_type == "manual"
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     resolved_repo_id = _resolve_repo_id(repo, conn, repo_id)
 
     if conn is not None and resolved_repo_id is not None:

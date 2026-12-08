@@ -1,7 +1,7 @@
 """Git reflog operations (read reflog, restore to reflog entry, branch from reflog)."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import exceptions, read_ops, snapshots
 from .models import ReflogEntry
@@ -29,7 +29,7 @@ def list_reflog(repo, ref: str = "HEAD", limit: int = 100) -> list[ReflogEntry]:
             for entry in ref_obj.log():
                 timestamp = datetime.fromtimestamp(
                     entry.committer.time,
-                    tz=timezone.utc,
+                    tz=UTC,
                 ).isoformat()
                 entries.append(
                     ReflogEntry(

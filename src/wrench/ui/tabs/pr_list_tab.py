@@ -465,7 +465,8 @@ class PRListTab(QWidget):
                 if not repo_handle.pygit2_repo.head_is_unborn
                 else "main"
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not list branches, defaulting to main: %s", exc)
             branches = ["main"]
             current = "main"
 

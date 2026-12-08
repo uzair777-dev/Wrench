@@ -1,5 +1,6 @@
 """FR-5.3: GitLab adapter."""
 
+import logging
 from typing import Any
 from urllib.parse import quote
 
@@ -22,6 +23,8 @@ from wrench.forge.models import (
     PullRequest,
     ReactionSummary,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class GitLabAdapter(ForgeAdapter):
@@ -183,7 +186,8 @@ class GitLabAdapter(ForgeAdapter):
                 url=pipe.get("web_url"),
                 description=f"Pipeline #{pipe.get('id')}: {raw_status}",
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("GitLab CI status lookup failed: %s", exc)
             return CIStatus(state="unknown", url=None, description=None)
 
     def list_issues(self, owner: str, repo: str, state: str = "open") -> list[Issue]:
@@ -266,7 +270,8 @@ class GitLabAdapter(ForgeAdapter):
             resp = self._request("GET", "/user")
             data = resp.json()
             return data.get("avatar_url")
-        except Exception:
+        except Exception as exc:
+            logger.debug("GitLab avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------

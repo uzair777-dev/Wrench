@@ -273,7 +273,8 @@ class GitHubAdapter(ForgeAdapter):
         try:
             resp = self._request("GET", "/user/emails")
             data = resp.json()
-        except Exception:
+        except Exception as exc:
+            logger.debug("GitHub /user/emails lookup failed: %s", exc)
             return None
 
         # Prefer primary + verified
@@ -292,7 +293,8 @@ class GitHubAdapter(ForgeAdapter):
             resp = self._request("GET", "/user")
             data = resp.json()
             return data.get("avatar_url")
-        except Exception:
+        except Exception as exc:
+            logger.debug("GitHub avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------

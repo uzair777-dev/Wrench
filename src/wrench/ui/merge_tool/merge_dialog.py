@@ -92,7 +92,8 @@ class MergeDialog(QDialog):
         if target_file.exists():
             try:
                 self.worktree_content = target_file.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except Exception as exc:
+                logger.debug("Could not read worktree file %s: %s", target_file, exc)
                 self.worktree_content = ""
         else:
             self.worktree_content = ""

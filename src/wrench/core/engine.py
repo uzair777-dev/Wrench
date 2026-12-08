@@ -18,20 +18,20 @@ from .exceptions import (
     RemoteExistsError,
     RemoteNotFoundError,
     StaleLockDetectedError,  # noqa: F401
-    WrenchGitError,
+    WrenchGitError,  # noqa: F401
     WrenchRepoNotFoundError,
 )
 from .models import (
     BranchSyncStatus,
-    BundleInfo,
+    BundleInfo,  # noqa: F401
     CommitGraphStats,
     ConflictPredictionResult,  # noqa: F401
     ConversationThread,  # noqa: F401
     DiffLoadPayload,  # noqa: F401
     ForgeComment,  # noqa: F401
     ForgeTimelineEvent,  # noqa: F401
-    LfsFileStatus,
-    LFSLock,
+    LfsFileStatus,  # noqa: F401
+    LFSLock,  # noqa: F401
     LogPage,
     MentionCandidate,  # noqa: F401
     OpLogEntry,  # noqa: F401
@@ -303,33 +303,33 @@ from . import (  # noqa: E402
     write_ops,
 )
 from .bundles import (  # noqa: E402
-    create_bundle,
-    get_bundle_info,
-    unbundle,
-    verify_bundle,
+    create_bundle,  # noqa: F401
+    get_bundle_info,  # noqa: F401
+    unbundle,  # noqa: F401
+    verify_bundle,  # noqa: F401
 )
 from .discovery import discover_repos  # noqa: E402, F401
 from .lfs_ops import (  # noqa: E402
-    is_lfs_installed,
-    is_lfs_pointer,
+    is_lfs_installed,  # noqa: F401
+    is_lfs_pointer,  # noqa: F401
     lfs_available,
-    lfs_files,
-    lfs_lock,
-    lfs_locks,
-    lfs_pull,
-    lfs_push,
-    lfs_status,
-    lfs_track,
-    lfs_unlock,
-    lfs_untrack,
-    parse_lfs_pointer,
+    lfs_files,  # noqa: F401
+    lfs_lock,  # noqa: F401
+    lfs_locks,  # noqa: F401
+    lfs_pull,  # noqa: F401
+    lfs_push,  # noqa: F401
+    lfs_status,  # noqa: F401
+    lfs_track,  # noqa: F401
+    lfs_unlock,  # noqa: F401
+    lfs_untrack,  # noqa: F401
+    parse_lfs_pointer,  # noqa: F401
 )
 from .paths import resolve_git_dir  # noqa: E402, F401
 from .read_ops import iter_commits as _read_iter_commits  # noqa: E402
 from .reflog_ops import (  # noqa: E402
-    create_branch_from_reflog,
-    list_reflog,
-    reset_to_reflog_entry,
+    create_branch_from_reflog,  # noqa: F401
+    list_reflog,  # noqa: F401
+    reset_to_reflog_entry,  # noqa: F401
 )
 from .security_sanitizer import (  # noqa: E402, F401
     redact_secrets,
@@ -337,12 +337,12 @@ from .security_sanitizer import (  # noqa: E402, F401
     validate_git_ref,
 )
 from .submodules import (  # noqa: E402
-    add_submodule,
-    init_submodule,
-    list_submodules,
-    submodule_status,
-    sync_submodules,
-    update_submodules,
+    add_submodule,  # noqa: F401
+    init_submodule,  # noqa: F401
+    list_submodules,  # noqa: F401
+    submodule_status,  # noqa: F401
+    sync_submodules,  # noqa: F401
+    update_submodules,  # noqa: F401
 )
 
 
@@ -1003,7 +1003,8 @@ def list_remotes(
 
             conn = db.get_connection()
             should_close = True
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not open DB connection (continuing without it): %s", exc)
             conn = None
 
     try:
@@ -1077,7 +1078,8 @@ def _probe_reachability(
 
             conn = db.get_connection()
             should_close = True
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not open DB connection, skipping: %s", exc)
             return
 
     try:
@@ -1110,7 +1112,8 @@ def probe_remotes_async(
     repo_path = Path(repo.path)
     try:
         snapshot_remotes: list[str] | None = [r.name for r in repo.pygit2_repo.remotes]
-    except Exception:
+    except Exception as exc:
+        logger.debug("Could not list remotes for snapshot: %s", exc)
         snapshot_remotes = None
     skip_if_fetching = on_complete is None
 
@@ -1269,7 +1272,8 @@ def get_git_config(
             val = proc.stdout.strip()
             return val if val else None
         return None
-    except Exception:
+    except Exception as exc:
+        logger.debug("git config lookup failed: %s", exc)
         return None
 
 
@@ -1367,7 +1371,8 @@ def scan_unpushed_large_blobs(
             head_commit = pygit_repo.revparse_single(target)
             if head_commit:
                 break
-        except Exception:
+        except Exception as exc:
+            logger.debug("revparse of %r failed: %s", target, exc)
             continue
 
     if not head_commit:
@@ -1410,7 +1415,8 @@ def scan_unpushed_large_blobs(
             else:
                 try:
                     diff = commit.tree.diff_to_tree()
-                except Exception:
+                except Exception as exc:
+                    logger.debug("diff_to_tree failed: %s", exc)
                     diff = None
             if diff:
                 for delta in diff.deltas:
@@ -1421,7 +1427,28 @@ def scan_unpushed_large_blobs(
     return sorted(found_blobs.items(), key=lambda x: x[1], reverse=True)
 
 
-class GitEngine:
+from .engine_bundles_reflog import _BundleReflogMixin  # noqa: E402
+from .engine_lfs import _LfsMixin  # noqa: E402
+from .engine_maintenance import _MaintenanceMixin  # noqa: E402
+from .engine_rebase import _RebaseMixin  # noqa: E402
+from .engine_signing import _SigningMixin  # noqa: E402
+from .engine_sparse import _SparseMixin  # noqa: E402
+from .engine_submodules import _SubmoduleMixin  # noqa: E402
+from .engine_undo import _UndoMixin  # noqa: E402
+from .engine_worktrees import _WorktreeMixin  # noqa: E402
+
+
+class GitEngine(
+    _LfsMixin,
+    _SubmoduleMixin,
+    _BundleReflogMixin,
+    _SparseMixin,
+    _MaintenanceMixin,
+    _WorktreeMixin,
+    _UndoMixin,
+    _RebaseMixin,
+    _SigningMixin,
+):
     """Facade class providing unified access to core Git, LFS, Submodule, and Bundle operations."""
 
     def __init__(self, repo: RepoHandle | None = None, settings: Any = None) -> None:
@@ -1656,329 +1683,6 @@ class GitEngine:
             raise ValueError("No repository provided")
         return list_remotes(target)
 
-    # Git LFS
-    @staticmethod
-    def is_lfs_installed() -> bool:
-        return is_lfs_installed()
-
-    @staticmethod
-    def lfs_available() -> bool:
-        return lfs_available()
-
-    @staticmethod
-    def is_lfs_pointer(content: str) -> bool:
-        return is_lfs_pointer(content)
-
-    @staticmethod
-    def parse_lfs_pointer(content: str) -> tuple[str, str] | None:
-        return parse_lfs_pointer(content)
-
-    def lfs_files(self, paths: list[str], repo: RepoHandle | None = None) -> set[str]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return lfs_files(target, paths)
-
-    def lfs_track(self, pattern: str, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        lfs_track(target, pattern)
-
-    def lfs_untrack(self, pattern: str, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        lfs_untrack(target, pattern)
-
-    def lfs_pull(self, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        lfs_pull(target)
-
-    def lfs_push(
-        self,
-        remote: str = "origin",
-        branch: str | None = None,
-        repo: RepoHandle | None = None,
-    ) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        lfs_push(target, remote=remote, branch=branch)
-
-    def lfs_status(self, repo: RepoHandle | None = None) -> list[LfsFileStatus]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("lfs.enabled", str(target.path)):
-            return []
-        return lfs_status(target)
-
-    def lfs_locks(self, repo: RepoHandle | None = None) -> list[LFSLock]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("lfs.enabled", str(target.path)):
-            return []
-        return lfs_locks(target)
-
-    def lfs_lock(self, path: str, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        lfs_lock(target, path)
-
-    def lfs_unlock(self, path: str, force: bool = False, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        lfs_unlock(target, path, force=force)
-
-    # Submodules
-    def list_submodules(self, repo: RepoHandle | None = None) -> list[Submodule]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("submodules.enabled", str(target.path)):
-            return []
-        return list_submodules(target)
-
-    def submodule_status(self, path: str, repo: RepoHandle | None = None) -> SubmoduleStatus:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return submodule_status(target, path)
-
-    def init_submodule(self, path: str | None = None, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        init_submodule(target, path=path)
-
-    def update_submodules(
-        self,
-        path: str | None = None,
-        recursive: bool = True,
-        repo: RepoHandle | None = None,
-    ) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        update_submodules(target, path=path, recursive=recursive)
-
-    def sync_submodules(self, path: str | None = None, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        sync_submodules(target, path=path)
-
-    def add_submodule(self, url: str, path: str, repo: RepoHandle | None = None) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        add_submodule(target, url, path)
-
-    # Git Bundles
-    def create_bundle(
-        self,
-        output_path: Path | str,
-        revs: list[str] | None = None,
-        repo: RepoHandle | None = None,
-    ) -> Path:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return create_bundle(target, output_path, revs=revs)
-
-    @staticmethod
-    def verify_bundle(bundle_path: Path | str, repo: RepoHandle | None = None) -> bool:
-        return verify_bundle(bundle_path, repo=repo)
-
-    def unbundle(self, bundle_path: Path | str, repo: RepoHandle | None = None) -> list[str]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return unbundle(target, bundle_path)
-
-    @staticmethod
-    def get_bundle_info(bundle_path: Path | str, repo: RepoHandle | None = None) -> BundleInfo:
-        return get_bundle_info(bundle_path, repo=repo)
-
-    # Reflog
-    def list_reflog(
-        self,
-        ref: str = "HEAD",
-        limit: int = 100,
-        repo: RepoHandle | None = None,
-    ) -> list[ReflogEntry]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return list_reflog(target, ref=ref, limit=limit)
-
-    def reset_to_reflog_entry(
-        self,
-        sha: str,
-        mode: str = "hard",
-        repo: RepoHandle | None = None,
-    ) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        reset_to_reflog_entry(target, sha, mode=mode)
-
-    def create_branch_from_reflog(
-        self,
-        branch_name: str,
-        sha: str,
-        repo: RepoHandle | None = None,
-    ) -> None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        create_branch_from_reflog(target, branch_name, sha)
-
-    # Monorepo Sparse-Checkout & Commit-Graph Maintenance (VP-16)
-    @staticmethod
-    def is_unborn_repo(repo_path: Path | str) -> bool:
-        return is_unborn_repo(repo_path)
-
-    @staticmethod
-    def refresh_repo_handle(repo: RepoHandle | None) -> None:
-        refresh_repo_handle(repo)
-
-    @staticmethod
-    def get_repo_refs_signature(
-        repo: RepoHandle,
-    ) -> tuple[str, bool, bool, str, str, str] | None:
-        return get_repo_refs_signature(repo)
-
-    @staticmethod
-    def is_sparse_checkout_enabled(repo_path: Path | str) -> bool:
-        return is_sparse_checkout_enabled(repo_path)
-
-    @staticmethod
-    def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState:
-        return get_sparse_checkout_state(repo_path)
-
-    @staticmethod
-    def init_sparse_checkout(repo_path: Path | str, cone: bool = True) -> None:
-        init_sparse_checkout(repo_path, cone=cone)
-
-    @staticmethod
-    def list_sparse_directories(repo_path: Path | str) -> list[str]:
-        return list_sparse_directories(repo_path)
-
-    @staticmethod
-    def set_sparse_directories(
-        repo_path: Path | str,
-        dirs: list[str],
-        *,
-        cone: bool = True,
-        warnings_out: list[str] | None = None,
-    ) -> None:
-        set_sparse_directories(repo_path, dirs, cone=cone, warnings_out=warnings_out)
-
-    @staticmethod
-    def disable_sparse_checkout(
-        repo_path: Path | str,
-        *,
-        warnings_out: list[str] | None = None,
-    ) -> None:
-        disable_sparse_checkout(repo_path, warnings_out=warnings_out)
-
-    @staticmethod
-    def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]:
-        return list_head_top_directories(repo_path, max_depth=max_depth)
-
-    @staticmethod
-    def list_tree_subdirectories(
-        repo_path: Path | str,
-        parent_rel_path: str = "",
-    ) -> list[TreeDirectoryEntry]:
-        return list_tree_subdirectories(repo_path, parent_rel_path=parent_rel_path)
-
-    @staticmethod
-    def write_commit_graph(
-        repo_path: Path | str,
-        *,
-        reachable: bool = True,
-        changed_paths: bool = True,
-        timeout: int = 120,
-    ) -> CommitGraphStats:
-        return write_commit_graph(
-            repo_path,
-            reachable=reachable,
-            changed_paths=changed_paths,
-            timeout=timeout,
-        )
-
-    def maybe_write_commit_graph(
-        self,
-        repo_path: Path | str | None = None,
-        *,
-        settings_registry: Any = None,
-    ) -> CommitGraphStats:
-        target_path = (
-            Path(repo_path) if repo_path is not None else (self.repo.path if self.repo else None)
-        )
-        if target_path is None:
-            raise ValueError("No repository provided")
-        return maybe_write_commit_graph(
-            target_path,
-            settings_registry=settings_registry or self._settings,
-        )
-
-    def list_commits_for_interactive_rebase(
-        self,
-        base_oid: str,
-        repo: RepoHandle | None = None,
-        *,
-        limit: int = 1000,
-    ) -> list[RebaseTodoEntry]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("rebase.interactive_ui.enabled", str(target.path)):
-            return []
-        return list_commits_for_interactive_rebase(target, base_oid, limit=limit)
-
-    def interactive_rebase(
-        self,
-        base_oid: str,
-        entries: list[RebaseTodoEntry],
-        repo: RepoHandle | None = None,
-        *,
-        autostash: bool | None = None,
-        autosquash: bool | None = None,
-        conn: sqlite3.Connection | None = None,
-    ) -> RebaseResult:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        repo_str = str(target.path)
-        if not self.is_feature_enabled("rebase.interactive_ui.enabled", repo_str):
-            raise WrenchGitError(
-                "Visual Interactive Rebase is disabled in Settings (rebase.interactive_ui.enabled)."
-            )
-        reg = self.get_settings()
-        eff_autostash = (
-            reg.get_bool("rebase.autostash", repo_str) if autostash is None else bool(autostash)
-        )
-        eff_autosquash = (
-            reg.get_bool("rebase.autosquash", repo_str) if autosquash is None else bool(autosquash)
-        )
-        return interactive_rebase(
-            target,
-            base_oid,
-            entries,
-            autostash=eff_autostash,
-            autosquash=eff_autosquash,
-            conn=conn,
-        )
-
     def get_branch_sync_status(
         self, repo: RepoHandle | Path | str | None = None, branch_name: str | None = None
     ) -> BranchSyncStatus:
@@ -2005,16 +1709,6 @@ class GitEngine:
         )
         return read_ops.get_ref_sidebar_tree(target, use_cache=use_cache)
 
-    @staticmethod
-    def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None:
-        """Invalidate cached ref metadata for one repository or all repositories."""
-        read_ops.invalidate_ref_metadata_cache(repo_path)
-
-    @staticmethod
-    def get_ref_metadata_cache_stats() -> RefCacheStats:
-        """Return ref metadata cache diagnostic counters."""
-        return read_ops.get_ref_metadata_cache_stats()
-
     def get_commit(self, sha: str, repo: RepoHandle | Path | str | None = None) -> Commit | None:
         """Return Commit model for sha or None."""
         target = repo or self.repo
@@ -2030,278 +1724,6 @@ class GitEngine:
         if target is None:
             return None
         return read_ops.get_commit_details(target, sha)
-
-    def list_worktrees(self, repo: RepoHandle | Path | str | None = None) -> list[WorktreeInfo]:
-        """List active worktrees for the repository (VP-3, FR-1.13)."""
-        target = repo or self.repo
-        if target is None:
-            return []
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        if not self.is_feature_enabled("worktrees.enabled", str(repo_path)):
-            return []
-        return worktrees.list_worktrees(repo_path)
-
-    def format_worktree_path(
-        self,
-        branch_name: str,
-        template: str | None = None,
-        repo: RepoHandle | Path | str | None = None,
-    ) -> Path:
-        """Resolve destination worktree directory from template (VP-3, FR-1.17)."""
-        target = repo or self.repo
-        if target is None:
-            raise ValueError("No repository provided")
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        tmpl = (
-            template
-            or self.get_settings().get_str("worktrees.path_template", str(repo_path))
-            or "../{repo_name}-{branch_slug}"
-        )
-        return worktrees.format_worktree_path(repo_path, branch_name, tmpl)
-
-    def add_worktree(
-        self,
-        target_path: Path | str,
-        branch: str | None = None,
-        *,
-        branch_name: str | None = None,
-        create_branch: bool = False,
-        new_branch: bool = False,
-        commit: str | None = None,
-        repo: RepoHandle | Path | str | None = None,
-    ) -> WorktreeInfo:
-        """Add a linked worktree (VP-3, FR-1.13)."""
-        target = repo or self.repo
-        if target is None:
-            raise ValueError("No repository provided")
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        if not self.is_feature_enabled("worktrees.enabled", str(repo_path)):
-            raise WrenchGitError("Worktrees feature is disabled in Settings (worktrees.enabled).")
-        eff_branch = branch or branch_name or ""
-        eff_create = create_branch or new_branch
-        return worktrees.add_worktree(
-            repo_path,
-            target_path,
-            eff_branch,
-            create_branch=eff_create,
-            commit=commit,
-        )
-
-    def lock_worktree(
-        self,
-        worktree_path: Path | str,
-        reason: str = "",
-        repo: RepoHandle | Path | str | None = None,
-    ) -> None:
-        """Lock a worktree (VP-3, FR-1.13)."""
-        target = repo or self.repo
-        if target is None:
-            raise ValueError("No repository provided")
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        worktrees.lock_worktree(repo_path, worktree_path, reason=reason)
-
-    def unlock_worktree(
-        self,
-        worktree_path: Path | str,
-        repo: RepoHandle | Path | str | None = None,
-    ) -> None:
-        """Unlock a worktree (VP-3, FR-1.13)."""
-        target = repo or self.repo
-        if target is None:
-            raise ValueError("No repository provided")
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        worktrees.unlock_worktree(repo_path, worktree_path)
-
-    def remove_worktree(
-        self,
-        worktree_path: Path | str,
-        *,
-        force: bool = False,
-        repo: RepoHandle | Path | str | None = None,
-    ) -> None:
-        """Remove a worktree (VP-3, FR-1.13)."""
-        target = repo or self.repo
-        if target is None:
-            raise ValueError("No repository provided")
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        worktrees.remove_worktree(repo_path, worktree_path, force=force)
-
-    def prune_worktrees(self, repo: RepoHandle | Path | str | None = None) -> None:
-        """Prune stale worktree references (VP-3, FR-1.13)."""
-        target = repo or self.repo
-        if target is None:
-            raise ValueError("No repository provided")
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        worktrees.prune_worktrees(repo_path)
-
-    def cross_worktree_cherry_pick(
-        self,
-        target_worktree_path: Path | str,
-        commit_oid: str,
-        repo: RepoHandle | Path | str | None = None,
-    ) -> None:
-        """Cherry-pick a commit into another worktree (VP-3, FR-1.17)."""
-        target = repo or self.repo
-        repo_path = (
-            str(target.path if isinstance(target, RepoHandle) else target) if target else None
-        )
-        if repo_path and not self.is_feature_enabled(
-            "worktrees.cross_cherry_pick.enabled", repo_path
-        ):
-            raise WrenchGitError("Cross-worktree cherry-pick is disabled in Settings.")
-        worktrees.cross_worktree_cherry_pick(target_worktree_path, commit_oid)
-
-    def verify_commit_signatures(
-        self,
-        commit_oids: list[str],
-        repo: RepoHandle | Path | str | None = None,
-    ) -> dict[str, SignatureStatus]:
-        """Batch verify commit/tag signatures (VP-18, FR-2.9, FR-2.10)."""
-        target = repo or self.repo
-        if not target:
-            return {}
-        repo_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        return signing_ops.verify_commit_signatures_batch(repo_path, commit_oids)
-
-    def list_signing_keys(self) -> list[SigningKey]:
-        """List local GPG, SSH, or X.509 keys for commit signing (FR-2.9)."""
-        return signing_ops.list_available_signing_keys()
-
-    def run_terminal_command(
-        self, subcommand_args: list[str] | str, repo: RepoHandle | Path | str | None = None
-    ) -> tuple[int, str, str, float]:
-        """Execute non-interactive git CLI command safely under SEC-1..7."""
-        target = repo or self.repo
-        if target is None:
-            return (-1, "", "No active repository", 0.0)
-        target_path = target.path if isinstance(target, RepoHandle) else Path(target)
-        return run_git_terminal_command(target_path, subcommand_args)
-
-    def run_git_terminal_command(
-        self, subcommand_args: list[str] | str, repo: RepoHandle | Path | str | None = None
-    ) -> tuple[int, str, str, float]:
-        """Alias for run_terminal_command."""
-        return self.run_terminal_command(subcommand_args, repo)
-
-    # True Undo Commit Engine (VP-1 Step 3, FR-2.13)
-    def inspect_head_for_undo(
-        self,
-        repo: RepoHandle | None = None,
-    ) -> UndoCommitInspection | None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("commit.undo_button.enabled", str(target.path)):
-            return None
-        return inspect_head_for_undo(target)
-
-    def undo_last_commit(
-        self,
-        *,
-        strategy: str = "auto",
-        pre_amend_oid: str | None = None,
-        repo: RepoHandle | None = None,
-        conn: sqlite3.Connection | None = None,
-    ) -> UndoCommitResult:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("commit.undo_button.enabled", str(target.path)):
-            raise WrenchGitError("Undo Last Commit is disabled in Settings.")
-        return undo_last_commit(
-            target,
-            strategy=strategy,
-            pre_amend_oid=pre_amend_oid,
-            conn=conn,
-        )
-
-    # Op-Log Time Machine & Conflict Prediction (VP-11 Step 3 / OPT-10, FR-3.11, FR-8.15)
-    def list_op_log_entries(
-        self,
-        conn: sqlite3.Connection,
-        limit: int = 50,
-        repo: RepoHandle | Path | str | None = None,
-    ) -> list[OpLogEntry]:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        repo_path = str(target.path if isinstance(target, RepoHandle) else target)
-        if not self.is_feature_enabled("safety.op_log_undo_enabled", repo_path):
-            return []
-        return list_op_log_entries(conn, repo_path, limit=limit)
-
-    def undo_last_git_operation(
-        self,
-        conn: sqlite3.Connection,
-        repo: RepoHandle | None = None,
-        *,
-        fidelity: str | None = None,
-    ) -> OpLogEntry | None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("safety.op_log_undo_enabled", str(target.path)):
-            return None
-        return undo_last_git_operation(target, conn, fidelity=fidelity)
-
-    def redo_last_git_operation(
-        self,
-        conn: sqlite3.Connection,
-        repo: RepoHandle | None = None,
-        *,
-        fidelity: str | None = None,
-    ) -> OpLogEntry | None:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("safety.op_log_undo_enabled", str(target.path)):
-            return None
-        return redo_last_git_operation(target, conn, fidelity=fidelity)
-
-    def predict_merge_conflicts(
-        self,
-        base_ref: str,
-        target_ref: str,
-        repo: RepoHandle | None = None,
-    ) -> ConflictPredictionResult:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        if not self.is_feature_enabled("rebase.conflict_prediction_enabled", str(target.path)):
-            return ConflictPredictionResult(
-                base_ref=base_ref,
-                target_ref=target_ref,
-                clean_merge=True,
-                tree_oid=None,
-                conflicting_files=(),
-            )
-        return predict_merge_conflicts(target, base_ref, target_ref)
-
-    def get_merge_msg_path(self, repo: RepoHandle | Path | str | None = None) -> Path:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return get_merge_msg_path(target)
-
-    def checkout_pr_branch(
-        self,
-        remote_name: str,
-        pr_number: int | str,
-        local_branch_name: str,
-        *,
-        provider: str = "github",
-        repo: RepoHandle | None = None,
-    ) -> str:
-        target = repo or self.repo
-        if not target:
-            raise ValueError("No repository provided")
-        return checkout_pr_branch(
-            target,
-            remote_name,
-            pr_number,
-            local_branch_name,
-            provider=provider,
-        )
 
 
 def run_git_terminal_command(

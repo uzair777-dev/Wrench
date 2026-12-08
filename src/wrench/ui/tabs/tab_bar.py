@@ -12,8 +12,8 @@ Provides custom TabBar and TabContainer widgets supporting:
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import shiboken6
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
@@ -368,7 +368,8 @@ class TabStripWidget(QWidget):
             src_idx = int(
                 event.mimeData().data("application/x-wrench-tab-index").data().decode("utf-8")
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Tab drop payload unreadable: %s", exc)
             event.ignore()
             return
 
@@ -420,7 +421,8 @@ class TabStripWidget(QWidget):
             src_idx = int(
                 event.mimeData().data("application/x-wrench-tab-index").data().decode("utf-8")
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Tab drop payload unreadable: %s", exc)
             event.ignore()
             return
 

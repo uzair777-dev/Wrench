@@ -116,6 +116,22 @@ def main():
 
     QTimer.singleShot(150, _check_stale_locks)
 
+    # 4. Tell the user if the database was corrupt and had to be reset (audit F-17)
+    from wrench.storage.db import take_corruption_notice
+
+    corrupt_backup = take_corruption_notice()
+    if corrupt_backup is not None:
+        QTimer.singleShot(
+            300,
+            lambda: QMessageBox.warning(
+                window,
+                "Database Reset",
+                "Wrench's database was corrupt and has been reset, so your saved settings, "
+                "forge accounts and undo history were not restored.\n\n"
+                f"The damaged file was kept at:\n{corrupt_backup}",
+            ),
+        )
+
     exit_code = app.exec()
     if exit_code == RESTART_EXIT_CODE:
         try:

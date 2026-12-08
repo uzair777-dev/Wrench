@@ -1234,7 +1234,8 @@ class CommitGraphWidget(QTableView):
                 ]
                 self._remote_urls = urls
                 self._model._remote_urls = urls
-            except Exception:
+            except Exception as exc:
+                logger.debug("Could not list remote URLs: %s", exc)
                 self._remote_urls = []
                 self._model._remote_urls = []
         else:
@@ -1344,7 +1345,8 @@ class CommitGraphWidget(QTableView):
                 if reg is not None:
                     try:
                         show_wip = bool(reg.is_enabled("graph.show_wip_row", repo_str))
-                    except Exception:
+                    except Exception as exc:
+                        logger.debug("graph.show_wip_row unreadable, defaulting to on: %s", exc)
                         show_wip = True
                 else:
                     show_wip = True

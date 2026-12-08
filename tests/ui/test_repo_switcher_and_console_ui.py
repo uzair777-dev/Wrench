@@ -563,6 +563,7 @@ def test_console_drawers_block_cap_redaction_settings_dialog_and_flush_on_close(
             act_row.spin_control.setValue(190)
             term_row.flush_pending()
             act_row.flush_pending()
+            dlg.btn_apply.click()
             qapp.processEvents()
             assert reg.get_int("ui.terminal_drawer_height_px") == 240
             assert reg.get_int("ui.activity_log_height_px") == 190

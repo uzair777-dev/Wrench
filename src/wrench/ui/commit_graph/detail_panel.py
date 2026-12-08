@@ -566,7 +566,8 @@ class CommitDetailPanel(QWidget):
         try:
             thread = engine.read_commit_notes_thread(self._repo.path, self._current_commit.sha)
             count = len(thread.comments)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not read commit notes thread: %s", exc)
             count = 0
         self.discussion_btn.setText(f"💬 Discussion ({count}) ↗")
 

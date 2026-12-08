@@ -9,7 +9,7 @@ import socket
 import sys
 import tempfile
 import threading
-from typing import Callable
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ except Exception:
         while self._running:
             try:
                 conn, _ = self._server_sock.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except OSError:
                 break

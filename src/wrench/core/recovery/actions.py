@@ -7,9 +7,11 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+
+from wrench.core import write_ops
 
 from .process_guard import acquire_repo_guard, remove_lock
 
@@ -33,6 +35,10 @@ class RecoveryAction:
 
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         raise NotImplementedError
+
+    def confirmation_prompt(self, repo_path: Path | str) -> str | None:
+        """Return text the UI must get a Yes for before execute(), or None if not needed."""
+        return None
 
 
 class ReleaseStaleLockAction(RecoveryAction):
@@ -91,6 +97,19 @@ def find_project_binary(repo_path: Path | str, binary_name: str) -> Path | None:
     return Path(sys_which) if sys_which else None
 
 
+def _executables_prompt(repo_path: Path | str, names: tuple[str, ...]) -> str | None:
+    """Describe the exact project-resolved executables an action is about to run (audit F-07)."""
+    resolved = [str(b) for n in names if (b := find_project_binary(repo_path, n)) is not None]
+    if not resolved:
+        return None
+    return (
+        "This action will run the following executables resolved for this project:\n\n"
+        + "\n".join(resolved)
+        + "\n\nBinaries inside the repository (.venv, node_modules) are part of the repo's "
+        "contents. Only continue if you trust them."
+    )
+
+
 class StageHookModificationsAndRetryAction(RecoveryAction):
     action_id = "stage_hook_modifications_and_retry"
     title = "Stage Formatted Files & Complete Commit"
@@ -104,14 +123,7 @@ class StageHookModificationsAndRetryAction(RecoveryAction):
 
         # 1. Stage updated working tree files
         try:
-            subprocess.run(
-                ["git", "add", "-u"],
-                cwd=str(p),
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
+            write_ops.run_git(p, ["add", "-u"], timeout=10)
         except Exception as e:
             return ActionResult(
                 success=False,
@@ -122,23 +134,16 @@ class StageHookModificationsAndRetryAction(RecoveryAction):
         # 2. Retry the commit if message is available
         if commit_msg:
             try:
-                subprocess.run(
-                    ["git", "commit", "-m", commit_msg],
-                    cwd=str(p),
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    timeout=25,
-                )
+                write_ops.run_git(p, ["commit", "-m", commit_msg], timeout=25)
                 return ActionResult(
                     success=True,
                     message="Files re-staged and commit completed successfully!",
                 )
-            except subprocess.CalledProcessError as e:
+            except write_ops.GitCommandError as e:
                 return ActionResult(
                     success=False,
                     message="Files re-staged, but committing still failed.",
-                    error=e.stderr or e.stdout or str(e),
+                    error=getattr(e, "stderr", "") or e.stdout or str(e),
                 )
             except Exception as e:
                 return ActionResult(
@@ -158,6 +163,9 @@ class AutoFormatAndRetryAction(RecoveryAction):
     title = "Auto-Format & Retry Commit"
     description = "Runs code formatters (black, ruff format) and retries the commit."
     is_primary = True
+
+    def confirmation_prompt(self, repo_path: Path | str) -> str | None:
+        return _executables_prompt(repo_path, ("black", "ruff"))
 
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         p = Path(repo_path)
@@ -213,7 +221,7 @@ class AutoFormatAndRetryAction(RecoveryAction):
 
         # 2. Stage updated files if files were staged
         try:
-            subprocess.run(["git", "add", "-u"], cwd=str(p), check=True, timeout=10)
+            write_ops.run_git(p, ["add", "-u"], timeout=10)
         except Exception as e:
             return ActionResult(
                 success=False,
@@ -233,6 +241,9 @@ class RunPreCommitFixAction(RecoveryAction):
     title = "Run Pre-Commit Auto-Fix"
     description = "Runs pre-commit / linters with auto-fix enabled and re-stages modified files."
     is_primary = False
+
+    def confirmation_prompt(self, repo_path: Path | str) -> str | None:
+        return _executables_prompt(repo_path, ("pre-commit", "ruff"))
 
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         p = Path(repo_path)
@@ -270,14 +281,7 @@ class RunPreCommitFixAction(RecoveryAction):
 
         # 3. Stage any modifications produced by the fixes
         try:
-            subprocess.run(
-                ["git", "add", "-u"],
-                cwd=str(p),
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
+            write_ops.run_git(p, ["add", "-u"], timeout=10)
         except Exception as e:
             return ActionResult(
                 success=False,
@@ -302,12 +306,8 @@ class CommitNoVerifyAction(RecoveryAction):
         p = Path(repo_path)
         msg = (context.get("message") if context else "") or "commit without verify"
         try:
-            res = subprocess.run(
-                ["git", "commit", "--no-verify", "-m", msg],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=15,
+            res = write_ops.run_git(
+                p, ["commit", "--no-verify", "-m", msg], timeout=15, check=False
             )
             if res.returncode == 0:
                 return ActionResult(success=True, message="Commit created with --no-verify.")
@@ -340,12 +340,8 @@ class AutoStashAndRetryAction(RecoveryAction):
 
         # 1. Stash changes
         try:
-            stash_res = subprocess.run(
-                ["git", "stash", "push", "-u", "-m", stash_name],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=15,
+            stash_res = write_ops.run_git(
+                p, ["stash", "push", "-u", "-m", stash_name], timeout=15, check=False
             )
             if stash_res.returncode != 0:
                 return ActionResult(
@@ -370,13 +366,7 @@ class AutoStashAndRetryAction(RecoveryAction):
 
         # 3. Pop stash
         try:
-            pop_res = subprocess.run(
-                ["git", "stash", "pop"],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
+            pop_res = write_ops.run_git(p, ["stash", "pop"], timeout=15, check=False)
             if pop_res.returncode != 0 and not op_error:
                 return ActionResult(
                     success=True,
@@ -444,15 +434,9 @@ class AbortInterruptedOperationAction(RecoveryAction):
 
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         p = Path(repo_path)
-        cmd = ["git", "rebase", "--abort"] if self.mode == "rebase" else ["git", "merge", "--abort"]
+        cmd = ["rebase", "--abort"] if self.mode == "rebase" else ["merge", "--abort"]
         try:
-            res = subprocess.run(
-                cmd,
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
+            res = write_ops.run_git(p, cmd, timeout=15, check=False)
             if res.returncode == 0:
                 return ActionResult(
                     success=True,
@@ -484,13 +468,7 @@ class RebuildCorruptIndexAction(RecoveryAction):
             if idx_file.exists():
                 idx_file.unlink()
 
-            res = subprocess.run(
-                ["git", "read-tree", "HEAD"],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
+            res = write_ops.run_git(p, ["read-tree", "HEAD"], timeout=15, check=False)
             if res.returncode == 0:
                 return ActionResult(
                     success=True,
@@ -539,13 +517,7 @@ class PullAndRebaseAction(RecoveryAction):
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         p = Path(repo_path)
         try:
-            res = subprocess.run(
-                ["git", "pull", "--rebase"],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
+            res = write_ops.run_git(p, ["pull", "--rebase"], timeout=30, check=False)
             if res.returncode == 0:
                 return ActionResult(success=True, message="Successfully pulled and rebased.")
             return ActionResult(success=False, message="Pull rebase failed.", error=res.stderr)
@@ -562,12 +534,8 @@ class SyncSubmodulesAction(RecoveryAction):
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         p = Path(repo_path)
         try:
-            res = subprocess.run(
-                ["git", "submodule", "update", "--init", "--recursive"],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=60,
+            res = write_ops.run_git(
+                p, ["submodule", "update", "--init", "--recursive"], timeout=60, check=False
             )
             if res.returncode == 0:
                 return ActionResult(success=True, message="Submodules updated successfully.")
@@ -585,13 +553,7 @@ class PruneWorktreesAction(RecoveryAction):
     def execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult:
         p = Path(repo_path)
         try:
-            res = subprocess.run(
-                ["git", "worktree", "prune"],
-                cwd=str(p),
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
+            res = write_ops.run_git(p, ["worktree", "prune"], timeout=15, check=False)
             if res.returncode == 0:
                 return ActionResult(success=True, message="Worktrees pruned successfully.")
             return ActionResult(success=False, message="Worktree prune failed.", error=res.stderr)

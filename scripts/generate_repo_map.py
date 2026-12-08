@@ -130,7 +130,9 @@ def _summarize_module(py_file: Path) -> list[str]:
 
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
-            if node.name.startswith("_"):
+            # Private helper classes are skipped, but private *Mixin classes carry the public
+            # methods of the split GitEngine / MainWindow / ChangesTab, so they must be indexed.
+            if node.name.startswith("_") and not node.name.endswith("Mixin"):
                 continue
             bases = ", ".join(ast.unparse(b) for b in node.bases)
             base_str = f"({bases})" if bases else ""

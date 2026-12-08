@@ -239,7 +239,7 @@ def _is_watch_limit_error(exc: BaseException) -> bool:
     return "inotify" in str(exc).lower()
 
 
-_active_watchers: set["RepoWatcher"] = set()
+_active_watchers: set[RepoWatcher] = set()
 
 
 def stop_all_active_watchers() -> None:

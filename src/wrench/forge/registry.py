@@ -6,7 +6,7 @@ import threading
 from importlib.metadata import entry_points
 from urllib.parse import urlparse
 
-import httpx
+lazy import httpx
 
 from wrench.forge.capability import ForgeAdapter
 from wrench.forge.exceptions import ForgeAdapterNotFoundError, ForgeError
@@ -17,9 +17,31 @@ _ENTRY_POINT_GROUP = "wrench.forge_adapters"
 _adapter_cache: dict[str, type[ForgeAdapter]] | None = None
 
 
+_BUILTIN_ADAPTER_MODULE_PREFIX = "wrench.forge.adapters."
+
+
+def _is_builtin_entry_point(ep) -> bool:
+    """True if the entry point targets one of Wrench's own bundled adapter modules."""
+    module = str(getattr(ep, "value", "")).split(":", 1)[0].strip()
+    return module.startswith(_BUILTIN_ADAPTER_MODULE_PREFIX)
+
+
+def _third_party_plugins_allowed() -> bool:
+    """Read forge.allow_third_party_entrypoint_plugins; fail closed if unreadable."""
+    try:
+        from wrench.storage.settings_registry import get_settings_registry
+
+        return bool(get_settings_registry().get_bool("forge.allow_third_party_entrypoint_plugins"))
+    except Exception as err:
+        logger.warning("Could not read third-party plugin setting; blocking plugins: %s", err)
+        return False
+
+
 def discover_adapters() -> dict[str, type[ForgeAdapter]]:
     """Scan entry points and return {provider_id: AdapterClass}.
 
+    Built-in adapters always load. Third-party entry points are only imported when
+    ``forge.allow_third_party_entrypoint_plugins`` is enabled (audit F-05).
     Enforces loud failure if duplicate provider_id plugins are installed.
     """
     global _adapter_cache
@@ -29,7 +51,15 @@ def discover_adapters() -> dict[str, type[ForgeAdapter]]:
     adapters: dict[str, type[ForgeAdapter]] = {}
     sources: dict[str, str] = {}
 
+    allow_third_party: bool | None = None  # resolved lazily, only if a third-party ep exists
+
     for ep in entry_points(group=_ENTRY_POINT_GROUP):
+        if not _is_builtin_entry_point(ep):
+            if allow_third_party is None:
+                allow_third_party = _third_party_plugins_allowed()
+            if not allow_third_party:
+                logger.info("Skipping third-party forge plugin %r (disabled in settings)", ep.value)
+                continue
         cls = ep.load()
         pid = getattr(cls, "provider_id", None)
         if not pid:

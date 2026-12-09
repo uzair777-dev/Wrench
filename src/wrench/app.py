@@ -114,6 +114,8 @@ def main():
                 for _, _, lock_path in stale_locks:
                     lock_recovery.remove_lock(Path(lock_path).parent.parent)
 
+    # Wait just long enough after window.show() for his frame to paint cleanly first, and
+    # stagger the two checks so he isn't ambushed by stacked modal prompts at launch.
     QTimer.singleShot(150, _check_stale_locks)
 
     # 4. Tell the user if the database was corrupt and had to be reset (audit F-17)
@@ -135,6 +137,8 @@ def main():
     exit_code = app.exec()
     if exit_code == RESTART_EXIT_CODE:
         try:
+            # Close SQLite cleanly before os.execv swaps the process image out from under him;
+            # leaving WAL handles open across a restart is asking for trouble later.
             conn.close()
         except Exception as exc:
             logger.debug("Closing SQLite connection before restart failed: %s", exc)

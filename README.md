@@ -76,7 +76,7 @@
   - `SparseCheckoutDialog` (`Repository -> Sparse-Checkout Directories...`) with lazy `QThreadPool` subdirectory tree expansion and watcher `suspend()/resume()` coordination.
   - Default 5,000-line / KB `DiffView` truncation cap with non-modal warning banner and 1-click full-diff reload.
 - **Universal Preferences Center (`Ctrl+,`) & Live Propagation**:
-  - Registry-driven interface with 83 preferences across 13 categories, two-row header with `Normal` (17 essential settings) / `Advanced` (all 83 settings) tier switching, instant `< 5 ms` search filtering, per-repository overrides, 150ms debounced auto-save with close-flush, bottom-right `Apply Changes` / `Apply Changes & Restart` confirmation button, 100-entry SQLite delta undo/redo, Minimalist Local-Only preset, and instant behavior application without restarts (with prompted restart for restart-flagged settings such as `ui.theme_mode`).
+  - Registry-driven interface with 119 preferences across 13 categories, two-row header with `Normal` (17 essential settings) / `Advanced` (all 119 settings) tier switching, instant `< 5 ms` search filtering, per-repository overrides, 150ms debounced auto-save with close-flush, bottom-right `Apply Changes` / `Apply Changes & Restart` confirmation button, 100-entry SQLite delta undo/redo, Minimalist Local-Only preset, and instant behavior application without restarts (with prompted restart for restart-flagged settings such as `ui.theme_mode`).
 - **Visual Interactive Rebase (`VP-2`)**:
   - Right-click any commit in the History graph (`Interactive Rebase from Here…`) to drag-and-drop reorder commits, assign `pick` / `reword` / `edit` / `squash` / `fixup` / `drop` actions, edit reword/squash messages inline, toggle `--autostash` / `--autosquash`, inspect the live secret-redacted `CliCommandPreviewBar`, and run `git rebase -i` safely via a `0o600` `GIT_SEQUENCE_EDITOR` helper with pre-op snapshots.
 - **Operation Feedback, Activity History & About Dialog (`Phase 4.6`)**:
@@ -85,7 +85,7 @@
   - Side-by-side "Ours" (Current Branch), "Base" (Common Ancestor), and "Theirs" (Incoming Branch) conflict resolution panes.
   - Block-level conflict acceptance (Take Ours, Take Theirs, Take Both, Manual Edit) with live merged output preview and automatic index staging.
 - **Remotes & Synchronization**:
-  - Background asynchronous `Fetch` (`Ctrl+Shift+F`), `Pull` (`Ctrl+Shift+L` with `--ff-only`), and `Push` (`Ctrl+Shift+U` with `--force-with-lease`).
+  - Background asynchronous `Fetch` (`Ctrl+Shift+F`), `Pull` (`Ctrl+Shift+L` with `--ff-only`), and `Push` (`Ctrl+Shift+U` with `--force-with-lease`; a branch's first push also sets its upstream, so ahead/behind tracking works right away).
   - Modal `BusyOperationDialog` with real-time percentage progress and cooperative cancellation (`threading.Event`).
   - Remotes manager dialog with reachability probing, add, edit, and deletion workflows.
   - **Granular Push Error Protection & Recovery**: Distinguishes non-fast-forward diverged branches, missing Actions scopes (`WorkflowScopeRequiredError`), Secret Scanning blocks (`GH007` with direct unblock URLs), Protected Branch rulesets (`GH006` with guided new-branch creation and checkout), Large File quota rejections (`GH001`), Signed Commit requirements (`GH008`), and 403 Permission Denied.

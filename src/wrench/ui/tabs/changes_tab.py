@@ -770,6 +770,8 @@ class ChangesTab(
         self.select_all_cb.setVisible(True)
         self.select_all_cb.setEnabled(True)
 
+        # Past _HIGH_FILE_COUNT_THRESHOLD, ditch setItemWidget() custom rows for plain checkable
+        # QListWidgetItems or huge dirty repos lock Qt layout up solid.
         use_compact = total_files > _HIGH_FILE_COUNT_THRESHOLD
         if use_compact:
             self.large_list_notice_label.setText(
@@ -805,6 +807,8 @@ class ChangesTab(
 
         self._clear_files_list()
 
+        # Freeze repaints and selection churn across bulk inserts or 5,000 rows trigger 5,000
+        # diff reloads one by one.
         self._populating_files = True
         self.files_list.setUpdatesEnabled(False)
         try:

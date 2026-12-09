@@ -138,6 +138,8 @@ class SettingsRegistry(QObject):
                 v = row[1] if isinstance(row, tuple) else row["value"]
 
                 # Never import session/geometry JSON blobs into global_settings (BOOL collision)
+                # FUUUUCKKKKK why does ui.session_state double as a BOOL and a layout JSON key?!
+                # Without skipping '{', migration writes False to global_settings and kills restore.
                 if k in _SESSION_BLOB_KEYS or (isinstance(v, str) and v.lstrip().startswith("{")):
                     continue
 
@@ -267,6 +269,7 @@ class SettingsRegistry(QObject):
     def get(self, key: str, repo_path: str | None = None) -> Any:
         """Retrieve setting value. Checks repo override first, then global, then spec default."""
         cache_key = (repo_path, key)
+        # O(1) cache fast-path so UI/watcher reads don't touch _db_lock or stall his frames.
         if cache_key in self._effective_cache:
             return self._effective_cache[cache_key]
 
@@ -431,6 +434,7 @@ class SettingsRegistry(QObject):
             return bool(value)
 
         if spec.setting_type == SettingType.INT:
+            # Reject bool explicitly because Python's `isinstance(True, int)` is a cruel joke.
             if isinstance(value, bool) or value is None:
                 return spec.default
             try:
@@ -531,6 +535,7 @@ class SettingsRegistry(QObject):
 
             # Apply old value back to storage
             if repo_path:
+                # Delete the override row on None instead of leaving JSON null to break fallback.
                 if old_val is None:
                     conn.execute(
                         "DELETE FROM repo_settings_overrides WHERE repo_path = ? AND key = ?",

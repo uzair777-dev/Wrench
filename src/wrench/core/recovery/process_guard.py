@@ -31,6 +31,7 @@ def is_pid_alive(pid: int) -> bool:
         return False
     except PermissionError:
         # Process exists but owned by another user
+        # Never treat EPERM as dead, or Wrench would tear away another user's live lock.
         return True
     except Exception as exc:
         logger.debug("PID liveness check failed: %s", exc)
@@ -187,6 +188,8 @@ def acquire_repo_guard(
         is_alive = is_pid_alive(pid) if pid is not None else False
 
         # If process is actively alive or lock is very fresh (< STALE_THRESHOLD_SECONDS)
+        # Git omits PIDs from lock files, so anything fresher than 5s might still be his
+        # active command — wait patiently before ever branding a fresh lock as stale.
         if is_alive or (age < STALE_THRESHOLD_SECONDS and pid is None):
             remaining = deadline - time.time()
             if remaining > 0:

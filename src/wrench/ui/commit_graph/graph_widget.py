@@ -631,6 +631,8 @@ _graph_worker_dispatcher: _GraphWorkerDispatcher | None = None
 
 def _get_graph_dispatcher() -> _GraphWorkerDispatcher:
     global _graph_worker_dispatcher
+    # One app-parented dispatcher plus weakref widgets means closing a tab never leaves a
+    # QThreadPool runnable emitting into a CommitGraphWidget that Qt already tore down.
     if _graph_worker_dispatcher is None or not shiboken6.isValid(_graph_worker_dispatcher):
         _graph_worker_dispatcher = _GraphWorkerDispatcher(parent=QCoreApplication.instance())
     return _graph_worker_dispatcher
@@ -670,6 +672,8 @@ class _GraphPageWorker(QRunnable):
         if self._widget_ref() is None:
             return
         try:
+            # DO NOT share the UI thread's pygit2.Repository inside QThreadPool workers or
+            # libgit2 blows up at the worst possible moment.
             worker_repo = RepoHandle(self._repo_path)
             page = engine.get_log_page(
                 worker_repo,
@@ -723,6 +727,7 @@ class _GraphSearchWorker(QRunnable):
         if self._widget_ref() is None:
             return
         try:
+            # Fresh RepoHandle here too — keep libgit2's C pointers off shared worker threads.
             worker_repo = RepoHandle(self._repo_path)
             page = engine.get_log_page(
                 worker_repo,

@@ -50,6 +50,7 @@ def _parse_progress(line: str) -> tuple[int, str] | None:
     Percent is a real fraction — never estimated, never faked.
     """
     s = line.strip()
+    # Sideband progress arrives wrapped in "remote: " — strip it before parsing percentages.
     if s.startswith("remote:"):
         s = s[len("remote:") :].strip()
 
@@ -87,6 +88,8 @@ def _classify_git_error(
     is_pull = "pull" in args
 
     # --- Push-specific classification (order matters: specific before generic) ---
+    # i hate you github — every GH00x rejection ALSO prints "[remote rejected]", so specific
+    # server/RPC checks MUST run before the generic "rejected" catch-all at step 8.
 
     # 1. GitHub Actions Workflow scope required
     if is_push and (
@@ -223,6 +226,8 @@ def _classify_git_error(
         if curl_match:
             curl_code = int(curl_match.group(1))
 
+        # curl 22 just means "HTTP >= 400", NOT a timeout — only treat it as one when
+        # 408/504/524 actually shows up in stderr instead of blaming slow networks for 403s.
         is_timeout_err = (
             status_code in (408, 504, 524)
             or (curl_code == 28)
@@ -267,6 +272,8 @@ def _classify_git_error(
         return MergeRequiredError(args, returncode, stderr)
 
     # --- General auth/network classification (applies to all git commands) ---
+    # Catch 401/403 before prompt-disabled errors so permission denials don't lie to him and
+    # blame missing local credentials when the server actually shut the door.
     parsed_host = _host_of(remote_url) if remote_url else None
     if not parsed_host and stderr:
         m = re.search(r"https?://([^/:\s']+)", stderr)

@@ -49,6 +49,8 @@ def add_account(
 ) -> int:
     """Two-step account insertion with rollback protection on Secret Service failure."""
     with _storage_lock:
+        # Hold a placeholder until autoincrement gives us account_id, and keep slow keyring
+        # D-Bus prompts outside the SQLite txn so his DB never stalls waiting on a password.
         pending_key = f"wrench:forge:pending:{uuid4().hex}"
         cur = conn.cursor()
         with conn:
@@ -81,6 +83,8 @@ def add_account(
             logger.exception(
                 "Secret storage failed for account %d; rolling back database row", account_id
             )
+            # Roll back the DB row if Secret Service rejects or stays locked so he never gets a
+            # half-wired account without a token.
             with conn:
                 cur.execute("DELETE FROM forge_accounts WHERE id = ?", (account_id,))
             raise
@@ -190,6 +194,7 @@ def remove_account(conn: sqlite3.Connection, account_id: int) -> None:
         row = cur.fetchone()
         secret_key = row[0] if row else None
 
+        # Drop the DB row first so Wrench forgets the account even if D-Bus keyring throws.
         with conn:
             cur.execute("DELETE FROM forge_accounts WHERE id = ?", (account_id,))
 
@@ -260,6 +265,7 @@ def get_link_for_remote(
 def list_links_for_repo(conn: sqlite3.Connection, repo_id: int) -> list[RepoForgeLink]:
     """Retrieve all forge links for a repository across all configured remotes."""
     cur = conn.cursor()
+    # Put 'origin' first so multi-remote repos still pick the main forge he expects.
     cur.execute(
         """SELECT repo_id, forge_account_id, remote_name, owner_slug, repo_slug
            FROM repo_forge_links

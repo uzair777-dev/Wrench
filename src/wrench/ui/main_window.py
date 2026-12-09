@@ -836,6 +836,8 @@ class MainWindow(
             self._propagate_theme_refresh()
 
     def closeEvent(self, event) -> None:
+        # Guard against re-entrant close calls (e.g. request_restart calling close()) so he
+        # never gets prompted twice about an unsaved commit draft or clobbers saved state.
         if getattr(self, "_is_closing", False):
             super().closeEvent(event)
             return
@@ -890,6 +892,8 @@ class MainWindow(
         closed_tab_ids: set[int] = set()
         if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
             self.tab_container.hide_loading()
+            # Close only already-loaded tabs; waking lazy placeholders up just to tear them down
+            # is silly when he's already trying to quit.
             for i in range(self.tab_container.count()):
                 meta = self.tab_container.tab_metadata(i)
                 if meta and meta.is_loaded:
@@ -3087,6 +3091,8 @@ class MainWindow(
     def _exec_dialog(self, dlg: QDialog) -> int:
         """Thin mockable dialog execution seam (FLASH-4)."""
         if dlg.windowModality() == Qt.WindowModality.NonModal:
+            # Non-modal dialogs like interactive rebase still need a return code here — quit the
+            # local QEventLoop on both finished and destroyed so teardown never freezes him.
             loop = QEventLoop(dlg)
             dlg.finished.connect(loop.quit)
             dlg.destroyed.connect(loop.quit)
@@ -3099,6 +3105,7 @@ class MainWindow(
 
     def _exit_for_restart(self) -> None:
         """Exit Qt event loop with RESTART_EXIT_CODE so wrench.app relaunches cleanly."""
+        # Don't let settings restarts kill the pytest QApplication mid-run, obviously.
         if os.environ.get("PYTEST_CURRENT_TEST"):
             logger.info("Test environment detected; skipping process restart exit.")
             return

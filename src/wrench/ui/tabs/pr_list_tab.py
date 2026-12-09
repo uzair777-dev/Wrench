@@ -283,6 +283,7 @@ class PRListTab(QWidget):
         try:
             get_avatar_loader().avatar_ready.disconnect(self._on_avatar_ready)
         except (RuntimeError, TypeError):
+            # Qt throws RuntimeError if the loader QObject died during shutdown — stay quiet.
             pass
 
     @Slot(str, int)

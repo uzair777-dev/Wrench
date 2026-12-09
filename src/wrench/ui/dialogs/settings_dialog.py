@@ -586,6 +586,7 @@ class SettingsDialog(QDialog):
         if self.v1_compat:
             return False
 
+        # Flush debounced row buffers first so an unblurred edit he just typed isn't lost.
         for page in getattr(self, "_category_pages", {}).values():
             if not shiboken6.isValid(page):
                 continue
@@ -607,6 +608,8 @@ class SettingsDialog(QDialog):
             and hasattr(self.main_window, "begin_settings_batch")
             and hasattr(self.main_window, "end_settings_batch")
         )
+        # Batch registry writes under try/finally so applying ten tweaks triggers one refresh,
+        # not ten flicker storms across his window.
         if batching:
             self.main_window.begin_settings_batch()
         try:

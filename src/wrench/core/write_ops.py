@@ -53,6 +53,8 @@ logger = logging.getLogger(__name__)
 
 def _git_env() -> dict[str, str]:
     """Construct a clean, non-interactive environment for git subprocesses."""
+    # Never let a background git subprocess hang his worker on a TTY prompt or askpass popup,
+    # and lock LC_ALL=C too or localized stderr shreds every regex we built.
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_ASKPASS"] = ""
@@ -213,6 +215,8 @@ def ensure_wrench_credential_config(
                 http_path_val = None
 
         if helper_val != "wrench":
+            # im pissed — `git config` throws exit 5 on multi-valued keys, so pass --replace-all
+            # whenever multivars exist (e.g. a leading "" reset before another helper).
             helper_args = ["config", "--local"]
             if has_multivar_helper:
                 helper_args.append("--replace-all")
@@ -354,6 +358,7 @@ def _check_clean_working_tree(repo_path: Path) -> None:
     try:
         r = pygit2.Repository(str(repo_path))
         status = r.status()
+        # Leave his untracked files alone (WT_NEW); they shouldn't block a merge unless paths clash.
         dirty_files = [f for f, flags in status.items() if not (flags & pygit2.GIT_STATUS_WT_NEW)]
         if dirty_files:
             raise DirtyTreeError(dirty_files)
@@ -477,6 +482,8 @@ def discard_file(repo_path: Path | str, file_path: str) -> None:
     clean_rel = (file_path or "").rstrip("/")
     if not clean_rel or clean_rel.startswith("/") or ".." in Path(clean_rel).parts:
         raise ValueError(f"Invalid repository-relative path: {file_path!r}")
+    # Refuse path escapes and never follow a directory symlink into rmtree — discarding one
+    # bad entry must never reach outside his working tree.
     target = (p / clean_rel).resolve()
     if not target.is_relative_to(p):
         raise ValueError(f"Path escapes repository root: {file_path!r}")
@@ -526,6 +533,7 @@ def push(
         for k, v in extra_config.items():
             args.extend(["-c", f"{k}={v}"])
     args.extend(["push", "--progress"])
+    # Always pass --force-with-lease so Wrench never lets him overwrite unseen remote commits.
     if force:
         args.append("--force-with-lease")
     # First push of a plain branch name with no upstream: set it so ahead/behind works.
@@ -606,6 +614,7 @@ def push_incremental_batches(
     # Calculate chunks
     total_commits = len(commits)
     checkpoint_indices = list(range(chunk_size - 1, total_commits, chunk_size))
+    # git rejects bare SHA pushes — spell out `<sha>:refs/heads/<branch>` and skip HEAD twice.
     if checkpoint_indices and checkpoint_indices[-1] == total_commits - 1:
         checkpoint_indices.pop()
 
@@ -784,6 +793,8 @@ def clone_repo(
             )
 
     d.parent.mkdir(parents=True, exist_ok=True)
+    # Stage in a sibling tmpdir on the same filesystem so failure sweeps cleanly and success
+    # lands by atomic rename; pass -c creds upfront before .git/config even exists.
     temp_dir = Path(tempfile.mkdtemp(prefix="wrench-clone-", dir=d.parent))
 
     def on_line(line: str):
@@ -1044,6 +1055,8 @@ def write_commit_graph(
     except pygit2.GitError as exc:
         logger.debug("Unable to open repo before commit-graph write (%s): %s", p, exc)
 
+    # commit-graph lives in shared common_dir while index.lock is per-worktree git_dir —
+    # mix those two up in a linked worktree and locks look in the wrong directory.
     graph_lock = common_dir / "objects" / "info" / "commit-graph.lock"
     index_lock = git_dir / "index.lock"
     if graph_lock.exists() or index_lock.exists():

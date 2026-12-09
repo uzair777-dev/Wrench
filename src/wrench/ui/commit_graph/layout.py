@@ -116,7 +116,8 @@ def compute_graph_layout_step(
         curr_lane = lanes[occupied_lane]
         curr_lane_color = curr_lane.color if curr_lane is not None else GRAPH_COLORS[0]
 
-        # Record active lanes and exact colors for this row BEFORE processing parents for next rows
+        # Grab active lanes BEFORE updating expected_sha or spawning parent lanes below —
+        # screw up this order and every vertical rail jumps onto tomorrow's lane map.
         active_lanes_for_row = [i for i, lane in enumerate(lanes) if lane is not None]
         active_lane_colors = [(i, lane.color) for i, lane in enumerate(lanes) if lane is not None]
 

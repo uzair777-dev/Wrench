@@ -56,6 +56,7 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         default=False,
         tier=SettingTier.NORMAL,
     ),
+    # Yes, same key name as the raw layout JSON blob in app_settings — migration skips blobs.
     "ui.session_state": SettingSpec(
         key="ui.session_state",
         category="General & UI",
@@ -641,6 +642,7 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         max_value=3600,
         parent_toggle_key="forge.enabled",
     ),
+    # Needs a restart because forge.registry caches entry_points once — keeps plugins fenced.
     "forge.allow_third_party_entrypoint_plugins": SettingSpec(
         key="forge.allow_third_party_entrypoint_plugins",
         category="Forges & CI",

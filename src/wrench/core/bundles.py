@@ -68,6 +68,7 @@ def get_bundle_info(bundle_path: Path | str, repo=None) -> BundleInfo:
     parsing_prereqs = False
     parsing_refs = False
 
+    # god help us if someone drops LC_ALL=C in run_git(); bundle verify regexes expect English.
     for line in (res.stdout or "").splitlines():
         trimmed = line.strip()
         if "The bundle contains these" in trimmed:

@@ -25,6 +25,7 @@ def _load_plan(plan_path: Path) -> dict[str, Any]:
 
 
 def _save_plan(plan_path: Path, plan: dict[str, Any]) -> None:
+    # Rewrite plan atomically with 0o600 perms so back-to-back GIT_EDITOR spawns don't race.
     payload = json.dumps(plan, indent=2)
     tmp_path = plan_path.with_suffix(".json.tmp")
     tmp_path.write_text(payload, encoding="utf-8")
@@ -59,6 +60,8 @@ def apply_sequence_plan(todo_path: Path, plan: dict[str, Any]) -> None:
 
 
 def _active_oid_from_done(plan: dict[str, Any]) -> str | None:
+    # Git writes the active step to rebase-merge/done BEFORE spawning GIT_EDITOR — stupidly
+    # hidden, yet the only reliable way to map autosquash-reordered commits to new messages.
     git_dir_str = plan.get("git_dir")
     if not git_dir_str:
         return None

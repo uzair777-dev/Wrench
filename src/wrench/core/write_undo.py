@@ -93,6 +93,8 @@ def undo_last_commit(
         )
 
     if effective_strategy == "unborn_root":
+        # git reset HEAD~1 fails on a 1-commit root because HEAD~1 doesn't exist; deleting
+        # the branch ref returns him to unborn HEAD while keeping every staged line intact.
         if not symbolic_ref:
             raise WrenchGitError("Cannot undo root commit without a symbolic branch reference.")
         validate_git_ref(symbolic_ref)
@@ -130,6 +132,8 @@ def undo_last_commit(
         )
 
     if effective_strategy == "revert_pushed":
+        # Merges require -m 1 (mainline) while single-parent commits reject it; always abort
+        # a failed revert so he isn't left stranded inside a broken REVERT_HEAD state.
         args = ["revert", "--no-edit"]
         if is_merge:
             args.extend(["-m", "1"])

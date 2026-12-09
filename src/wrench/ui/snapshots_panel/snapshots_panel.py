@@ -89,6 +89,8 @@ class SnapshotsPanel(QWidget):
         layout.addWidget(self.table)
 
     def set_repo(self, repo: RepoHandle | None) -> None:
+        # Defer snapshot DB reads behind _needs_refresh until showEvent() — no reason to
+        # make him wait on hidden-tab queries every time he switches repos.
         self._repo = repo
         if self.isVisible():
             self.refresh()

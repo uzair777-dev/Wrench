@@ -275,6 +275,8 @@ class TabButton(QWidget):
         self.setStyleSheet(qss)
 
     def _update_style(self) -> None:
+        # aaarrrrrggg agagagagaaiiinn — setStyleSheet() triggers StyleChange, which bounces
+        # right back into _update_style(); guard re-entrancy too or Qt loops forever.
         if getattr(self, "_updating_style", False):
             return
         self._updating_style = True

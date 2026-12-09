@@ -28,6 +28,8 @@ class SigningAskpassBridge:
     def start(self) -> dict[str, str]:
         """Start askpass socket listener and return environment variable bindings."""
         # SEC-4: Temporary directory with mode 0o700
+        # Restrict the parent dir before binding the socket inside so sibling local users
+        # cannot race the socket path or intercept his signing passphrase.
         self._temp_dir = tempfile.mkdtemp(prefix="wrench-askpass-")
         os.chmod(self._temp_dir, 0o700)
 
@@ -39,6 +41,8 @@ class SigningAskpassBridge:
         self._server_sock.listen(1)
 
         # Create helper executable script inside temp_dir
+        # GIT_ASKPASS/SSH_ASKPASS won't accept a socket, so emit a stdio shim and repr() the
+        # socket path carefully — I won't let spaces or odd paths break his GPG/SSH prompts.
         helper_path = os.path.join(self._temp_dir, "askpass_client.py")
         client_code = f"""#!{sys.executable}
 import sys
@@ -74,6 +78,8 @@ except Exception:
         return {
             "GIT_ASKPASS": helper_path,
             "SSH_ASKPASS": helper_path,
+            # why the hell does OpenSSH ignore SSH_ASKPASS unless DISPLAY and no-TTY align?
+            # force it unconditionally so ssh signing actually hits our GUI bridge.
             "SSH_ASKPASS_REQUIRE": "force",
         }
 
@@ -81,6 +87,7 @@ except Exception:
         """Listen for incoming askpass client queries and invoke callback."""
         if self._server_sock is None:
             return
+        # Poll accept() with a 1s timeout so stop() wakes his daemon thread cleanly on cancel.
         self._server_sock.settimeout(1.0)
         while self._running:
             try:

@@ -45,6 +45,7 @@ class GitHubAdapter(ForgeAdapter):
     def _get_base_url(self) -> str:
         instance = self.account.instance_url.rstrip("/")
         host = urlsplit(instance).netloc.lower() or instance.lower()
+        # GitHub.com serves REST from api.github.com while GHES hides under /api/v3.
         if host == "github.com" or "github.com" in host:
             return "https://api.github.com"
         return f"{instance}/api/v3"
@@ -63,6 +64,7 @@ class GitHubAdapter(ForgeAdapter):
         )
 
     def list_pull_requests(self, owner: str, repo: str, state: str = "open") -> list[PullRequest]:
+        # No state=merged filter on GitHub — merged PRs pretend to be 'closed' with merged_at.
         query_state = (
             "all" if state == "all" else ("closed" if state in ("merged", "closed") else "open")
         )
@@ -176,6 +178,7 @@ class GitHubAdapter(ForgeAdapter):
             logger.debug("Failed fetching commit combined status: %s", e)
 
         # Check Check Runs
+        # Actions jobs leave legacy /status at total_count == 0, so hit check-runs too.
         try:
             resp = self._request("GET", f"/repos/{owner}/{repo}/commits/{ref}/check-runs")
             data = resp.json()
@@ -324,6 +327,7 @@ class GitHubAdapter(ForgeAdapter):
         user = item.get("user") or {}
         author = str(user.get("login", "") or "")
         viewer = (self.account.username or "").lower()
+        # Outdated diff comments wipe position/line, leaving only original_position/line.
         return ForgeComment(
             id=str(item.get("id", "")),
             target_type=target_type,
@@ -438,6 +442,9 @@ class GitHubAdapter(ForgeAdapter):
                         self._parse_gh_comment(item, target_type=ttype, target_number=target_id)
                     )
 
+            # i hate you github — one PR thread is scattered across 4 endpoints (issues, issue
+            # comments, reviews, inline diff comments) plus timeline, AND empty COMMENTED
+            # review wrappers have to be dropped so phantom blank cards don't clutter UI.
             if ttype == "pr":
                 try:
                     raw_reviews = self._get_json_with_etag(
@@ -677,6 +684,7 @@ class GitHubAdapter(ForgeAdapter):
         else:
             base = f"/repos/{owner}/{repo}/issues/comments/{subject_id}/reactions"
 
+        # GitHub deletes reactions by reaction_id and won't even return the updated counts.
         if currently_reacted and reaction_id:
             self._request("DELETE", f"{base}/{reaction_id}")
         else:
@@ -721,6 +729,7 @@ class GitHubAdapter(ForgeAdapter):
         thread_id: str,
         resolved: bool,
     ) -> bool:
+        # REST v3 STILL has no resolve-thread endpoint — fine, GraphQL mutation it is.
         mutation = "resolveReviewThread" if resolved else "unresolveReviewThread"
         query = (
             f"mutation($id: ID!) {{ {mutation}(input: {{threadId: $id}}) "

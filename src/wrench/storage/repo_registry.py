@@ -54,6 +54,7 @@ def add_repo(
             (p_str, display_name, now),
         )
         conn.commit()
+        # SQLite ON CONFLICT DO UPDATE skips updating lastrowid — re-query id or get bitten.
         if cursor.lastrowid:
             return cursor.lastrowid
         row = conn.execute("SELECT id FROM repos WHERE path = ?", (p_str,)).fetchone()
@@ -164,6 +165,7 @@ def relocate_repo(conn: sqlite3.Connection, old_path_or_id: str | int, new_path:
 
 def _is_valid_repo_dir(path: Path) -> bool:
     """Return True if path resolves to a valid standard, worktree, or bare Git repository."""
+    # resolve_git_dir catches bare repos and linked worktree .git files too, not just .git/.
     try:
         resolve_git_dir(path)
         return True

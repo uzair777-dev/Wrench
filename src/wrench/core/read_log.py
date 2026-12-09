@@ -55,6 +55,7 @@ def _commit_touches_path(r: pygit2.Repository, commit_sha: str, path: str) -> bo
         if commit.parents:
             parent_tree = commit.parents[0].tree
         else:
+            # Root commits have no parents[0], so diff against a written empty tree and move on.
             empty_tree_id = r.TreeBuilder().write()
             parent_tree = r[empty_tree_id]
 
@@ -233,6 +234,8 @@ def get_log_page(
     scanned_count = 0
 
     if cursor_sha is not None:
+        # NEVER share a libgit2 revwalk across threads — pop it while iterating instead, and check
+        # refs_digest + _generation so any branch move or reload invalidates stale cursors.
         with _WALKER_CACHE_LOCK:
             cached = _ACTIVE_WALKER_CACHE.get(cache_key)
             if cached is not None:
@@ -278,6 +281,7 @@ def get_log_page(
             if len(collected) < limit:
                 collected.append(commit)
             else:
+                # Peek one extra matching commit so has_more is real, then stash it for next page.
                 peek_commit = commit
                 break
 

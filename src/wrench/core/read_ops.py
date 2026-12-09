@@ -81,6 +81,7 @@ def _is_sparse_checkout_active(r: pygit2.Repository, repo_path: Path) -> bool:
         return False
 
     try:
+        # Reopen pygit2.Repository cleanly so cached config never hides a toggle he just flipped.
         fresh_r = pygit2.Repository(str(repo_path))
         return bool(fresh_r.config.get_bool("core.sparsecheckout"))
     except (KeyError, pygit2.GitError, ValueError, OSError) as exc:
@@ -235,6 +236,8 @@ def get_status(repo: RepoHandle) -> RepoStatus:
     untracked: list[str] = []
     partially_staged: list[FileChange] = []
 
+    # aaarrrrrggg agagagagaaiiinn pygit2.status() reports unmaterialized skip-worktree files
+    # as deleted in sparse-checkout repos — delegate status to `git status --porcelain -z`.
     sparse_parsed = (
         _git_status_sparse(repo.path) if _is_sparse_checkout_active(r, repo.path) else None
     )
@@ -425,6 +428,8 @@ def get_diff(
         logger.debug("Failed reading index in get_diff: %s", e)
 
     try:
+        # I am NOT running full r.diff() scans — fast-path O(1) blob diff unless filters,
+        # autocrlf, symlinks, missing blobs, or >16 MB files force us onto git CLI.
         if _repo_uses_diff_filters(r, repo.path):
             raise _FallbackDiffNeeded()
 
@@ -522,6 +527,8 @@ def get_diff(
                 raise _FallbackDiffNeeded()
 
             repo_root = repo.path.resolve()
+            # Re-check the resolved path after S_ISLNK=False; I'd never let a symlinked escape
+            # sneak something outside his repo past a diff check.
             if not target_file.resolve().is_relative_to(repo_root):
                 return Diff(path=path, is_binary=False, hunks=[])
 
@@ -828,6 +835,7 @@ def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]:
                     resolved = ref.resolve()
                     obj = r.get(resolved.target)
                 depth = 0
+                # Cap tag peeling at 16 hops or corrupt circular tag garbage spins forever.
                 while isinstance(obj, pygit2.Tag) and depth < 16:
                     obj = r.get(obj.target)
                     depth += 1
@@ -959,6 +967,8 @@ def _borrow_or_open_repo(
     repo_or_path: RepoHandle | Path | str,
 ) -> tuple[pygit2.Repository, bool, Path]:
     """Safely reuse RepoHandle.pygit2_repo on its owning thread, else open fresh."""
+    # pygit2.Repository isn't thread-safe across threads; hand background workers a fresh
+    # handle they'll dispose of cleanly instead of sharing his main-thread object.
     if isinstance(repo_or_path, RepoHandle):
         repo_path = Path(repo_or_path.path)
         owner_tid = getattr(repo_or_path, "_owner_tid", None)

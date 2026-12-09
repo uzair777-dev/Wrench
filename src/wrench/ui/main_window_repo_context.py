@@ -355,6 +355,8 @@ class _RepoContextMixin:
                         self.statusBar().showMessage(msg, 5000)
             return result
         finally:
+            # Always unwind suspend_state in finally; if he hits a conflict or cancels mid-rebase,
+            # an orphaned suspend() leaves the file watcher muted behind his back.
             while suspend_state["count"] > 0:
                 suspend_state["count"] -= 1
                 if _watcher_usable(watcher) and callable(getattr(watcher, "resume", None)):

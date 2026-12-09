@@ -17,6 +17,7 @@ SRC_ROOT = REPO_ROOT / "src" / "wrench"
 FULL_OUT_PATH = REPO_ROOT / "dev" / "REPO_MAP.md"
 CORE_OUT_PATH = REPO_ROOT / "dev" / "REPO_MAP_CORE.md"
 
+# i hate huge noise diffs — strip Qt paint/event boilerplate so REPO_MAP stays readable.
 QT_BOILERPLATE_METHODS = frozenset(
     {
         "paintEvent",
@@ -106,9 +107,10 @@ def _is_dataclass(cls: ast.ClassDef) -> bool:
 
 
 def _extract_settings_keys(registry_path: Path) -> dict[str, list[tuple[str, str]]]:
+    # Parse SettingSpec() via AST so I don't drag Qt and SQLite in just to dump a symbol map.
     by_cat: dict[str, list[tuple[str, str]]] = defaultdict(list)
     if not registry_path.exists():
-        return by_cat
+        raise FileNotFoundError(f"Settings spec file not found: {registry_path}")
     tree = ast.parse(registry_path.read_text(encoding="utf-8"), filename=str(registry_path))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -239,7 +241,9 @@ def _write_map(
 def main() -> None:
     head_sha = _git_head_sha()
     py_files = sorted(SRC_ROOT.rglob("*.py"))
-    settings_by_cat = _extract_settings_keys(SRC_ROOT / "storage" / "settings_registry.py")
+    settings_by_cat = _extract_settings_keys(SRC_ROOT / "storage" / "settings_defaults.py")
+    if not settings_by_cat:
+        raise SystemExit("No SettingSpec entries found in settings_defaults.py")
 
     all_modules: list[tuple[Path, int, list[str]]] = []
     core_modules: list[tuple[Path, int, list[str]]] = []

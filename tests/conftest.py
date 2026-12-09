@@ -62,6 +62,7 @@ def _cleanup_qt_after_test():
     from wrench.ui import workers
     from wrench.watcher.inotify_watcher import stop_all_active_watchers
 
+    # Silence and detach active watchers first so closing widgets never wakes I/O back up.
     stop_all_active_watchers()
 
     top_levels = list(app.topLevelWidgets())
@@ -80,6 +81,8 @@ def _cleanup_qt_after_test():
             widget.close()
             widget.deleteLater()
 
+    # Flush DeferredDelete before AND after draining worker pools — workers finishing inside
+    # wait_for_active_workers still fire queued signals or schedule stray deletes behind us.
     app.processEvents()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()

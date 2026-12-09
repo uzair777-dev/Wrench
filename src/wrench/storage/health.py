@@ -51,6 +51,8 @@ def repair_database(db_path: Path | str) -> sqlite3.Connection:
 
     if p.exists():
         try:
+            # Move the corrupt file aside rather than overwriting it so forensic recovery stays
+            # possible if he needs old undo/session data back.
             shutil.move(str(p), str(corrupt_backup))
             logger.warning("Backed up corrupted database to: %s", corrupt_backup)
         except Exception as e:
@@ -95,6 +97,7 @@ def garbage_collect_snapshots(repo_path: Path | str, conn: sqlite3.Connection) -
             ref = pygit_repo.references[ref_name]
             target_oid = ref.target
             # Check if target commit exists
+            # Leave snapshot refs untouched while Git still keeps their commit; only prune ghosts.
             if target_oid not in pygit_repo:
                 del pygit_repo.references[ref_name]
                 pruned += 1

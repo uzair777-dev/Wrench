@@ -64,6 +64,8 @@ class MergeDialog(QDialog):
         """Extract ancestor (base), ours, and theirs blob contents from git index."""
         r = self._repo.pygit2_repo
         try:
+            # Re-read the index in case an external merge shifted conflict stages, then probe
+            # ours/theirs/ancestor safely since delete-modify conflicts drop stages out on him.
             r.index.read()
             if r.index.conflicts is not None:
                 for ancestor, ours, theirs in r.index.conflicts:

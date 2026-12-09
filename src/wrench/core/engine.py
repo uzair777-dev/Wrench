@@ -277,6 +277,8 @@ class RepoHandle:
         else:
             self.pygit2_repo = pygit2_repo
             self.path = Path(path) if path is not None else Path(pygit2_repo.path).parent
+        # Keep the owning thread + generation stamp honest; background workers get their own
+        # handles so libgit2 never segfaults under his feet mid-scroll.
         self._generation: int = 0
         self._owner_tid: int = threading.get_ident()
 
@@ -402,6 +404,8 @@ def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHa
         # Ensure Git LFS filter is installed locally if repo uses LFS
         # (check config & content BEFORE probing git-lfs binary)
         try:
+            # Skip spawning `git lfs version` unless .gitattributes even mentions LFS; why pay
+            # subprocess startup tax on every normal repo he opens?
             gitattributes = p / ".gitattributes"
             if gitattributes.is_file():
                 lfs_already_configured = False
@@ -517,6 +521,8 @@ def stage_file(repo: RepoHandle, path: str) -> None:
         return
     repo.pygit2_repo.index.read()
     full_path = repo.path / clean_path
+    # I AM STRANGLING MYSELF IF pygit2.index.add() CHOKES ON A DIR AGAIN — shell directories
+    # and submodule gitlinks to git CLI, then index.read() back to sync.
     is_dir_entry = path.endswith("/") or full_path.is_dir()
     if is_dir_entry:
         if full_path.exists():
@@ -545,6 +551,7 @@ def unstage_file(repo: RepoHandle, path: str) -> None:
     if not clean_path:
         return
     is_dir_entry = path.endswith("/") or (repo.path / clean_path).is_dir()
+    # `git reset HEAD` pukes on unborn repos (no HEAD tree yet) — yank directly from index.
     if repo.pygit2_repo.head_is_unborn:
         repo.pygit2_repo.index.read()
         if is_dir_entry:
@@ -642,6 +649,8 @@ def _build_line_patch(path: str, hunk: Hunk, line_numbers: list[int]) -> str | N
                 new_lines.append(f"-{dl.content}")
                 old_count += 1
             else:
+                # Unselected '-' lines are STILL in the index, genius — emit them as ' ' context
+                # (counting toward both old/new) instead of dropping them like '+' lines.
                 new_lines.append(f" {dl.content}")
                 old_count += 1
                 new_count += 1
@@ -653,6 +662,7 @@ def _build_line_patch(path: str, hunk: Hunk, line_numbers: list[int]) -> str | N
 
 def _apply_patch(repo: RepoHandle, patch_text: str) -> None:
     """Write a patch to a temp file and apply it to the index."""
+    # Stupid tempfile gotcha: exiting `with` closes it; delete=False keeps it alive until finally.
     with tempfile.NamedTemporaryFile(mode="w", suffix=".patch", delete=False) as f:
         f.write(patch_text)
         tmp_path = f.name
@@ -1061,6 +1071,8 @@ def _probe_reachability(
     *,
     skip_if_fetching: bool = False,
 ) -> None:
+    # Give him ten quiet seconds after an active fetch before passive ls-remote probes
+    # start nagging his remotes again.
     if skip_if_fetching and _is_remote_fetch_active_or_recent(repo_path, remote_name):
         logger.debug(
             "Skipping redundant ls-remote probe for '%s' in '%s' (auto-fetch active/recent)",
@@ -1119,6 +1131,7 @@ def probe_remotes_async(
 
     def _worker():
         try:
+            # Grab remote names on his caller thread first; only spin up a worker handle if needed.
             remotes = snapshot_remotes
             if remotes is None:
                 fresh = pygit2.Repository(str(repo_path))
@@ -1344,6 +1357,7 @@ EXTREME_COMPRESSION_CONFIG: dict[str, str] = {
     "pack.windowMemory": "512m",
     "pack.threads": "0",
     "http.postBuffer": "524288000",
+    # Kill curl's slow-transfer abort or huge initial pack pushes time out like garbage.
     "http.lowSpeedLimit": "0",
     "http.lowSpeedTime": "999999",
 }
@@ -1392,6 +1406,7 @@ def scan_unpushed_large_blobs(
 
     def _check_blob_entry(oid, file_path: str) -> None:
         try:
+            # Skip libgit2's all-zero null OID (missing side of deletes/gitlinks) or it blows up.
             if not oid or str(oid) == "0" * 40:
                 return
             obj = pygit_repo[oid]
@@ -1417,6 +1432,7 @@ def scan_unpushed_large_blobs(
                 diff = pygit_repo.diff(commit.parents[0].tree, commit.tree)
             else:
                 try:
+                    # Of course root commits have no parent tree — diff empty tree and move on.
                     diff = commit.tree.diff_to_tree()
                 except Exception as exc:
                     logger.debug("diff_to_tree failed: %s", exc)
@@ -1768,6 +1784,7 @@ def run_git_terminal_command(
     env = {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
+        # Keep raw terminal/read checks from stalling him on an active index.lock.
         "GIT_OPTIONAL_LOCKS": "0",
         "LC_ALL": "C",
     }
@@ -2135,6 +2152,8 @@ def undo_last_commit(
     except (pygit2.GitError, KeyError, OSError) as exc:
         logger.debug("Branch ref lookup before undo_last_commit skipped: %s", exc)
 
+    # Tuck a quiet safety snapshot away BEFORE moving HEAD so if an undo goes sideways,
+    # everything he had before is still waiting untouched.
     snap = snapshots.maybe_create_safety_snapshot(repo, "undo-commit", conn=conn)
     snap_id = str(snap.id) if snap is not None else None
 
@@ -2157,6 +2176,7 @@ def undo_last_commit(
             backup_branch_name=result.backup_branch_name,
         )
 
+    # Creating a backup branch never moves HEAD, so skip op-log and leave his timeline pure.
     if conn is not None and result.status != "backup_branch_created":
         try:
             op_log.record_op_log_entry(

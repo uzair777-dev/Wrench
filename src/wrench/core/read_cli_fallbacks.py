@@ -93,6 +93,8 @@ def _git_status_sparse(
         xy = rec[:2].decode("ascii", errors="replace")
         filepath = rec[3:].decode("utf-8", errors="replace")
         orig_path: str | None = None
+        # FUUUUCKKKKK git status -z puts NEW path first and ORIG path second on renames/copies,
+        # the exact opposite of diff-tree -z — get this backwards and renames drop silently.
         if xy[0] in ("R", "C") or xy[1] in ("R", "C"):
             if i < len(tokens):
                 orig_path = tokens[i].decode("utf-8", errors="replace")
@@ -159,6 +161,7 @@ def _run_git_diff_fallback(
         logger.debug("git diff fallback failed for '%s': %s", target_path, exc)
         return Diff(path=target_path, is_binary=False, hunks=[])
 
+    # oh great, `git diff --no-index` exits 1 whenever files differ — don't treat 1 as fatal.
     ok_codes = (0, 1) if allow_diff_exit else (0,)
     if res.returncode not in ok_codes or not res.stdout:
         return Diff(path=target_path, is_binary=False, hunks=[])
@@ -200,6 +203,7 @@ def _git_commit_file_stats_fallback(repo_path: Path, sha: str) -> list[FileStat]
         code = code_raw.decode("ascii", errors="replace")
         letter = code[:1]
         change_type = _GIT_NAME_STATUS_MAP.get(letter, "modified")
+        # And HERE diff-tree -z flips it back: OLD path first, NEW path second. Make up your mind.
         if letter in ("R", "C"):
             if i + 1 >= len(tokens):
                 break

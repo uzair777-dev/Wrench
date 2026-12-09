@@ -22,12 +22,14 @@ def _format_registry_val(key: str, val: Any) -> str | None:
     if isinstance(val, (dict, list)):
         return json.dumps(val)
     text = str(val)
+    # SettingsRegistry stores "system" while legacy v1 callers STILL expect "auto".
     if key == "theme" and text.strip().lower() == "system":
         return "auto"
     return text
 
 
 def get_setting(conn: sqlite3.Connection, key: str) -> str | None:
+    # Keep his session/layout JSON blobs safely in app_settings away from typed global_settings.
     if key in _SESSION_BLOB_KEYS:
         with _db_lock:
             row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
@@ -52,6 +54,7 @@ def get_setting(conn: sqlite3.Connection, key: str) -> str | None:
                 return "auto"
             return raw
 
+    # Legacy alias lookups return None when unset instead of leaking canonical spec defaults.
     if key in _LEGACY_KEY_ALIASES or registry.get_spec(key) is None:
         return None
     return _format_registry_val(key, registry.get(canon_key))

@@ -175,6 +175,8 @@ class _LaunchpadActionCard(QFrame):
         self._apply_theme()
 
     def _apply_theme(self) -> None:
+        # FUUUUCKKKKK PaletteChange -> _apply_theme() -> setStyleSheet() -> ThemeChange loops
+        # infinitely without BOTH this re-entrancy guard and set_stylesheet_if_changed().
         if getattr(self, "_applying_theme", False):
             return
         self._applying_theme = True
@@ -488,6 +490,8 @@ class ZeroChangesLaunchpadWidget(QWidget):
         self._apply_theme()
 
     def _apply_theme(self) -> None:
+        # Same miserable Qt stylesheet feedback trap on the outer launchpad widget — leave
+        # _applying_theme in place unless you feel like debugging infinite StyleChange at 4 a.m.
         if getattr(self, "_applying_theme", False):
             return
         self._applying_theme = True

@@ -90,6 +90,7 @@ def resolve_author_avatar_url(
     # Tier 2: GitHub noreply email pattern
     if not url and norm_email and "users.noreply.github.com" in norm_email:
         clean = norm_email.split("@")[0]
+        # Modern GitHub noreply emails hide usernames behind `<id>+<user>@users.noreply.github.com`.
         username = clean.split("+")[-1] if "+" in clean else clean
         if username:
             url = f"https://github.com/{username}.png?size=80"

@@ -77,6 +77,8 @@ class ReleaseStaleLockAction(RecoveryAction):
 
 def find_project_binary(repo_path: Path | str, binary_name: str) -> Path | None:
     """Hierarchically resolve a tool binary: .venv -> venv -> env -> node_modules -> PATH."""
+    # Project-local .venv/node_modules wins over PATH so his pinned formatters run instead of
+    # random system binaries — which is also why I ask him via _executables_prompt() first.
     p = Path(repo_path)
     candidates = [
         p / ".venv" / "bin" / binary_name,
@@ -408,6 +410,8 @@ class QuarantineUntrackedAction(RecoveryAction):
         quarantine_dir.mkdir(parents=True, exist_ok=True)
 
         moved_count = 0
+        # Quarantine instead of deleting so an interrupted pull/checkout never silently wipes
+        # his untracked work.
         for f in files:
             src = p / f
             dst = quarantine_dir / f
@@ -465,6 +469,8 @@ class RebuildCorruptIndexAction(RecoveryAction):
         p = Path(repo_path)
         idx_file = p / ".git" / "index"
         try:
+            # Unlink BEFORE read-tree, dammit — git tries parsing the existing index and crashes on
+            # a corrupt header if the dead file is still sitting on disk.
             if idx_file.exists():
                 idx_file.unlink()
 

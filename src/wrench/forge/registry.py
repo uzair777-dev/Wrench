@@ -54,6 +54,8 @@ def discover_adapters() -> dict[str, type[ForgeAdapter]]:
     allow_third_party: bool | None = None  # resolved lazily, only if a third-party ep exists
 
     for ep in entry_points(group=_ENTRY_POINT_GROUP):
+        # Check the setting BEFORE ep.load() executes plugin module-import code — Wren keeps
+        # Wrench fenced off from third-party entry points whenever disabled or unreadable.
         if not _is_builtin_entry_point(ep):
             if allow_third_party is None:
                 allow_third_party = _third_party_plugins_allowed()
@@ -171,6 +173,7 @@ def close_avatar_http_client() -> None:
         client = _avatar_http_client
         _avatar_http_client = None
         if client is not None:
+            # Never yank the pool out from under an in-flight avatar thread — wait cleanly to close.
             if _avatar_http_inflight == 0:
                 to_close.append(client)
             else:
@@ -191,6 +194,7 @@ def fetch_avatar_bytes(
     """Fetch raw avatar image bytes using the shared stateless singleton httpx.Client."""
     global _avatar_http_inflight
     parsed = urlparse(url)
+    # Drop file:// or malformed avatar URLs quietly before httpx ever touches his disk or net.
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"Unsupported avatar URL scheme or host: {url!r}")
 
@@ -232,6 +236,7 @@ def _get_avatar_http_client_unlocked() -> httpx.Client:
             ),
             follow_redirects=True,
             max_redirects=5,
+            # Strip Cookie/Set-Cookie on every hop so external avatar CDNs never track him.
             event_hooks={
                 "request": [_strip_avatar_request_cookies],
                 "response": [_strip_avatar_response_cookies],

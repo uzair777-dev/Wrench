@@ -155,6 +155,8 @@ class UndoToastWidget(QFrame):
                 self._timer.stop()
                 self.setVisible(False)
                 return
+            # Treat 8000 as the "fall back to his setting" sentinel so explicit sticky
+            # timeouts like 0 aren't overwritten by ui.undo_toast.duration_ms.
             if timeout_ms == 8000:
                 configured = reg.get_int("ui.undo_toast.duration_ms")
                 if configured >= 500:
@@ -192,6 +194,8 @@ class UndoToastWidget(QFrame):
         self.move(x, y)
 
     def _on_action_clicked(self) -> None:
+        # Stop the timer and tuck the pill away before emitting undo_requested so a slow undo
+        # never races a timeout dismiss while he's already reaching to take a mistake back.
         self._timer.stop()
         self.setVisible(False)
         self.undo_requested.emit()

@@ -996,6 +996,8 @@ class AddAccountDialog(QDialog):
         self._start_device_flow()
 
     def _stop_async_state(self) -> None:
+        # Flip cancel_event and kill the countdown across reject/done/closeEvent alike so
+        # background device-flow polling never haunts him after he closes this modal.
         self._cancel_event.set()
         if hasattr(self, "_countdown_timer") and shiboken6.isValid(self._countdown_timer):
             self._countdown_timer.stop()

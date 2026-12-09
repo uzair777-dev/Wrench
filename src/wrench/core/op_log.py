@@ -268,6 +268,8 @@ def undo_last_git_operation(
         oid_str = entry.before_head_oid.strip()
         if not _HEX_OID_RE.match(oid_str):
             return None
+        # Use --soft for commits and --keep for branch moves — never --hard, so undoing a
+        # step can never silently wipe out his uncommitted edits.
         reset_mode = "--soft" if entry.op_type in ("commit", "amend", "undo-commit") else "--keep"
         run_git(repo.path, ["reset", reset_mode, oid_str])
 
@@ -332,6 +334,7 @@ def redo_last_git_operation(
         oid_str = entry.after_head_oid.strip()
         if not _HEX_OID_RE.match(oid_str):
             return None
+        # Redo plays by the same gentle rule: --soft spares staged lines, --keep spares his tree.
         reset_mode = "--soft" if entry.op_type in ("commit", "amend", "undo-commit") else "--keep"
         run_git(repo.path, ["reset", reset_mode, oid_str])
 
@@ -366,6 +369,8 @@ def _predict_merge_conflicts_cached(
     base_ref: str,
     target_ref: str,
 ) -> ConflictPredictionResult:
+    # Key predictions by resolved OIDs instead of branch names so moved refs can't fool him
+    # with stale merge-conflict caches.
     result = run_git(
         Path(repo_path),
         ["merge-tree", "--write-tree", "--name-only", base_oid, target_oid],
@@ -386,6 +391,8 @@ def _predict_merge_conflicts_cached(
         )
 
     conflicting: list[str] = []
+    # merge-tree --name-only dumps conflicted paths up to the first blank line, then prose —
+    # stop there or git's conflict summary turns into fake filenames.
     for line in stdout_lines[1:] if tree_oid else stdout_lines:
         stripped = line.strip()
         if not stripped:

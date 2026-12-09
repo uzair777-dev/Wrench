@@ -35,6 +35,8 @@ _WATCH_LIMIT_ERRNOS = frozenset({errno.ENOSPC, errno.EMFILE})
 def _resolve_common_git_dir(git_dir: Path) -> Path:
     """Resolve the shared common git directory for linked worktrees."""
     resolved = git_dir.resolve()
+    # Linked worktrees keep HEAD/index locally while sharing objects/ via `commondir` — resolve
+    # it first so shared commit-graph writes still stay out of our watcher loop.
     commondir_file = resolved / "commondir"
     if commondir_file.is_file():
         try:
@@ -84,6 +86,7 @@ def _is_commit_graph_housekeeping(
     norm = path_str.replace("\\", "/")
     if not _is_inside_git_metadata(norm, git_dir_prefix, common_dir_prefix):
         return False
+    # Quietly swallow Wrench's own commit-graph writes so maintenance never loops on itself.
     name = norm.rsplit("/", 1)[-1]
     if name == "commit-graph.lock" or (name.startswith("commit-graph") and name.endswith(".lock")):
         return True
@@ -162,6 +165,7 @@ class _GitDirMetadataHandler(FileSystemEventHandler):
         )
 
     def _is_relevant(self, raw_path: str) -> bool:
+        # Wait past transient .lock files so we refresh after git's atomic rename, not mid-write.
         if (
             not raw_path
             or raw_path.endswith(".lock")
@@ -222,6 +226,8 @@ class _ParentDirPresenceHandler(FileSystemEventHandler):
         return norm in self._target_norms
 
     def on_deleted(self, event) -> None:
+        # Linux self-watches miss root deletion, so watch the parent dir — just verify exists()
+        # before panicking so an unrelated sibling delete never makes him think his repo vanished.
         if self._matches_target(getattr(event, "src_path", "")) and not self._repo_path.exists():
             self._callback()
 
@@ -231,6 +237,8 @@ class _ParentDirPresenceHandler(FileSystemEventHandler):
 
 
 def _is_watch_limit_error(exc: BaseException) -> bool:
+    # damn Linux inotify watch limits and watchdog wrapping ENOSPC/EMFILE into bare strings —
+    # match both raw errnos and message text so monorepos still drop cleanly to Tier-2 .git.
     if isinstance(exc, OSError):
         if getattr(exc, "errno", None) in _WATCH_LIMIT_ERRNOS:
             return True
@@ -239,6 +247,7 @@ def _is_watch_limit_error(exc: BaseException) -> bool:
     return "inotify" in str(exc).lower()
 
 
+# Track every live watcher so teardown frees his kernel inotify FDs instead of leaking.
 _active_watchers: set[RepoWatcher] = set()
 
 
@@ -348,6 +357,8 @@ class RepoWatcher(QObject):
         if not self._settings_connected:
             return
         reg = self._resolve_registry()
+        # shiboken6 frees the C++ side long before Python drops refs; guard qt_is_valid so
+        # shutdown never throws a deleted-QObject RuntimeError behind his back.
         if reg is not None and qt_is_valid(reg):
             try:
                 reg.setting_changed.disconnect(self._on_setting_changed)
@@ -464,6 +475,8 @@ class RepoWatcher(QObject):
     def suspend(self) -> None:
         """Suppress filesystem event queuing during internal mass worktree writes."""
         with self._lock:
+            # Reclaim pending grace resumes before nesting another suspend; otherwise overlapping
+            # writes would let an earlier 150ms timer drop suppression mid-batch on him.
             self._suppress_depth = max(0, self._suppress_depth - self._pending_resumes) + 1
             self._pending_resumes = 0
             self._event_pending = False
@@ -558,6 +571,7 @@ class RepoWatcher(QObject):
 
     def _on_watchdog_event(self):
         with self._lock:
+            # Coalesce bursts right on the watchdog thread before bothering Qt's event loop.
             if self._is_stopped or self._suppress_depth > 0 or self._event_pending:
                 return
             self._event_pending = True
@@ -662,6 +676,8 @@ class RepoWatcher(QObject):
                     raise
 
                 with self._lock:
+                    # Observer.start() walks giant monorepos slow enough that stop() can beat it to
+                    # this lock — check _is_stopped again so a stopped watcher doesn't stay live.
                     if self._is_stopped:
                         try:
                             observer.stop()

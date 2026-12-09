@@ -46,6 +46,7 @@ def _patch_to_diff(
             ):
                 truncated = True
                 break
+            # pygit2 leaves trailing '\n' on line.content — strip ONLY '\n' so '\r' survives.
             content = line.content.rstrip("\n")
             lines.append(
                 DiffLine(
@@ -138,6 +139,8 @@ def _parse_git_unified_diff(
         lines = lines[:-1]
 
     for line in lines:
+        # Count exact old/new lines remaining instead of trusting regexes mid-hunk — any code line
+        # starting with "@@ " or "Binary files " will hijack a lazy parser in two seconds.
         in_hunk = old_rem > 0 or new_rem > 0
         if not in_hunk:
             if (line.startswith("Binary files ") and line.endswith(" differ")) or (
@@ -148,6 +151,7 @@ def _parse_git_unified_diff(
             hdr_match = _HUNK_HDR_RE.match(line)
             if hdr_match:
                 _flush_hunk()
+                # Unified diff omits ",1" on 1-line hunks (`@@ -5 +5,2 @@`) because git hates us.
                 cur_old_start = int(hdr_match.group(1))
                 cur_old_count = int(hdr_match.group(2)) if hdr_match.group(2) is not None else 1
                 cur_new_start = int(hdr_match.group(3))
@@ -160,6 +164,7 @@ def _parse_git_unified_diff(
                 cur_hunk_idx = len(hunks)
             continue
 
+        # Git's no-newline marker is metadata only; DO NOT burn hunk line budget on it.
         if line == r"\ No newline at end of file":
             continue
 

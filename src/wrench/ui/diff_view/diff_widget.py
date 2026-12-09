@@ -142,6 +142,8 @@ class _DiffLoadWorker(QRunnable):
         diff: Diff | None = None
         err_msg: str | None = None
         try:
+            # Fresh RepoHandle for thread safety, with configure_credentials=False so passive
+            # diff clicks never touch his local git config or fight credential locks.
             worker_handle = engine.open_repo(self._repo_path, configure_credentials=False)
             if self._commit_sha:
                 diff = engine.get_commit_diff(
@@ -580,6 +582,8 @@ class DiffWidget(QWidget):
 
     @Slot(object)
     def _on_async_diff_loaded(self, payload: object) -> None:
+        # Rapid clicks resolve out of order from QThreadPool — drop any stale payload whose
+        # request_id, mode, path, or commit SHA stopped matching what he's looking at now.
         if not shiboken6.isValid(self) or not isinstance(payload, DiffLoadPayload):
             return
         if payload.request_id != self._diff_request_id:

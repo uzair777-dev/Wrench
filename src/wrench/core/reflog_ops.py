@@ -77,6 +77,7 @@ def reset_to_reflog_entry(repo, sha: str, mode: str = "hard") -> None:
     valid_modes = {"hard", "soft", "mixed"}
     reset_mode = mode if mode in valid_modes else "hard"
     run_git(repo.path, ["reset", f"--{reset_mode}", sha])
+    # Reload the on-disk index right away or stale pygit2 cache entries lie through their teeth.
     repo.pygit2_repo.index.read()
 
 

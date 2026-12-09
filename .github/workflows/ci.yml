@@ -29,7 +29,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.15'
-      - run: pip install ruff black
+      # Keep these pins in sync with the [dev] extras in pyproject.toml
+      - run: pip install "ruff>=0.17,<0.18" "black>=26.10,<27"
       - run: ruff check .
       - run: black --check .
       - name: Platform-abstraction guard (FR-11.1-11.3)

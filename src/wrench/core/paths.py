@@ -48,6 +48,8 @@ def resolve_git_dir(repo_path: Path | str) -> Path:
                 if not target_raw:
                     break
                 target = Path(target_raw)
+                # Relative gitdir: entries resolve from the linked worktree root, NOT commondir —
+                # screw this up and worktree resolution points straight into nowhere.
                 if not target.is_absolute():
                     target = (p / target).resolve()
                 if target.is_dir():
@@ -69,6 +71,7 @@ def resolve_common_git_dir(repo_path: Path | str) -> Path:
         raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
         if raw:
             common = Path(raw)
+            # Meanwhile relative commondir resolves from git_dir (e.g. .git/worktrees/<name>/..).
             if not common.is_absolute():
                 common = (git_dir / common).resolve()
             if common.is_dir():

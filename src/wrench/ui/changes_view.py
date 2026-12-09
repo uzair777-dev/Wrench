@@ -45,6 +45,7 @@ from wrench.ui.theme import (
     get_secondary_button_style,
     is_dark_theme,
     scaled_font_pt,
+    set_stylesheet_if_changed,
 )
 
 logger = logging.getLogger(__name__)
@@ -174,6 +175,8 @@ class _LaunchpadActionCard(QFrame):
         self._apply_theme()
 
     def _apply_theme(self) -> None:
+        # FUUUUCKKKKK PaletteChange -> _apply_theme() -> setStyleSheet() -> ThemeChange loops
+        # infinitely without BOTH this re-entrancy guard and set_stylesheet_if_changed().
         if getattr(self, "_applying_theme", False):
             return
         self._applying_theme = True
@@ -185,33 +188,37 @@ class _LaunchpadActionCard(QFrame):
             sub_color = LAUNCHPAD_SUBTITLE_DARK if dark else LAUNCHPAD_SUBTITLE_LIGHT
             icon_color = DEFAULT_ICON_COLOR if dark else title_color
 
-            self.setStyleSheet(
+            set_stylesheet_if_changed(
+                self,
                 f"QFrame#LaunchpadActionCard {{ background-color: {card_bg}; border: 1px solid {card_border}; "
-                f"border-radius: 8px; }}"
+                f"border-radius: 8px; }}",
             )
-            self._title_lbl.setStyleSheet(
+            set_stylesheet_if_changed(
+                self._title_lbl,
                 f"font-size: {scaled_font_pt(self._title_offset_pt)}pt; font-weight: bold; color: {title_color}; "
-                f"background: transparent; border: none;"
+                f"background: transparent; border: none;",
             )
-            self._sub_lbl.setStyleSheet(
+            set_stylesheet_if_changed(
+                self._sub_lbl,
                 f"font-size: {scaled_font_pt(self._sub_offset_pt)}pt; color: {sub_color}; "
-                f"background: transparent; border: none;"
+                f"background: transparent; border: none;",
             )
             if self._shortcut_lbl:
                 kbd_bg = LAUNCHPAD_KBD_BG_DARK if dark else LAUNCHPAD_KBD_BG_LIGHT
                 kbd_fg = LAUNCHPAD_KBD_TEXT_DARK if dark else LAUNCHPAD_KBD_TEXT_LIGHT
-                self._shortcut_lbl.setStyleSheet(
+                set_stylesheet_if_changed(
+                    self._shortcut_lbl,
                     f"font-size: {scaled_font_pt(-1)}pt; font-family: monospace; color: {kbd_fg}; "
-                    f"background-color: {kbd_bg}; padding: 2px 6px; border-radius: 4px; border: none;"
+                    f"background-color: {kbd_bg}; padding: 2px 6px; border-radius: 4px; border: none;",
                 )
 
             self._icon_lbl.setPixmap(
                 icons.get_pixmap(self._icon_name, color=icon_color, size=self._icon_size)
             )
-            self._icon_lbl.setStyleSheet("background: transparent; border: none;")
+            set_stylesheet_if_changed(self._icon_lbl, "background: transparent; border: none;")
 
             btn_style = get_secondary_button_style(dark)
-            self.btn.setStyleSheet(btn_style)
+            set_stylesheet_if_changed(self.btn, btn_style)
         finally:
             self._applying_theme = False
 
@@ -483,6 +490,8 @@ class ZeroChangesLaunchpadWidget(QWidget):
         self._apply_theme()
 
     def _apply_theme(self) -> None:
+        # Same miserable Qt stylesheet feedback trap on the outer launchpad widget — leave
+        # _applying_theme in place unless you feel like debugging infinite StyleChange at 4 a.m.
         if getattr(self, "_applying_theme", False):
             return
         self._applying_theme = True
@@ -492,17 +501,21 @@ class ZeroChangesLaunchpadWidget(QWidget):
             sub_color = LAUNCHPAD_SUBTITLE_DARK if dark else LAUNCHPAD_SUBTITLE_LIGHT
             quote_color = SECONDARY_TEXT["dark" if dark else "light"]
 
-            self._title_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(self._title_offset_pt)}pt; font-weight: bold; color: {title_color};"
+            set_stylesheet_if_changed(
+                self._title_lbl,
+                f"font-size: {scaled_font_pt(self._title_offset_pt)}pt; font-weight: bold; color: {title_color};",
             )
-            self._subtitle_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(self._sub_offset_pt)}pt; color: {sub_color};"
+            set_stylesheet_if_changed(
+                self._subtitle_lbl,
+                f"font-size: {scaled_font_pt(self._sub_offset_pt)}pt; color: {sub_color};",
             )
-            self._quote_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(0)}pt; font-style: italic; color: {quote_color};"
+            set_stylesheet_if_changed(
+                self._quote_lbl,
+                f"font-size: {scaled_font_pt(0)}pt; font-style: italic; color: {quote_color};",
             )
-            self._quote_author_lbl.setStyleSheet(
-                f"font-size: {scaled_font_pt(-1)}pt; font-weight: bold; color: {quote_color};"
+            set_stylesheet_if_changed(
+                self._quote_author_lbl,
+                f"font-size: {scaled_font_pt(-1)}pt; font-weight: bold; color: {quote_color};",
             )
 
             check_color = DIFF_ADD_BAR

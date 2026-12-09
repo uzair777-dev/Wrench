@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from wrench.core.models import (
@@ -57,7 +57,7 @@ def parse_closing_issue_refs(commit_message: str) -> list[int]:
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _reaction_to_dict(r: ReactionSummary) -> dict[str, Any]:
@@ -244,6 +244,7 @@ def get_cached_conversation_thread(
     ).fetchone()
     if row is None:
         return None
+    # Unit tests love passing raw tuples instead of sqlite3.Row — handle both and shut up.
     raw = row[0] if not isinstance(row, sqlite3.Row) else row["thread_json"]
     return deserialize_thread(raw)
 
@@ -381,6 +382,7 @@ def query_mention_candidates(
         return results[:limit]
 
     if trigger == "@":
+        # Cap SQL at 200 recent items before fuzzy-matching so his `@` menu stays under 2 ms.
         rows = conn.execute(
             """
             SELECT kind, item_key, title, state, author FROM forge_mention_index
@@ -390,6 +392,7 @@ def query_mention_candidates(
             (str(repo_path), "user"),
         ).fetchall()
     elif trigger == "!":
+        # Put PRs first on `!` triggers so the one he's usually reaching for pops up right away.
         rows = conn.execute(
             """
             SELECT kind, item_key, title, state, author FROM forge_mention_index
@@ -448,6 +451,7 @@ def get_mention_item(
             (str(repo_path), str(kind), str(item_key)),
         ).fetchone()
     else:
+        # On ambiguous hover without a kind, settle cleanly on PR > issue > user.
         row = conn.execute(
             """
             SELECT kind, item_key, title, state, author, labels_json, body_preview

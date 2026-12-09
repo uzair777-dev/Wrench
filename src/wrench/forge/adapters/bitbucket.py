@@ -1,5 +1,6 @@
 """FR-5.5: Bitbucket Cloud adapter."""
 
+import logging
 from typing import Any
 
 import httpx
@@ -18,6 +19,8 @@ from wrench.forge.models import (
     Issue,
     PullRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _extract_avatar_url(data: dict[str, Any] | None) -> str | None:
@@ -44,6 +47,8 @@ class BitbucketAdapter(ForgeAdapter):
         return "https://api.bitbucket.org/2.0"
 
     def _auth_headers_and_auth(self) -> tuple[dict[str, str], httpx.Auth | None]:
+        # aaarrrrrggg Atlassian demands BasicAuth(account_email, token) instead of Bearer
+        # auth — reject missing emails upfront before sending useless 401 requests.
         if not self.account.username or not self.account.username.strip():
             raise ForgeAuthenticationError(
                 f"Bitbucket account '{self.account.label}' "
@@ -59,6 +64,7 @@ class BitbucketAdapter(ForgeAdapter):
         self._request("GET", "/user")
 
     def list_pull_requests(self, owner: str, repo: str, state: str = "open") -> list[PullRequest]:
+        # Bitbucket filters via ?q= using DECLINED/SUPERSEDED instead of closed, obviously.
         state_query_map = {
             "open": "state=OPEN",
             "merged": "state=MERGED",
@@ -178,7 +184,8 @@ class BitbucketAdapter(ForgeAdapter):
                 url=first.get("url"),
                 description=first.get("description") or f"Build: {state}",
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Bitbucket CI status lookup failed: %s", exc)
             return CIStatus(state="unknown", url=None, description=None)
 
     def list_issues(self, owner: str, repo: str, state: str = "open") -> list[Issue]:
@@ -272,7 +279,8 @@ class BitbucketAdapter(ForgeAdapter):
         try:
             resp = self._request("GET", "/user")
             return _extract_avatar_url(resp.json())
-        except Exception:
+        except Exception as exc:
+            logger.debug("Bitbucket avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------
@@ -288,6 +296,7 @@ class BitbucketAdapter(ForgeAdapter):
         commit_sha: str | None = None,
     ) -> ForgeComment:
         user = item.get("user") or {}
+        # Atlassian privacy migrations keep randomly dropping nickname vs display_name.
         author = str(user.get("display_name") or user.get("nickname") or "")
         inline = item.get("inline") or {}
         parent_obj = item.get("parent") or {}
@@ -394,6 +403,7 @@ class BitbucketAdapter(ForgeAdapter):
         owner, repo = split_repo_slug(repo_slug)
         ttype = target_type.lower()
         payload: dict[str, Any] = {"content": {"raw": body}}
+        # Bitbucket blows up on non-numeric parent IDs and wants line comments under inline.to.
         if in_reply_to_id and str(in_reply_to_id).isdigit():
             payload["parent"] = {"id": int(in_reply_to_id)}
         if file_path:

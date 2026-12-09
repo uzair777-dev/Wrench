@@ -1,5 +1,6 @@
 """FR-5.3: GitLab adapter."""
 
+import logging
 from typing import Any
 from urllib.parse import quote
 
@@ -22,6 +23,8 @@ from wrench.forge.models import (
     PullRequest,
     ReactionSummary,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class GitLabAdapter(ForgeAdapter):
@@ -54,6 +57,7 @@ class GitLabAdapter(ForgeAdapter):
         return "needs 'api' or 'read_api' scope"
 
     def _project_slug(self, owner: str, repo: str) -> str:
+        # Forget %2F on nested GitLab subgroups and /projects/:id/ returns 404 right in your face.
         return quote(f"{owner}/{repo}", safe="")
 
     def list_pull_requests(self, owner: str, repo: str, state: str = "open") -> list[PullRequest]:
@@ -139,6 +143,7 @@ class GitLabAdapter(ForgeAdapter):
         slug = self._project_slug(owner, repo)
         act = action.lower()
 
+        # GitLab REST doesn't support 'request_changes' — reject honestly instead of faking it.
         if act == "request_changes":
             raise ForgeError("GitLab does not support requesting changes via API.")
 
@@ -183,7 +188,8 @@ class GitLabAdapter(ForgeAdapter):
                 url=pipe.get("web_url"),
                 description=f"Pipeline #{pipe.get('id')}: {raw_status}",
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("GitLab CI status lookup failed: %s", exc)
             return CIStatus(state="unknown", url=None, description=None)
 
     def list_issues(self, owner: str, repo: str, state: str = "open") -> list[Issue]:
@@ -266,7 +272,8 @@ class GitLabAdapter(ForgeAdapter):
             resp = self._request("GET", "/user")
             data = resp.json()
             return data.get("avatar_url")
-        except Exception:
+        except Exception as exc:
+            logger.debug("GitLab avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------
@@ -359,6 +366,7 @@ class GitLabAdapter(ForgeAdapter):
                 )
             except ForgeError:
                 pass
+            # Old GitLab serves flat /comments while newer releases moved to /discussions.
             try:
                 discussions = self._get_json_with_etag(
                     f"/projects/{slug}/repository/commits/{sha}/discussions"
@@ -417,6 +425,8 @@ class GitLabAdapter(ForgeAdapter):
                 for disc in discussions:
                     disc_id = str(disc.get("id", ""))
                     root_id = None
+                    # Strip system noise ('added 2 commits') to timeline_events and chain replies
+                    # to idx==0 root_id since GitLab notes STILL lack in_reply_to_id.
                     for idx, note in enumerate(disc.get("notes") or []):
                         if note.get("system"):
                             events.append(
@@ -467,6 +477,8 @@ class GitLabAdapter(ForgeAdapter):
         owner, repo = split_repo_slug(repo_slug)
         slug = self._project_slug(owner, repo)
         ttype = target_type.lower()
+        # seriously GitLab?! Commit comments want {"note": body} while MR and issue notes
+        # require {"body": body} — pick wrong and get a 400.
         if ttype == "commit":
             payload: dict[str, Any] = {"note": body}
             if file_path:
@@ -568,6 +580,7 @@ class GitLabAdapter(ForgeAdapter):
             base = f"/projects/{slug}/{resource}/{number or subject_id}/award_emoji"
         else:
             base = f"/projects/{slug}/{resource}/{number}/notes/{subject_id}/award_emoji"
+        # Map canonical (+1/hooray) onto GitLab's weird Award Emoji slugs (thumbsup/tada).
         gl_name = self._GL_REACTION_MAP.get(reaction_code, reaction_code)
         if currently_reacted and reaction_id:
             self._request("DELETE", f"{base}/{reaction_id}")

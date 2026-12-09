@@ -56,6 +56,7 @@ from wrench.ui.theme import (
     get_secondary_button_style,
     is_dark_theme,
     scaled_font_pt,
+    set_stylesheet_if_changed,
 )
 
 logger = logging.getLogger(__name__)
@@ -141,6 +142,8 @@ class _DiffLoadWorker(QRunnable):
         diff: Diff | None = None
         err_msg: str | None = None
         try:
+            # Fresh RepoHandle for thread safety, with configure_credentials=False so passive
+            # diff clicks never touch his local git config or fight credential locks.
             worker_handle = engine.open_repo(self._repo_path, configure_credentials=False)
             if self._commit_sha:
                 diff = engine.get_commit_diff(
@@ -368,26 +371,29 @@ class DiffWidget(QWidget):
         style = get_banner_style("warning", is_dark)
         t = get_repo_switcher_tokens(is_dark)
         tb_border = CONTEXT_BAR_BORDER_DARK if is_dark else CONTEXT_BAR_BORDER_LIGHT
-        self.toolbar.setStyleSheet(
-            f"#DiffWidgetToolbar {{ border-bottom: 1px solid {tb_border}; }}"
+        set_stylesheet_if_changed(
+            self.toolbar, f"#DiffWidgetToolbar {{ border-bottom: 1px solid {tb_border}; }}"
         )
         sec_qss = get_secondary_button_style(is_dark, compact=True)
-        self.stage_hunk_btn.setStyleSheet(sec_qss)
-        self.file_action_btn.setStyleSheet(sec_qss)
-        self.hunk_combo.setStyleSheet(
+        set_stylesheet_if_changed(self.stage_hunk_btn, sec_qss)
+        set_stylesheet_if_changed(self.file_action_btn, sec_qss)
+        set_stylesheet_if_changed(
+            self.hunk_combo,
             f"QComboBox {{ background-color: {t['surface0']}; color: {t['text']}; "
             f"border: 1px solid {t['surface1']}; border-radius: 4px; padding: 0px 8px; }} "
-            f"QComboBox:focus {{ border: 1px solid {t['blue']}; }}"
+            f"QComboBox:focus {{ border: 1px solid {t['blue']}; }}",
         )
-        self.truncation_banner.setStyleSheet(
+        set_stylesheet_if_changed(
+            self.truncation_banner,
             f"QFrame {{ background-color: {style['bg']}; border: 1px solid {style['border']}; "
-            f"border-radius: 4px; }}"
+            f"border-radius: 4px; }}",
         )
-        self.truncation_label.setStyleSheet(
-            f"color: {style['fg']}; font-weight: bold; border: none; background: transparent;"
+        set_stylesheet_if_changed(
+            self.truncation_label,
+            f"color: {style['fg']}; font-weight: bold; border: none; background: transparent;",
         )
         if hasattr(self, "load_full_diff_btn"):
-            self.load_full_diff_btn.setStyleSheet(sec_qss)
+            set_stylesheet_if_changed(self.load_full_diff_btn, sec_qss)
         if hasattr(self, "editor"):
             self.editor.setFont(QFont("Monospace", get_current_font_size_pt()))
 
@@ -576,6 +582,8 @@ class DiffWidget(QWidget):
 
     @Slot(object)
     def _on_async_diff_loaded(self, payload: object) -> None:
+        # Rapid clicks resolve out of order from QThreadPool — drop any stale payload whose
+        # request_id, mode, path, or commit SHA stopped matching what he's looking at now.
         if not shiboken6.isValid(self) or not isinstance(payload, DiffLoadPayload):
             return
         if payload.request_id != self._diff_request_id:

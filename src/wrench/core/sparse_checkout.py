@@ -44,6 +44,7 @@ def invalidate_sparse_state_cache(repo_path: Path | str | None = None) -> None:
 
 
 def _sparse_state_fingerprint(git_dir: Path, common_dir: Path) -> tuple[int, ...]:
+    # Stat BOTH worktree-local config (extensions.worktreeConfig) AND common_dir/config, dammit.
     sig: list[int] = []
     for p in (
         git_dir / "info" / "sparse-checkout",
@@ -147,6 +148,7 @@ def _parse_cone_sparse_file(sparse_file: Path, *, cone_mode: bool) -> list[str] 
         return None
 
     lines = [ln.rstrip("\r") for ln in text.splitlines() if ln.strip()]
+    # Fast-path standard cone files only; custom globs/non-cone can deal with git CLI directly.
     if len(lines) < 2 or lines[0] != "/*" or lines[1] != "!/*/":
         return None
 
@@ -349,6 +351,7 @@ def set_sparse_directories(
         init_sparse_checkout(p, cone=cone)
 
     mode_flag = "--cone" if cone else "--no-cone"
+    # Pipe paths over --stdin so giant monorepos don't blow ARG_MAX or fake CLI flags.
     stdin_payload = ("\n".join(clean_dirs) + "\n") if clean_dirs else ""
     res = write_ops.run_git(
         p,
@@ -424,6 +427,8 @@ def list_tree_subdirectories(
             name = entry.name
             rel_path = f"{parent_clean}/{name}" if parent_clean else name
             has_children = True
+            # Check odb.exists() BEFORE r[entry.id] — in a treeless partial clone, indexing a
+            # missing subtree triggers an on-demand promisor fetch on EVERY DAMN FOLDER ROW.
             if r.odb.exists(entry.id):
                 try:
                     sub_obj = r[entry.id]

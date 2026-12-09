@@ -6,6 +6,7 @@ import sqlite3
 import threading
 from datetime import datetime
 from importlib import resources
+from pathlib import Path
 
 from wrench.core.paths import data_dir
 
@@ -13,9 +14,22 @@ logger = logging.getLogger(__name__)
 
 _db_lock = threading.Lock()
 
+# Set when get_connection() had to discard a corrupt database (audit F-17). The UI layer
+# reads it once via take_corruption_notice() so the user is told why settings/undo vanished.
+_corruption_notice: Path | None = None
+
+
+def take_corruption_notice() -> Path | None:
+    """Return the backup path of a database reset since the last call, then clear it."""
+    global _corruption_notice
+    notice, _corruption_notice = _corruption_notice, None
+    return notice
+
 
 def _apply_connection_pragmas(conn: sqlite3.Connection) -> None:
     """Apply WAL and performance PRAGMAs to an open SQLite connection (OPT-4)."""
+    # SQLite STILL defaults foreign_keys OFF on every connect — turn it on plus WAL +
+    # busy_timeout or worker threads trip SQLITE_BUSY under load.
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
@@ -33,6 +47,8 @@ def get_connection() -> sqlite3.Connection:
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         _apply_connection_pragmas(conn)
+        # sqlite3.connect() opens corrupt files lazily — force a page-1 read under WAL now so
+        # Wren catches broken DBs early and moves his old file aside with a timestamp backup.
         conn.execute("SELECT 1")
     except sqlite3.DatabaseError:
         logger.error("Database file is corrupt: %s", db_path)
@@ -40,6 +56,8 @@ def get_connection() -> sqlite3.Connection:
         corrupt_path = db_path.with_suffix(f".corrupt-{timestamp}")
         shutil.move(str(db_path), str(corrupt_path))
         logger.warning("Corrupt DB backed up to: %s", corrupt_path)
+        global _corruption_notice
+        _corruption_notice = corrupt_path
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         _apply_connection_pragmas(conn)
@@ -54,6 +72,8 @@ def run_migrations(conn: sqlite3.Connection) -> None:
         current_version = conn.execute("PRAGMA user_version").fetchone()[0]
 
         if current_version == 0:
+            # schema.sql already holds v5 tables (even though its header still says 4) — stamp
+            # user_version=5 directly and skip incremental migrations 1..4 on fresh DBs.
             schema_sql = resources.files("wrench.storage").joinpath("schema.sql").read_text()
             conn.executescript(schema_sql)
             conn.execute("PRAGMA user_version = 5")

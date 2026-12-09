@@ -274,6 +274,12 @@ def test_theme_sync_across_menu_registry_and_restart(tmp_path, app):
             win1.close()
             conn1.close()
 
+        # A real restart builds a fresh SettingsRegistry bound to the new connection.
+        # The process-wide singleton must be dropped or win2 reads via the closed conn1.
+        from wrench.storage import settings_registry as _sr
+
+        _sr._GLOBAL_REGISTRY = None
+
         conn2 = sqlite3.connect(db_file)
         conn2.row_factory = sqlite3.Row
         win2 = MainWindow(conn=conn2)

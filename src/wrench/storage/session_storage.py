@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 def _ensure_schema(conn: sqlite3.Connection) -> None:
     """Ensure optional tabs_json column exists."""
+    # Old v4 databases lack tabs_json so alter lazily; OperationalError just means it exists.
     try:
         conn.execute("ALTER TABLE workspace_sessions ADD COLUMN tabs_json TEXT DEFAULT '[]'")
     except sqlite3.OperationalError:
@@ -65,6 +66,7 @@ def load_session(conn: sqlite3.Connection, session_name: str) -> WorkspaceSessio
     try:
         paths = tuple(json.loads(row[1]))
     except Exception as e:
+        # Corrupt session JSON quietly degrades to [] so his workspace still opens cleanly.
         logger.warning("Failed parsing session repo paths JSON: %s", e)
         paths = ()
     tabs: tuple[dict[str, Any], ...] = ()

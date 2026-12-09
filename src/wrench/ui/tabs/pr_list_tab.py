@@ -283,6 +283,7 @@ class PRListTab(QWidget):
         try:
             get_avatar_loader().avatar_ready.disconnect(self._on_avatar_ready)
         except (RuntimeError, TypeError):
+            # Qt throws RuntimeError if the loader QObject died during shutdown — stay quiet.
             pass
 
     @Slot(str, int)
@@ -465,7 +466,8 @@ class PRListTab(QWidget):
                 if not repo_handle.pygit2_repo.head_is_unborn
                 else "main"
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not list branches, defaulting to main: %s", exc)
             branches = ["main"]
             current = "main"
 

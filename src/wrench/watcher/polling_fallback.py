@@ -13,6 +13,7 @@ from wrench.core.paths import resolve_git_dir
 
 logger = logging.getLogger(__name__)
 
+# Cap loose-ref stat sweeps or Tier-3 polling chokes the Qt thread on monster monorepos.
 _MAX_REFS_SCAN = 500
 
 
@@ -64,6 +65,7 @@ class PollingFallback(QObject):
                 for p in refs_dir.rglob("*"):
                     if count >= _MAX_REFS_SCAN:
                         break
+                    # Wait past transient .lock files so atomic ref swaps finish before we reload.
                     if p.name.endswith(".lock"):
                         continue
                     try:
@@ -102,6 +104,7 @@ class PollingFallback(QObject):
                 self._last_index_mtime = mtime
 
             prev = self._last_mtimes.get(target)
+            # Baseline mtimes silently on pass 1 (prev is None) so startup doesn't burst-reload.
             if prev is not None and mtime != prev:
                 changed = True
             self._last_mtimes[target] = mtime

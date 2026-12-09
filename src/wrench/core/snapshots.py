@@ -7,7 +7,7 @@ referenced by refs/wrench/snapshots/{id} without modifying the active working tr
 import logging
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from wrench.storage import repo_registry as storage_repo_registry
 from wrench.storage import snapshots as storage_snapshots
@@ -111,6 +111,8 @@ def take_snapshot(
         return None
 
     # Capture commit object
+    # `git stash create` saves his tracked state under .git/objects without modifying worktree
+    # files, the index, or refs/stash; empty stdout means tracked files and index are clean.
     stash_result = run_git(repo.path, ["stash", "create"], check=False)
     commit_oid = stash_result.stdout.strip()
     if not commit_oid:
@@ -118,9 +120,11 @@ def take_snapshot(
         commit_oid = str(r.head.target)
 
     is_manual = trigger_type == "manual"
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     resolved_repo_id = _resolve_repo_id(repo, conn, repo_id)
 
+    # Insert the SQLite row first to get snap_id for the ref name, then pin the commit with
+    # update-ref so git gc never sweeps his snapshot.
     if conn is not None and resolved_repo_id is not None:
         snap_id = storage_snapshots.insert_snapshot(
             conn,
@@ -192,6 +196,7 @@ def restore_snapshot(
         raise exceptions.RepoBusyError("snapshot restore", "rebase")
 
     ref_name = f"refs/wrench/snapshots/{snapshot_id}"
+    # Put his index + worktree files back cleanly without touching where HEAD points.
     run_git(repo.path, ["read-tree", "--reset", "-u", ref_name])
     repo.pygit2_repo.index.read()
 
@@ -211,6 +216,8 @@ def prune_snapshots(
     all_snaps = storage_snapshots.list_snapshots(conn, resolved_repo_id)
 
     # Filter non-manual snapshots for pruning
+    # Manual snapshots stay untouched forever — Wrench only prunes automatic safety points so
+    # anything he saved on purpose is still waiting when he needs it.
     auto_snaps = [s for s in all_snaps if not s.is_manual]
     pruned_count = 0
     if len(auto_snaps) > settings.max_count:

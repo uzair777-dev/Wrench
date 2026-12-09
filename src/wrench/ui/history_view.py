@@ -528,7 +528,8 @@ class CommitGraphRowDelegate(QStyledItemDelegate):
                     for r in engine.list_remotes(option.widget._repo)
                     if hasattr(r, "url") and isinstance(r.url, str)
                 ]
-            except Exception:
+            except Exception as exc:
+                logger.debug("Could not list remotes for avatar URLs: %s", exc)
                 remote_urls = None
         db_conn = getattr(option.widget, "_conn", None)
         if db_conn is None and hasattr(option.widget, "parent") and option.widget.parent():

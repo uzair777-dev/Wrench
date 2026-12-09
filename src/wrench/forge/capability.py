@@ -6,7 +6,7 @@ import logging
 import re
 import time
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Flag, auto
 from typing import Any, Protocol
 
@@ -43,6 +43,7 @@ def split_repo_slug(repo_slug: str) -> tuple[str, str]:
     cleaned = (repo_slug or "").strip().strip("/")
     if "/" not in cleaned:
         raise ValueError(f"Expected 'owner/repo' slug, got {repo_slug!r}")
+    # rsplit from the right so nested GitLab groups ('org/team/repo') don't get mangled.
     owner, repo = cleaned.rsplit("/", 1)
     if not owner or not repo:
         raise ValueError(f"Expected 'owner/repo' slug, got {repo_slug!r}")
@@ -62,7 +63,7 @@ def toggle_markdown_task_checkbox(body: str, item_index: int, checked: bool) -> 
 
 
 def now_utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class SupportsPRReview(Protocol):
@@ -138,7 +139,7 @@ class ForgeAdapter(ABC):
         """Close the underlying HTTP client."""
         self._client.close()
 
-    def __enter__(self) -> "ForgeAdapter":
+    def __enter__(self) -> ForgeAdapter:
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
@@ -199,6 +200,7 @@ class ForgeAdapter(ABC):
                 )
             raise ForgeUnreachableError(self.account.instance_url, msg) from e
 
+        # Trap GitLab's self-approval 400/401 before generic 401 marks his token expired/revoked.
         if resp.status_code in (400, 401) and "cannot approve" in resp.text.lower():
             raise ForgeError("You cannot approve your own merge request.")
 
@@ -282,6 +284,9 @@ class ForgeAdapter(ABC):
             all_items.extend(items)
 
             # Check next page mechanism
+            # god i hate how every forge invents its own pagination — reset current_params
+            # so Bitbucket next / RFC 5988 Link URLs aren't merged with first-page filters
+            # (quirk: httpx params={} actually strips URL query params here, unlike None).
             if isinstance(data, dict) and data.get("next"):
                 # Bitbucket style: full next URL
                 current_path = data["next"]
@@ -300,6 +305,7 @@ class ForgeAdapter(ABC):
                 current_params = {}
             elif len(items) >= per_page:
                 # Page/limit fallback (Forgejo)
+                # Forgejo/Gitea forgets Link headers half the time, so bump page/limit manually.
                 current_page += 1
                 current_params["page"] = current_page
                 current_params["limit"] = per_page
@@ -389,6 +395,7 @@ class ForgeAdapter(ABC):
             headers["If-None-Match"] = cached[0]
 
         # Relative path + client base_url, matching the existing _request convention.
+        # Bypass _request straight to _client.request so 304 Not Modified actually hits cache.
         auth_headers, auth = self._auth_headers_and_auth()
         merged_headers = {**auth_headers, **headers}
         try:
@@ -405,6 +412,7 @@ class ForgeAdapter(ABC):
             return self._request("GET", path, params=params, headers=extra_headers).json()
 
         data = resp.json()
+        # Test response stubs pass plain dicts instead of httpx.Headers — check both cases.
         etag = resp.headers.get("ETag") or resp.headers.get("etag")
         if etag:
             self._etag_cache[cache_key] = (etag, data)

@@ -1,5 +1,6 @@
 """FR-5.4: Forgejo / Gitea adapter."""
 
+import logging
 from typing import Any
 
 import httpx
@@ -20,6 +21,8 @@ from wrench.forge.models import (
     PullRequest,
     ReactionSummary,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ForgejoAdapter(ForgeAdapter):
@@ -61,6 +64,8 @@ class ForgejoAdapter(ForgeAdapter):
 
         prs: list[PullRequest] = []
         for item in raw_items:
+            # Gitea/Forgejo flips 'merged' vs 'merged_at' across versions and calls both 'closed',
+            # so filter merged PRs client-side instead of trusting their API.
             is_merged = item.get("merged") is True or item.get("merged_at") is not None
             raw_state = item.get("state", "open")
             if is_merged:
@@ -157,13 +162,15 @@ class ForgejoAdapter(ForgeAdapter):
             target_url = statuses[0].get("target_url") if statuses else None
             desc = statuses[0].get("description") if statuses else None
             return CIStatus(state=state, url=target_url, description=desc)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Forgejo CI status lookup failed: %s", exc)
             return CIStatus(state="unknown", url=None, description=None)
 
     def list_issues(self, owner: str, repo: str, state: str = "open") -> list[Issue]:
         query_state = "all" if state == "all" else state
         raw_items = self._paged_get(
             f"/repos/{owner}/{repo}/issues",
+            # Just like GitHub, Forgejo /issues dumps PRs in too unless type=issues stops it.
             params={"type": "issues", "state": query_state, "limit": 50},
         )
 
@@ -228,7 +235,8 @@ class ForgejoAdapter(ForgeAdapter):
             resp = self._request("GET", "/user")
             data = resp.json()
             return data.get("avatar_url")
-        except Exception:
+        except Exception as exc:
+            logger.debug("Forgejo avatar lookup failed: %s", exc)
             return None
 
     # ------------------------------------------------------------------
@@ -338,6 +346,7 @@ class ForgejoAdapter(ForgeAdapter):
                                     )
                                 )
                 except ForgeError:
+                    # Older Gitea builds don't even have /pulls/{id}/reviews — swallow and go on.
                     pass
 
         comments.sort(key=lambda c: c.created_at or "")
@@ -439,6 +448,7 @@ class ForgejoAdapter(ForgeAdapter):
             base = f"/repos/{owner}/{repo}/issues/{subject_id}/reactions"
         else:
             base = f"/repos/{owner}/{repo}/issues/comments/{subject_id}/reactions"
+        # GitHub takes DELETE .../reactions/{id}; Forgejo wants a JSON body on DELETE. Fine.
         if currently_reacted:
             self._request("DELETE", base, json={"content": reaction_code})
         else:

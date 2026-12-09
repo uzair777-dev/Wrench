@@ -559,14 +559,17 @@ class CommitDetailPanel(QWidget):
             enabled = reg.is_enabled(
                 "forge.conversation_threads_enabled", repo_str
             ) and reg.is_enabled("forge.commit_conversations_enabled", repo_str)
-        self.discussion_btn.setVisible(enabled)
-        if not enabled or not self._current_commit or not self._repo:
+        # The all-zero SHA is the uncommitted-changes (WIP) pseudo-commit: it has no notes.
+        is_wip = bool(self._current_commit) and set(self._current_commit.sha) == {"0"}
+        self.discussion_btn.setVisible(enabled and not is_wip)
+        if not enabled or is_wip or not self._current_commit or not self._repo:
             return
         count = 0
         try:
             thread = engine.read_commit_notes_thread(self._repo.path, self._current_commit.sha)
             count = len(thread.comments)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not read commit notes thread: %s", exc)
             count = 0
         self.discussion_btn.setText(f"💬 Discussion ({count}) ↗")
 

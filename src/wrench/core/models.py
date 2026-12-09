@@ -94,6 +94,12 @@ class RefName(str):
                     return True
         return False
 
+    # Defining __eq__ sets __hash__ to None, which makes RefName unhashable.
+    # NOTE: prefixed/unprefixed names compare equal but hash differently
+    # (e.g. 'local:main' == 'main'), so set/dict lookups only match on the
+    # exact string. Normalise names before using them as keys.
+    __hash__ = str.__hash__
+
 
 @dataclass
 class RefLabel:

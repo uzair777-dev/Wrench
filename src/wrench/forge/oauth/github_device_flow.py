@@ -69,6 +69,7 @@ def request_device_code(
         ForgeError: If the request fails or returns an unexpected response.
     """
     url = _build_device_code_url(instance_url)
+    # GitHub OAuth happily returns URL-encoded form junk unless Accept: application/json is set.
     headers = {"Accept": "application/json"}
     data = {"client_id": client_id, "scope": scope}
 
@@ -155,6 +156,7 @@ def poll_for_token(
     }
 
     current_interval = interval
+    # Use monotonic() so NTP/wall-clock jumps never cut his 15-minute login window short.
     deadline = time.monotonic() + expires_in
 
     while time.monotonic() < deadline:
@@ -174,6 +176,7 @@ def poll_for_token(
             continue  # Retry on transient network errors
 
         if resp.status_code != 200:
+            # Ride out transient 5xx/rate hiccups quietly instead of throwing his auth flow away.
             logger.warning("Device flow poll HTTP %d", resp.status_code)
             continue
 
@@ -189,6 +192,7 @@ def poll_for_token(
             continue
         elif error == "slow_down":
             # GitHub wants us to back off — add 5 seconds per spec
+            # RFC 8628 §3.2 forces us to keep that +5s penalty for EVERY remaining poll.
             current_interval += 5
             logger.debug("Device flow: slow_down, interval now %ds", current_interval)
             continue

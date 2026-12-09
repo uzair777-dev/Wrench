@@ -101,6 +101,8 @@ def diagnose_error(
         )
 
     # 2. Git Hooks & Pre-Commit Linter Failures
+    # Check auto-modified hook output BEFORE generic hook failure so he gets a calm 1-click
+    # re-stage instead of re-running formatters on files that already formatted themselves.
     if (
         "Files were modified by this hook" in combined_err
         or "files were modified by this hook" in combined_err.lower()
@@ -168,6 +170,8 @@ def diagnose_error(
         )
 
     # 4. Untracked Overwrite Clashes
+    # Match untracked-overwrite BEFORE generic dirty-tree; plain `git stash` skips untracked
+    # files anyway, and quarantining them is far gentler on his work than stashing -u.
     if "The following untracked working tree files would be overwritten" in combined_err:
         # Extract untracked file list
         lines = combined_err.splitlines()

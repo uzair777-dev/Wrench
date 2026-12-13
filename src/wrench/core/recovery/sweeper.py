@@ -34,6 +34,8 @@ def sweep_debris(repo_path: Path | str) -> list[str]:
                 logger.debug("Error sweeping pattern %s in %s: %s", pattern, p, e)
 
         # Clean .git/wrench_temp_*
+        # Only touch Wrench's own temp prefixes inside git_dir; leaving anything else alone
+        # keeps in-progress rebases or his half-finished patches safe when I sweep.
         git_dir = p / ".git" if (p / ".git").is_dir() else p
         if git_dir.exists():
             for temp_dir in git_dir.glob("wrench_temp_*"):

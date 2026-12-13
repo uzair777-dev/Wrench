@@ -64,6 +64,8 @@ class MergeDialog(QDialog):
         """Extract ancestor (base), ours, and theirs blob contents from git index."""
         r = self._repo.pygit2_repo
         try:
+            # Re-read the index in case an external merge shifted conflict stages, then probe
+            # ours/theirs/ancestor safely since delete-modify conflicts drop stages out on him.
             r.index.read()
             if r.index.conflicts is not None:
                 for ancestor, ours, theirs in r.index.conflicts:
@@ -92,7 +94,8 @@ class MergeDialog(QDialog):
         if target_file.exists():
             try:
                 self.worktree_content = target_file.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except Exception as exc:
+                logger.debug("Could not read worktree file %s: %s", target_file, exc)
                 self.worktree_content = ""
         else:
             self.worktree_content = ""

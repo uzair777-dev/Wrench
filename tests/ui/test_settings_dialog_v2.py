@@ -293,7 +293,6 @@ def test_v2_theme_change_applies_immediately_without_restart_and_persists(tmp_pa
         dlg.show()
 
         theme_row = _find_row(dlg, "General & UI", "ui.theme_mode")
-        assert theme_row.lbl_live.isVisible() is True
         assert theme_row.lbl_restart.isVisible() is False
         assert theme_row.lbl_pending.isVisible() is False
 
@@ -301,15 +300,23 @@ def test_v2_theme_change_applies_immediately_without_restart_and_persists(tmp_pa
         assert light_idx >= 0
         theme_row.combo_control.setCurrentIndex(light_idx)
 
-        # Safe theme change applies live immediately without requiring restart or Apply
+        # Every change stages until Apply; a theme change needs no restart
+        assert win1._settings_registry.get_str("ui.theme_mode") != "light"
+        assert dlg.btn_apply.isEnabled() is True
+        assert dlg.btn_apply.text() == "Apply Changes"
+        dlg.btn_apply.click()
         assert win1._settings_registry.get_str("ui.theme_mode") == "light"
-        assert theme_row.lbl_pending.isVisible() is False
         assert dlg.btn_apply.isEnabled() is False
         assert win1._restart_requested is False
         assert is_dark_theme(win1) is False
         win1._active_settings_dialog = None
         win1.close()
         conn1.close()
+
+        # A real relaunch builds a fresh SettingsRegistry; drop the process-wide singleton.
+        from wrench.storage import settings_registry as _sr
+
+        _sr._GLOBAL_REGISTRY = None
 
         # Fresh connection / second MainWindow launch restores light directly
         conn2 = sqlite3.connect(db_file)
@@ -326,6 +333,7 @@ def test_v2_theme_change_applies_immediately_without_restart_and_persists(tmp_pa
             dlg2.show()
             theme_row2 = _find_row(dlg2, "General & UI", "ui.theme_mode")
             theme_row2.combo_control.setCurrentIndex(theme_row2.combo_control.findData("dark"))
+            dlg2.btn_apply.click()
             assert win2._restart_requested is False
             assert win2._settings_registry.get_str("ui.theme_mode") == "dark"
             assert is_dark_theme(win2) is True
@@ -334,6 +342,8 @@ def test_v2_theme_change_applies_immediately_without_restart_and_persists(tmp_pa
         finally:
             win2.close()
             conn2.close()
+
+        _sr._GLOBAL_REGISTRY = None
 
         # Third launch restores dark; switching back to system persists cleanly
         conn3 = sqlite3.connect(db_file)
@@ -348,6 +358,7 @@ def test_v2_theme_change_applies_immediately_without_restart_and_persists(tmp_pa
             dlg3.show()
             theme_row3 = _find_row(dlg3, "General & UI", "ui.theme_mode")
             theme_row3.combo_control.setCurrentIndex(theme_row3.combo_control.findData("system"))
+            dlg3.btn_apply.click()
             assert win3._restart_requested is False
             assert win3._settings_registry.get_str("ui.theme_mode") == "system"
             assert win3.act_theme_auto.isChecked() is True
@@ -358,9 +369,7 @@ def test_v2_theme_change_applies_immediately_without_restart_and_persists(tmp_pa
         app.setPalette(orig_palette)
 
 
-def test_v2_font_size_avatars_humor_and_activity_max_lines_apply_live_and_flush_on_close(
-    tmp_path, app
-):
+def test_v2_font_size_avatars_humor_and_activity_max_lines_apply_on_apply_click(tmp_path, app):
     orig_font = app.font()
     repo_dir = tmp_path / "clean_repo"
     repo = pygit2.init_repository(str(repo_dir), initial_head="main")
@@ -385,17 +394,19 @@ def test_v2_font_size_avatars_humor_and_activity_max_lines_apply_live_and_flush_
             win._active_settings_dialog = dlg
             dlg.show()
 
-            # 1. Humor lines is a safe Live toggle -> applies immediately without Apply click
+            # 1. Humor lines stages like every setting and takes effect on Apply
             assert win.changes_tab.clean_quote.isVisible() is True
             humor_row = _find_row(dlg, "General & UI", "ui.humor_lines")
-            assert humor_row.lbl_live.isVisible() is True
             humor_row.chk_control.setChecked(False)
+            assert win.act_humor_lines.isChecked() is True  # staged only
+            dlg.btn_apply.click()
             assert win._restart_requested is False
             assert win.act_humor_lines.isChecked() is False
             assert win.changes_tab.clean_quote.text() == ""
             assert win.changes_tab.clean_quote.isVisible() is False
 
             humor_row.chk_control.setChecked(True)
+            dlg.btn_apply.click()
             assert win._restart_requested is False
             assert win.act_humor_lines.isChecked() is True
             assert win.changes_tab.clean_quote.isVisible() is True
@@ -405,6 +416,7 @@ def test_v2_font_size_avatars_humor_and_activity_max_lines_apply_live_and_flush_
             avatar_mod._author_avatar_url_cache[("Dev", "dev@example.com", (), False)] = "stale"
             grav_row = _find_row(dlg, "General & UI", "ui.avatars_gravatar")
             grav_row.chk_control.setChecked(True)
+            dlg.btn_apply.click()
             assert ("Dev", "dev@example.com", (), False) not in avatar_mod._author_avatar_url_cache
 
             # 3. Activity dock max_lines (Advanced setting, live debounced + flush on close)
@@ -414,8 +426,8 @@ def test_v2_font_size_avatars_humor_and_activity_max_lines_apply_live_and_flush_
 
             # 4. Font size typed into QSpinBox lineEdit flushes live on close without Apply click
             font_row = _find_row(dlg, "General & UI", "ui.font_size_pt")
-            assert font_row.lbl_live.isVisible() is True
             font_row.spin_control.lineEdit().setText("14")
+            dlg.btn_apply.click()
             dlg.close()
 
             assert win._restart_requested is False
@@ -504,7 +516,7 @@ def test_v2_session_state_bool_never_clobbers_session_json(tmp_path):
         conn2.close()
 
 
-def test_v2_buffered_close_without_apply_discards_restart_changes_but_saves_live(
+def test_v2_buffered_close_without_apply_discards_all_changes(
     main_window,
 ):
     dlg = SettingsDialog(main_window=main_window, parent=main_window, v1_compat=False)
@@ -515,12 +527,12 @@ def test_v2_buffered_close_without_apply_discards_restart_changes_but_saves_live
     plugins_row = _find_row(dlg, "Forges & CI", "forge.allow_third_party_entrypoint_plugins")
     threads_row = _find_row(dlg, "Watcher & Performance", "performance.worker_thread_count")
 
-    assert not humor_row.lbl_live.isHidden()
     assert not plugins_row.lbl_restart.isHidden()
     assert not threads_row.lbl_restart.isHidden()
 
-    humor_row.chk_control.setChecked(False)
-    assert dlg.has_pending_changes() is False  # safe setting saved live
+    initial_humor = main_window._settings_registry.get_bool("ui.humor_lines")
+    humor_row.chk_control.setChecked(not initial_humor)
+    assert dlg.has_pending_changes() is True  # staged, not saved
 
     plugins_row.chk_control.setChecked(False)
     threads_row.spin_control.setValue(8)
@@ -535,7 +547,7 @@ def test_v2_buffered_close_without_apply_discards_restart_changes_but_saves_live
     dlg.close()
 
     assert dlg.has_pending_changes() is False
-    assert main_window._settings_registry.get_bool("ui.humor_lines") is False
+    assert main_window._settings_registry.get_bool("ui.humor_lines") is initial_humor
     assert (
         main_window._settings_registry.get_bool("forge.allow_third_party_entrypoint_plugins")
         is True
@@ -573,7 +585,7 @@ def test_v2_apply_button_reverts_when_restart_setting_reverted(main_window):
     dlg.close()
 
 
-def test_v2_row_reset_applies_live_for_safe_settings(main_window):
+def test_v2_row_reset_stages_until_apply(main_window):
     reg = main_window._settings_registry
     reg.set("graph.lane_width_px", 24)
 
@@ -581,12 +593,14 @@ def test_v2_row_reset_applies_live_for_safe_settings(main_window):
     dlg.select_category("Commit Graph", highlight_key="graph.lane_width_px")
     dlg.show()
     lane_row = _find_row(dlg, "Commit Graph", "graph.lane_width_px")
-    assert lane_row.lbl_live.isVisible() is True
     assert lane_row.spin_control.value() == 24
 
     lane_row.btn_reset.click()
     assert lane_row.spin_control.value() == 16
-    assert lane_row.lbl_pending.isVisible() is False
+    assert not lane_row.lbl_pending.isHidden()
+    assert reg.get_int("graph.lane_width_px") == 24  # staged until Apply
+    assert dlg.btn_apply.isEnabled() is True
+    dlg.btn_apply.click()
     assert reg.get_int("graph.lane_width_px") == 16
     assert dlg.btn_apply.isEnabled() is False
     assert main_window._restart_requested is False
@@ -606,6 +620,7 @@ def test_live_font_size_change_updates_children_and_prevents_dialog_clipping(mai
         font_row = _find_row(dlg, "General & UI", "ui.font_size_pt")
         font_row.spin_control.setValue(14)
         font_row.flush_pending()
+        dlg.btn_apply.click()
         app.processEvents()
 
         # 1. Live font propagation across MainWindow children and SettingsDialog without restart
@@ -616,7 +631,10 @@ def test_live_font_size_change_updates_children_and_prevents_dialog_clipping(mai
         assert main_window.context_header_bar.font().pointSize() == 14
         assert "16pt" in main_window.context_header_bar.cell_repo.title_label.styleSheet()
         assert "16pt" in main_window.changes_tab.repo_combo.styleSheet()
-        assert "15pt" in main_window.changes_tab.commit_btn.styleSheet()
+        # The primary button carries no explicit font-size (it inherits the base font so it
+        # matches the secondary button beside it), so check inheritance instead of a QSS size.
+        assert "font-size" not in main_window.changes_tab.commit_btn.styleSheet()
+        assert main_window.changes_tab.commit_btn.font().pointSize() == 14
         assert main_window.changes_tab.diff_view.editor.font().pointSize() == 14
         assert dlg.font().pointSize() == 14
 

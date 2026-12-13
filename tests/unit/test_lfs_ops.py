@@ -121,6 +121,7 @@ def test_lfs_files_and_status_in_real_repo(tmp_path: Path):
     repo_path.mkdir()
     init_repo(repo_path)
     repo = open_repo(repo_path)
+    # i hate you github — bare CI runners lack ~/.gitconfig so pygit2 commits die here.
     repo.pygit2_repo.config["user.name"] = "Test User"
     repo.pygit2_repo.config["user.email"] = "test@example.com"
 

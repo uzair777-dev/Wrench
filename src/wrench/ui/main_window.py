@@ -25,13 +25,11 @@ from typing import Any
 
 import shiboken6
 from PySide6.QtCore import (
-    QByteArray,
     QCoreApplication,
     QEvent,
     QEventLoop,
     QObject,
     QRunnable,
-    QSignalBlocker,
     Qt,
     QThreadPool,
     QTimer,
@@ -40,7 +38,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QActionGroup,
-    QCursor,
     QGuiApplication,
     QKeySequence,
     QPixmapCache,
@@ -53,7 +50,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QSizePolicy,
     QSplitter,
@@ -83,10 +79,8 @@ from wrench.core.exceptions import (
     WrenchRepoNotFoundError,
 )
 from wrench.core.remote_urls import host_of_instance_url, parse_remote_url
-from wrench.core.security_sanitizer import redact_secrets
 from wrench.forge.registry import close_avatar_http_client
 from wrench.storage import (
-    cache,
     forge_accounts,
     get_connection,
     repo_registry,
@@ -95,7 +89,7 @@ from wrench.storage import (
 )
 from wrench.storage.settings_registry import SettingScope, SettingsRegistry, get_settings_registry
 from wrench.ui.dialogs.about_dialog import AboutDialog
-from wrench.ui.dialogs.accounts_dialog import AccountsDialog, AddAccountDialog
+from wrench.ui.dialogs.accounts_dialog import AddAccountDialog
 from wrench.ui.dialogs.clone_dialog import CloneDialog
 from wrench.ui.dialogs.discover_repos_dialog import DiscoverReposDialog
 from wrench.ui.dialogs.interactive_rebase_dialog import InteractiveRebaseDialog
@@ -109,24 +103,18 @@ from wrench.ui.dialogs.push_recovery_dialogs import (
 )
 from wrench.ui.dialogs.remotes_dialog import RemotesDialog
 from wrench.ui.dialogs.sparse_checkout_dialog import SparseCheckoutDialog
+from wrench.ui.main_window_console import _ConsoleMixin
+from wrench.ui.main_window_preferences import _PreferencesMixin
+from wrench.ui.main_window_repo_context import _RepoContextMixin
+from wrench.ui.main_window_session import _SessionMixin
+from wrench.ui.main_window_tabs import _TabsMixin
 from wrench.ui.recovery.busy_dialog import BusyOperationDialog
 from wrench.ui.snapshots_panel import SnapshotsPanel
 from wrench.ui.tabs.changes_tab import ChangesTab
-from wrench.ui.tabs.commit_conversation_tab import CommitConversationTab
 from wrench.ui.tabs.history_tab import HistoryTab
-from wrench.ui.tabs.issue_detail_tab import IssueDetailTab
-from wrench.ui.tabs.issue_list_tab import IssueListTab
-from wrench.ui.tabs.pr_detail_tab import PRDetailTab
-from wrench.ui.tabs.pr_list_tab import PRListTab
 from wrench.ui.tabs.tab_bar import TabContainer
 from wrench.ui.theme import (
     apply_theme,
-    get_current_font_size_pt,
-    get_status_pill_style,
-    is_dark_theme,
-    normalize_theme_mode,
-    repolish_widget,
-    scaled_font_pt,
 )
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
 from wrench.ui.widgets.avatar import clear_author_avatar_cache
@@ -297,7 +285,9 @@ class _SyncStatusWorker(QRunnable):
             self._dispatcher.finished.emit(self._window_ref, payload)
 
 
-class MainWindow(QMainWindow):
+class MainWindow(
+    _PreferencesMixin, _ConsoleMixin, _SessionMixin, _TabsMixin, _RepoContextMixin, QMainWindow
+):
     """Main application shell."""
 
     def __init__(self, conn: Any = None, parent=None):
@@ -796,481 +786,6 @@ class MainWindow(QMainWindow):
         act_report = help_menu.addAction(self.tr("&Report a Bug…"))
         act_report.triggered.connect(self._on_report_bug)
 
-    def _restore_settings(self) -> None:
-        """Restores full session state (window, tabs, orientation, active repo, selections)."""
-        restore_session = self._settings_registry.get_bool("ui.session_state")
-        restore_repos = self._settings_registry.get_bool("workspace.restore_session_on_startup")
-        raw_session = (
-            settings.get_setting(self._conn, "ui.session_state") if restore_session else None
-        )
-        session_data = None
-        if raw_session:
-            try:
-                session_data = json.loads(raw_session)
-            except Exception as e:
-                logger.warning("Could not parse ui.session_state JSON: %s", e)
-
-        if session_data and isinstance(session_data, dict):
-            win_data = session_data.get("window", {})
-            console_data = session_data.get("console", {})
-            if isinstance(console_data, dict):
-                self._pending_restore_terminal_open = bool(console_data.get("terminal_open", False))
-                self._pending_restore_activity_open = bool(console_data.get("activity_open", False))
-            # Tab orientation
-            orient_str = win_data.get("tab_orientation", "vertical")
-            if orient_str == "horizontal":
-                self.tab_container.set_orientation(Qt.Horizontal)
-            else:
-                self.tab_container.set_orientation(Qt.Vertical)
-
-            # Window geometry and state
-            geom_hex = win_data.get("geometry_hex")
-            if geom_hex:
-                try:
-                    self.restoreGeometry(QByteArray.fromHex(geom_hex.encode("utf-8")))
-                except Exception as e:
-                    logger.warning("Could not restore window geometry: %s", e)
-
-            state_hex = win_data.get("state_hex")
-            if state_hex:
-                try:
-                    self.restoreState(QByteArray.fromHex(state_hex.encode("utf-8")))
-                except Exception as e:
-                    logger.warning("Could not restore window state: %s", e)
-
-            # Repos state cache
-            self._repos_state = session_data.get("repos_state", {})
-            self.changes_tab._commit_drafts.update(self._repos_state)
-
-            # Changes tab splitter position
-            splitter_hex = session_data.get("changes_tab", {}).get("splitter_hex")
-            if splitter_hex:
-                self.changes_tab.restore_splitter_state(splitter_hex)
-
-            # History tab column sizes and splitter position
-            hist_data = session_data.get("history_tab", {})
-            hist_header_hex = hist_data.get("header_hex")
-            if hist_header_hex:
-                self.history_tab.restore_header_state(hist_header_hex)
-
-            hist_splitter_hex = hist_data.get("splitter_hex")
-            if hist_splitter_hex:
-                self.history_tab.restore_splitter_state(hist_splitter_hex)
-
-            # Active repository
-
-            saved_repo_path = session_data.get("active_repo_path")
-            if restore_repos:
-                self.changes_tab.load_repos(select_path=saved_repo_path, auto_open=True)
-                if saved_repo_path and saved_repo_path in self._repos_state:
-                    self.changes_tab.restore_repo_state(self._repos_state[saved_repo_path])
-            else:
-                self.changes_tab.load_repos(auto_open=False)
-
-            # Restore open tabs (Phase 4.2: lazy factory closures)
-            tabs_data = session_data.get("tabs")
-            if tabs_data and isinstance(tabs_data, dict):
-                items = tabs_data.get("items", [])
-                saved_active_idx = tabs_data.get("active_index", 0)
-                if items:
-                    self.tab_container.clear_tabs()
-                    for item in items:
-                        t_type = item.get("tab_type")
-                        label = item.get("label", "")
-                        closable = item.get("closable", True)
-                        is_pinned = item.get("is_pinned", False)
-
-                        # "changes", "history", and "snapshots" are singleton
-                        # widgets that already exist — always pass them directly
-                        # (no factory needed).
-                        if t_type == "changes":
-                            self.tab_container.add_tab(
-                                widget=self.changes_tab,
-                                label=label or self.tr("Changes"),
-                                tab_type="changes",
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                        elif t_type == "history":
-                            self.tab_container.add_tab(
-                                widget=self.history_tab,
-                                label=label or self.tr("History"),
-                                tab_type="history",
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                        elif t_type == "snapshots":
-                            self.tab_container.add_tab(
-                                widget=self.snapshots_panel,
-                                label=label or self.tr("Snapshots"),
-                                tab_type="snapshots",
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-
-                        elif t_type == "pr_list":
-                            tab_repo = item.get("repo_path") or saved_repo_path or ""
-
-                            def _make_pr_list(repo=tab_repo):
-                                pr_tab = PRListTab(repo, self)
-                                pr_tab.pr_selected.connect(self._open_pr_detail_tab)
-                                pr_tab.link_requested.connect(self._on_link_forge)
-                                return pr_tab
-
-                            self.tab_container.add_tab(
-                                widget=_make_pr_list,
-                                label=label or self.tr("Pull Requests"),
-                                tab_type="pr_list",
-                                repo_path=tab_repo,
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                        elif t_type in ("issues_list", "issue_list"):
-                            tab_repo = item.get("repo_path") or saved_repo_path or ""
-
-                            def _make_issue_list(repo=tab_repo):
-                                issue_tab = IssueListTab(repo, self)
-                                issue_tab.issue_selected.connect(self._open_issue_detail_tab)
-                                issue_tab.link_requested.connect(self._on_link_forge)
-                                return issue_tab
-
-                            self.tab_container.add_tab(
-                                widget=_make_issue_list,
-                                label=label or self.tr("Issues"),
-                                tab_type="issues_list",
-                                repo_path=tab_repo,
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                        elif t_type == "pr_detail" and item.get("entity_id"):
-                            tab_repo = item.get("repo_path") or saved_repo_path or ""
-                            entity_id = item.get("entity_id", "")
-                            parts = entity_id.split(":", 1)
-                            if len(parts) == 2:
-
-                                def _make_pr_detail(repo=tab_repo, remote=parts[0], pr_id=parts[1]):
-                                    detail_tab = PRDetailTab(repo, remote, pr_id, self)
-                                    detail_tab.branch_checkout_requested.connect(
-                                        self._on_checkout_branch
-                                    )
-                                    return detail_tab
-
-                                self.tab_container.add_tab(
-                                    widget=_make_pr_detail,
-                                    label=label or f"PR #{parts[1]}",
-                                    tab_type="pr_detail",
-                                    repo_path=tab_repo,
-                                    entity_id=entity_id,
-                                    closable=closable,
-                                    is_pinned=is_pinned,
-                                    activate=False,
-                                )
-                        elif t_type == "issue_detail" and item.get("entity_id"):
-                            tab_repo = item.get("repo_path") or saved_repo_path or ""
-                            entity_id = item.get("entity_id", "")
-                            parts = entity_id.split(":", 1)
-                            if len(parts) == 2:
-
-                                def _make_issue_detail(
-                                    repo=tab_repo, remote=parts[0], issue_id=parts[1]
-                                ):
-                                    return IssueDetailTab(repo, remote, issue_id, self)
-
-                                self.tab_container.add_tab(
-                                    widget=_make_issue_detail,
-                                    label=label or f"Issue #{parts[1]}",
-                                    tab_type="issue_detail",
-                                    repo_path=tab_repo,
-                                    entity_id=entity_id,
-                                    closable=closable,
-                                    is_pinned=is_pinned,
-                                    activate=False,
-                                )
-                        elif t_type == "commit_conversation" and item.get("entity_id"):
-                            tab_repo = item.get("repo_path") or saved_repo_path or ""
-                            c_sha = item.get("entity_id", "")
-
-                            def _make_commit_conv(repo=tab_repo, sha=c_sha):
-                                tab = CommitConversationTab(
-                                    repo_path=repo,
-                                    commit_sha=sha,
-                                    conn=self._conn,
-                                    parent=self,
-                                )
-                                tab.reference_activated.connect(self._on_reference_activated)
-                                return tab
-
-                            self.tab_container.add_tab(
-                                widget=_make_commit_conv,
-                                label=label
-                                or self._format_tab_label_with_repo(
-                                    f"💬 Commit {c_sha[:8]}", tab_repo
-                                ),
-                                tab_type="commit_conversation",
-                                repo_path=tab_repo,
-                                entity_id=c_sha,
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                        elif t_type == "pr_conversation" and item.get("entity_id"):
-                            tab_repo = item.get("repo_path") or saved_repo_path or ""
-                            entity_id = item.get("entity_id", "")
-                            parts = entity_id.split(":", 1)
-                            if len(parts) == 2:
-
-                                def _make_pr_conv(repo=tab_repo, remote=parts[0], pr_id=parts[1]):
-                                    w = ConversationTimelineWidget(
-                                        target_type="pr",
-                                        repo_path=repo,
-                                        remote_name=remote,
-                                        target_id=pr_id,
-                                        conn=self._conn,
-                                        parent=self,
-                                    )
-                                    w.reference_activated.connect(self._on_reference_activated)
-                                    w.load_thread()
-                                    return w
-
-                                self.tab_container.add_tab(
-                                    widget=_make_pr_conv,
-                                    label=label
-                                    or self._format_tab_label_with_repo(
-                                        f"💬 PR #{parts[1]}", tab_repo
-                                    ),
-                                    tab_type="pr_conversation",
-                                    repo_path=tab_repo,
-                                    entity_id=entity_id,
-                                    closable=closable,
-                                    is_pinned=is_pinned,
-                                    activate=False,
-                                )
-                        elif t_type == "worktrees":
-                            self.tab_container.add_tab(
-                                widget=self.worktree_panel,
-                                label=label or self.tr("Worktrees"),
-                                tab_type="worktrees",
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                        else:
-                            placeholder = QWidget(self)
-                            layout = QVBoxLayout(placeholder)
-                            layout.setAlignment(Qt.AlignCenter)
-                            lbl = QLabel(self.tr(f"{t_type.title()} coming soon"), placeholder)
-                            layout.addWidget(lbl)
-                            self.tab_container.add_tab(
-                                widget=placeholder,
-                                label=label or t_type.title(),
-                                tab_type=t_type,
-                                closable=closable,
-                                is_pinned=is_pinned,
-                                activate=False,
-                            )
-                    # Activate ONLY the saved active tab — this triggers
-                    # ensure_loaded() and constructs that single tab.
-                    if self.tab_container.count() > 0:
-                        idx = max(0, min(saved_active_idx, self.tab_container.count() - 1))
-                        self.tab_container.set_current_index(idx)
-        else:
-            # Fallback for initial launch or legacy settings when session restore is enabled
-            if restore_session:
-                saved_orientation = settings.get_setting(self._conn, "ui.tab_orientation")
-                if saved_orientation == "horizontal":
-                    self.tab_container.set_orientation(Qt.Horizontal)
-                else:
-                    self.tab_container.set_orientation(Qt.Vertical)
-
-                saved_geom = settings.get_setting(self._conn, "ui.window_geometry")
-                if saved_geom:
-                    try:
-                        self.restoreGeometry(QByteArray.fromHex(saved_geom.encode("utf-8")))
-                    except Exception as e:
-                        logger.warning("Could not restore window geometry: %s", e)
-
-            self.changes_tab.load_repos(auto_open=(restore_session and restore_repos))
-
-        # Ensure window is visible on a valid screen
-        screen = QGuiApplication.screenAt(self.pos())
-        if not screen:
-            self.resize(1200, 800)
-            if QGuiApplication.primaryScreen():
-                center = QGuiApplication.primaryScreen().availableGeometry().center()
-                self.move(center.x() - 600, center.y() - 400)
-
-        if hasattr(self, "_activity_dock"):
-            self._activity_dock.set_max_lines(
-                self._settings_registry.get_int("ui.activity_dock.max_lines")
-            )
-            self._activity_dock.set_preferred_height(
-                self._settings_registry.get_int("ui.activity_log_height_px")
-            )
-        if hasattr(self, "terminal_drawer"):
-            self.terminal_drawer.set_preferred_height(
-                self._settings_registry.get_int("ui.terminal_drawer_height_px")
-            )
-        if self._pending_restore_activity_open and hasattr(self, "_activity_dock"):
-            if not self._activity_dock._expanded:
-                self._activity_dock._toggle_expanded()
-        if self._pending_restore_terminal_open and hasattr(self, "terminal_drawer"):
-            if not self.terminal_drawer.isVisible():
-                self._toggle_terminal_drawer()
-
-        if self._settings_registry.has_explicit_setting("ui.font_size_pt"):
-            self._apply_font_size_pt(self._settings_registry.get_int("ui.font_size_pt"))
-
-        # Restore theme preference without re-writing stale legacy rows on launch
-        saved_theme = settings.get_setting(self._conn, "theme") or "auto"
-        self._set_theme(saved_theme, persist=False)
-
-        self._sync_humor_lines_action()
-        self._sync_auto_fetch_action()
-
-        if hasattr(self, "context_header_bar"):
-            self.context_header_bar.setVisible(
-                self._settings_registry.is_enabled("ui.show_context_header_bar")
-            )
-        if hasattr(self, "act_worktrees"):
-            self.act_worktrees.setVisible(self._settings_registry.is_enabled("worktrees.enabled"))
-        if hasattr(self, "act_view_worktrees"):
-            self.act_view_worktrees.setVisible(
-                self._settings_registry.is_enabled("worktrees.enabled")
-            )
-        if hasattr(self, "menu_workspace_sessions"):
-            self.menu_workspace_sessions.menuAction().setVisible(
-                self._settings_registry.is_enabled("workspace.named_sessions.enabled")
-            )
-        active_repo_str = str(self._current_repo.path) if self._current_repo else None
-        undo_enabled = self._settings_registry.is_enabled(
-            "commit.undo_button.enabled", active_repo_str
-        )
-        if hasattr(self, "context_header_bar"):
-            cell_act = getattr(self.context_header_bar, "cell_actions", None)
-            btn = getattr(cell_act, "undo_btn", None) or getattr(
-                self.context_header_bar, "undo_btn", None
-            )
-            if btn is not None:
-                btn.setVisible(undo_enabled)
-        if hasattr(self, "act_undo"):
-            self.act_undo.setVisible(undo_enabled)
-        if self._settings_registry.has_explicit_setting("performance.worker_thread_count"):
-            pool = QThreadPool.globalInstance()
-            if pool is not None:
-                cnt = self._settings_registry.get_int("performance.worker_thread_count")
-                pool.setMaxThreadCount(max(1, min(16, cnt)))
-
-        # Mark restoration complete and ensure no lingering auto-save timer
-        self._is_restoring = False
-        if hasattr(self, "_auto_save_timer"):
-            self._auto_save_timer.stop()
-
-    def begin_settings_batch(self) -> None:
-        """Marks the start of a multi-setting apply so theme/font reapplication is coalesced."""
-        self._settings_batch_depth = getattr(self, "_settings_batch_depth", 0) + 1
-        if not hasattr(self, "_batch_pending_theme_keys"):
-            self._batch_pending_theme_keys = set()
-
-    def end_settings_batch(self) -> None:
-        """Ends a batch started by begin_settings_batch(), applying at most one
-        theme/font reapplication pass for everything deferred during it.
-        """
-        self._settings_batch_depth = max(0, getattr(self, "_settings_batch_depth", 1) - 1)
-        if self._settings_batch_depth > 0:
-            return
-        pending = getattr(self, "_batch_pending_theme_keys", set())
-        self._batch_pending_theme_keys = set()
-        if not pending or not shiboken6.isValid(self):
-            return
-        if "ui.font_size_pt" in pending:
-            # Subsumes a theme_mode change too: _apply_font_size_pt() calls
-            # apply_theme() with the current theme mode internally.
-            self._apply_font_size_pt(self._settings_registry.get_int("ui.font_size_pt"))
-        elif "ui.theme_mode" in pending:
-            eff_val = str(self._settings_registry.get("ui.theme_mode") or "system")
-            self._set_theme(eff_val, persist=False)
-
-    def _apply_font_size_pt(self, point_size: int) -> None:
-        """Applies interface point font size immediately across all open windows and widgets."""
-        if not shiboken6.isValid(self) or getattr(self, "_is_closing", False):
-            return
-        try:
-            pt = max(8, min(18, int(point_size)))
-        except (ValueError, TypeError):
-            pt = 10
-        app = QApplication.instance()
-        if app is not None:
-            app_font = app.font()
-            if app_font.pointSize() != pt:
-                app_font.setPointSize(pt)
-                app.setFont(app_font)
-            apply_theme(app, getattr(self, "_current_theme_mode", "auto"), font_size_pt=pt)
-        win_font = self.font()
-        if win_font.pointSize() != pt:
-            win_font.setPointSize(pt)
-            self.setFont(win_font)
-        if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
-            if hasattr(self.history_tab, "graph_widget") and shiboken6.isValid(
-                self.history_tab.graph_widget
-            ):
-                self.history_tab.graph_widget.invalidate_paint_caches()
-        if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
-            self.changes_tab.refresh_theme()
-        self._propagate_theme_refresh()
-        for w in QApplication.topLevelWidgets() if app is not None else []:
-            if not shiboken6.isValid(w):
-                continue
-            if hasattr(w, "refresh_font_metrics"):
-                w.refresh_font_metrics()
-            w.updateGeometry()
-        if hasattr(self, "menuBar") and self.menuBar() is not None:
-            repolish_widget(self.menuBar())
-            self.menuBar().updateGeometry()
-        if hasattr(self, "statusBar") and self.statusBar() is not None:
-            repolish_widget(self.statusBar())
-            self.statusBar().updateGeometry()
-
-    def _set_theme(self, mode: str, *, persist: bool = True) -> None:
-        """Applies the selected theme mode, updates UI actions, and optionally persists setting."""
-        if getattr(self, "_in_set_theme", False):
-            return
-        self._in_set_theme = True
-        try:
-            menu_mode = normalize_theme_mode(mode, target="legacy")
-            self._current_theme_mode = menu_mode
-            app = QApplication.instance()
-            if app:
-                apply_theme(app, menu_mode, font_size_pt=get_current_font_size_pt())
-            if persist:
-                self._applying_theme_setting = True
-                try:
-                    settings.set_setting(self._conn, "theme", menu_mode)
-                finally:
-                    self._applying_theme_setting = False
-
-            if hasattr(self, "theme_group") and hasattr(self, "act_theme_auto"):
-                with (
-                    QSignalBlocker(self.theme_group),
-                    QSignalBlocker(self.act_theme_auto),
-                    QSignalBlocker(self.act_theme_light),
-                    QSignalBlocker(self.act_theme_dark),
-                ):
-                    if menu_mode == "light":
-                        self.act_theme_light.setChecked(True)
-                    elif menu_mode == "dark":
-                        self.act_theme_dark.setChecked(True)
-                    else:
-                        self.act_theme_auto.setChecked(True)
-
-            self._propagate_theme_refresh()
-        finally:
-            self._in_set_theme = False
-
     @Slot()
     def _on_theme_auto_triggered(self) -> None:
         self._set_theme("auto")
@@ -1309,81 +824,6 @@ class MainWindow(QMainWindow):
             finally:
                 self._in_set_theme = False
 
-    def _apply_status_bar_theme(self) -> None:
-        """Apply theme-tokenized styles on status bar pills."""
-        is_dark = is_dark_theme(self)
-        if hasattr(self, "sparse_status_btn"):
-            sparse_style = get_status_pill_style("sparse_active", is_dark)
-            self.sparse_status_btn.setStyleSheet(
-                f"QToolButton {{ background-color: {sparse_style['bg']}; "
-                f"color: {sparse_style['fg']}; "
-                f"border: 1px solid {sparse_style['border']}; border-radius: 9px; "
-                f"padding: 1px 8px; font-size: {scaled_font_pt(-1, minimum=8)}pt; "
-                "font-weight: bold; }"
-            )
-        if hasattr(self, "watcher_mode_label"):
-            watcher_style = get_status_pill_style("watcher", is_dark)
-            self.watcher_mode_label.setStyleSheet(
-                f"QLabel {{ background-color: {watcher_style['bg']}; "
-                f"color: {watcher_style['fg']}; "
-                f"border: 1px solid {watcher_style['border']}; border-radius: 9px; "
-                f"padding: 1px 8px; font-size: {scaled_font_pt(-1, minimum=8)}pt; }}"
-            )
-
-    def _propagate_theme_refresh(self) -> None:
-        """Propagates theme change to all child tabs, diff views, and open dialogs."""
-        if getattr(self, "_refreshing_theme", False) or not shiboken6.isValid(self):
-            return
-        self._refreshing_theme = True
-        try:
-            if hasattr(self, "context_header_bar") and shiboken6.isValid(self.context_header_bar):
-                self.context_header_bar._refresh_styles()
-            if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
-                self.tab_container.refresh_theme()
-            if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
-                self.changes_tab.refresh_theme()
-            if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
-                self.history_tab.refresh_theme()
-            if hasattr(self, "_activity_dock") and shiboken6.isValid(self._activity_dock):
-                self._activity_dock.refresh_theme()
-            if hasattr(self, "terminal_drawer") and shiboken6.isValid(self.terminal_drawer):
-                self.terminal_drawer._refresh_styles()
-            if getattr(self, "_repo_switcher_popover", None) is not None and shiboken6.isValid(
-                self._repo_switcher_popover
-            ):
-                self._repo_switcher_popover.apply_theme()
-            self._apply_status_bar_theme()
-            seen_dlgs: set[int] = set()
-            candidates: list[Any] = [
-                getattr(self, "_active_settings_dialog", None),
-                getattr(self, "_sparse_dialog", None),
-                getattr(self, "_interactive_rebase_dialog", None),
-                *self.findChildren(QDialog),
-            ]
-            for dlg in candidates:
-                if (
-                    dlg is not None
-                    and id(dlg) not in seen_dlgs
-                    and shiboken6.isValid(dlg)
-                    and hasattr(dlg, "_apply_theme")
-                ):
-                    seen_dlgs.add(id(dlg))
-                    dlg._apply_theme()
-            repolish_widget(self.menuBar() if shiboken6.isValid(self) else None)
-            repolish_widget(self.statusBar() if shiboken6.isValid(self) else None)
-            repolish_widget(self)
-        finally:
-            self._refreshing_theme = False
-
-    def _is_gravatar_enabled(self) -> bool:
-        """Returns True if user opted into gravatar commit avatars (default False)."""
-        val = settings.get_setting(self._conn, "ui.avatars_gravatar")
-        return val == "true"
-
-    def _set_avatars_gravatar(self, enabled: bool) -> None:
-        """Single-source setter for Gravatar privacy toggle."""
-        settings.set_setting(self._conn, "ui.avatars_gravatar", "true" if enabled else "false")
-
     def changeEvent(self, event: QEvent) -> None:
 
         super().changeEvent(event)
@@ -1395,59 +835,9 @@ class MainWindow(QMainWindow):
         ):
             self._propagate_theme_refresh()
 
-    def _save_session_state(self) -> None:
-        """Persists the complete session state to app_settings."""
-        try:
-            if self.changes_tab._repo:
-                repo_path = str(self.changes_tab._repo.path)
-                self._repos_state[repo_path] = self.changes_tab.get_current_repo_state()
-
-            geom_hex = self.saveGeometry().toHex().data().decode("utf-8")
-            state_hex = self.saveState().toHex().data().decode("utf-8")
-            orient_str = (
-                "horizontal" if self.tab_container.orientation() == Qt.Horizontal else "vertical"
-            )
-
-            session_data = {
-                "version": 1,
-                "window": {
-                    "geometry_hex": geom_hex,
-                    "state_hex": state_hex,
-                    "tab_orientation": orient_str,
-                },
-                "tabs": self.tab_container.serialize_tabs(),
-                "active_repo_path": (
-                    str(self.changes_tab._repo.path) if self.changes_tab._repo else None
-                ),
-                "changes_tab": {
-                    "splitter_hex": self.changes_tab.save_splitter_state(),
-                },
-                "history_tab": {
-                    "header_hex": self.history_tab.save_header_state(),
-                    "splitter_hex": self.history_tab.save_splitter_state(),
-                },
-                "console": {
-                    "terminal_open": bool(
-                        hasattr(self, "terminal_drawer") and self.terminal_drawer.isVisible()
-                    ),
-                    "activity_open": bool(
-                        hasattr(self, "_activity_dock") and self._activity_dock._expanded
-                    ),
-                },
-                "repos_state": self._repos_state,
-            }
-
-            settings.set_setting(self._conn, "ui.session_state", json.dumps(session_data))
-            settings.set_setting(self._conn, "ui.window_geometry", geom_hex)
-            settings.set_setting(self._conn, "ui.tab_orientation", orient_str)
-        except Exception as e:
-            logger.warning("Failed to save UI session settings: %s", e)
-
-    def _save_settings(self) -> None:
-        """Public alias for persisting session settings."""
-        self._save_session_state()
-
     def closeEvent(self, event) -> None:
+        # Guard against re-entrant close calls (e.g. request_restart calling close()) so he
+        # never gets prompted twice about an unsaved commit draft or clobbers saved state.
         if getattr(self, "_is_closing", False):
             super().closeEvent(event)
             return
@@ -1502,6 +892,8 @@ class MainWindow(QMainWindow):
         closed_tab_ids: set[int] = set()
         if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
             self.tab_container.hide_loading()
+            # Close only already-loaded tabs; waking lazy placeholders up just to tear them down
+            # is silly when he's already trying to quit.
             for i in range(self.tab_container.count()):
                 meta = self.tab_container.tab_metadata(i)
                 if meta and meta.is_loaded:
@@ -1662,7 +1054,8 @@ class MainWindow(QMainWindow):
             else:
                 try:
                     branch = self._current_repo.pygit2_repo.head.shorthand
-                except Exception:
+                except Exception as exc:
+                    logger.debug("Could not read HEAD shorthand: %s", exc)
                     branch = "main"
             self.status_label.setText(self.tr(f"Opened: {Path(path).name} ({branch})"))
             self._update_context_header_bar()
@@ -1753,7 +1146,8 @@ class MainWindow(QMainWindow):
                 else engine.open_repo(repo_path)
             )
             remotes = engine.list_remotes(handle, db_conn=conn)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not list remotes: %s", exc)
             return
 
         for remote in remotes:
@@ -1785,7 +1179,8 @@ class MainWindow(QMainWindow):
             # d. Find candidate accounts (with host normalization for SSH)
             try:
                 all_accounts = forge_accounts.list_accounts(conn)
-            except Exception:
+            except Exception as exc:
+                logger.debug("Could not list forge accounts: %s", exc)
                 all_accounts = []
 
             host = parts.host.lower()
@@ -1885,7 +1280,8 @@ class MainWindow(QMainWindow):
                     return adapter.get_avatar_url()
                 finally:
                     adapter.close()
-            except Exception:
+            except Exception as exc:
+                logger.debug("Forge lookup failed: %s", exc)
                 return None
 
         def _on_done(avatar_url: str | None):
@@ -1965,87 +1361,6 @@ class MainWindow(QMainWindow):
             return  # Stale or closed window — discard result
         reason = str(exc)[:80] if str(exc) else type(exc).__name__
         self.statusBar().showMessage(self.tr(f"Auto-fetch skipped ({reason})"), 5000)
-
-    def _is_auto_fetch_enabled(self) -> bool:
-        """Returns True if auto-fetch on open/switch is enabled (default: True)."""
-        val = settings.get_setting(self._conn, "repo.auto_fetch_on_open")
-        return val != "false"
-
-    def _set_auto_fetch(self, enabled: bool) -> None:
-        """Single-source setter for the auto-fetch setting."""
-        settings.set_setting(self._conn, "repo.auto_fetch_on_open", "true" if enabled else "false")
-        self._sync_auto_fetch_action()
-
-    def _sync_auto_fetch_action(self) -> None:
-        """Synchronise the menu checkmark with the persisted setting."""
-        if hasattr(self, "act_auto_fetch"):
-            with QSignalBlocker(self.act_auto_fetch):
-                self.act_auto_fetch.setChecked(self._is_auto_fetch_enabled())
-
-    def _is_humor_lines_enabled(self) -> bool:
-        """Returns True if humor / personality lines are enabled (default: True)."""
-        val = settings.get_setting(self._conn, "ui.humor_lines")
-        return val != "false"
-
-    def _set_humor_lines(self, enabled: bool) -> None:
-        """Single-source setter for the humor lines setting."""
-        settings.set_setting(self._conn, "ui.humor_lines", "true" if enabled else "false")
-        self._sync_humor_lines_action()
-        if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
-            self.changes_tab.refresh_humor_setting()
-
-    def _sync_humor_lines_action(self) -> None:
-        """Synchronise the menu checkmark with the persisted setting."""
-        if hasattr(self, "act_humor_lines"):
-            with QSignalBlocker(self.act_humor_lines):
-                self.act_humor_lines.setChecked(self._is_humor_lines_enabled())
-
-    def _on_toggle_activity_dock(self) -> None:
-        """Toggle inline scrollback expansion of the activity log bar."""
-        if hasattr(self, "_activity_dock"):
-            self._activity_dock._toggle_expanded()
-
-    def _sync_activity_dock_constraints(self) -> None:
-        if not hasattr(self, "_activity_dock") or not hasattr(self, "console_outer_splitter"):
-            return
-        if self._activity_dock._expanded:
-            chrome_h = self._activity_dock.expanded_chrome_height()
-            self._activity_dock.setMinimumHeight(80 + chrome_h)
-            self._activity_dock.setMaximumHeight(600 + chrome_h)
-            self.console_outer_splitter.setHandleWidth(5)
-            h = self.console_outer_splitter.handle(1)
-            if h is not None:
-                h.setCursor(Qt.CursorShape.SizeVerCursor)
-                h.setAccessibleName(self.tr("Workspace and activity log splitter"))
-        else:
-            bar_h = self._activity_dock.collapsed_bar_height()
-            self._activity_dock.setMinimumHeight(bar_h)
-            self._activity_dock.setMaximumHeight(bar_h)
-            self.console_outer_splitter.setHandleWidth(0)
-
-    def _collapse_activity_dock_splitter(self) -> None:
-        if not hasattr(self, "console_outer_splitter") or not hasattr(self, "_activity_dock"):
-            return
-        total_h = self.console_outer_splitter.height()
-        if total_h <= 0:
-            return
-        bar_h = self._activity_dock.collapsed_bar_height()
-        self.console_outer_splitter.setSizes([max(1, total_h - bar_h), bar_h])
-
-    def _sync_restored_console_splitters(self) -> None:
-        if not self._is_alive():
-            return
-        self._sync_activity_dock_constraints()
-        if hasattr(self, "_activity_dock") and self._activity_dock._expanded:
-            self._apply_activity_dock_splitter_height(
-                self._settings_registry.get_int("ui.activity_log_height_px")
-            )
-        else:
-            self._collapse_activity_dock_splitter()
-        if hasattr(self, "terminal_drawer") and self.terminal_drawer.isVisible():
-            self._apply_terminal_drawer_splitter_height(
-                self._settings_registry.get_int("ui.terminal_drawer_height_px")
-            )
 
     @Slot(int)
     def _apply_activity_dock_splitter_height(self, target_scrollback_h: int) -> None:
@@ -2195,26 +1510,6 @@ class MainWindow(QMainWindow):
             )
         return items
 
-    def _on_repo_selector_menu(self) -> None:
-        """Show Catppuccin RepoSwitcherPopover below the repo context cell."""
-        items = self._build_repo_switcher_items()
-        pop = self._repo_switcher_popover
-        if pop is None or not shiboken6.isValid(pop):
-            pop = RepoSwitcherPopover(self)
-            pop.repo_selected.connect(self._switch_to_repo)
-            pop.repo_locate_requested.connect(self._locate_missing_repo)
-            pop.repo_remove_requested.connect(self._remove_missing_repo)
-            pop.open_folder_requested.connect(self._on_open_repo)
-            pop.clone_repo_requested.connect(self._on_clone_repo)
-            pop.discover_repos_requested.connect(self._on_discover_repos_folder)
-            pop.assisted_setup_requested.connect(self._on_assisted_setup)
-            self._repo_switcher_popover = pop
-
-        multi_repo_enabled = self._settings_registry.is_enabled("ui.multi_repo_workspace.enabled")
-        self._repo_switcher_popover.set_items(items, multi_repo_enabled=multi_repo_enabled)
-        cell = getattr(self.context_header_bar, "cell_repo", None)
-        self._repo_switcher_popover.popup_below(cell)
-
     @Slot(str)
     def _on_active_repo_missing(self, repo_path: str) -> None:
         """Handle live disappearance of the currently open repository directory."""
@@ -2316,34 +1611,6 @@ class MainWindow(QMainWindow):
             self._close_dialog_safely(dlg)
         if self._is_alive():
             self._refresh_forge_tabs()
-
-    def _switch_to_repo(self, path: str) -> None:
-        """Switch the active repository to the given path, recovering cleanly on failure."""
-        if not Path(path).exists():
-            try:
-                repo_registry.mark_missing(self._conn, path)
-            except Exception as mark_err:
-                logger.debug("Could not mark missing repo '%s': %s", path, mark_err)
-            if self._current_repo is not None:
-                try:
-                    engine.prune_worktrees(self._current_repo)
-                except Exception as prune_err:
-                    logger.debug("Worktree prune skipped after missing path: %s", prune_err)
-                if hasattr(self, "worktree_panel"):
-                    self.worktree_panel.refresh()
-            self._prompt_missing_repo_recovery(path)
-            return
-        try:
-            opened_repo = engine.open_repo(path)
-            self.changes_tab.load_repos(select_path=path, opened_repo=opened_repo)
-        except Exception as exc:
-            logger.warning("Failed switching to repo %s: %s", path, exc)
-            if isinstance(exc, WrenchRepoNotFoundError):
-                try:
-                    repo_registry.mark_missing(self._conn, path)
-                except Exception as mark_err:
-                    logger.debug("Could not mark missing repo '%s': %s", path, mark_err)
-            self._prompt_missing_repo_recovery(path, error_text=str(exc))
 
     def _start_directory_discovery(self, root_path: Path) -> None:
         self._discovery_cancel_event = threading.Event()
@@ -2575,125 +1842,6 @@ class MainWindow(QMainWindow):
             op_name=f"Clone ({repo_name})",
         )
 
-    def _get_default_remote(self) -> str | None:
-        if not self._current_repo:
-            return None
-        remotes = [r.name for r in self._current_repo.pygit2_repo.remotes]
-        if not remotes:
-            return None
-
-        # Check if active branch has an upstream tracking remote configured
-        branch_name = self._get_current_branch()
-        if branch_name:
-            # 1. Check git config 'branch.<branch>.remote' directly
-            try:
-                cfg_key = f"branch.{branch_name}.remote"
-                if cfg_key in self._current_repo.pygit2_repo.config:
-                    cfg_remote = self._current_repo.pygit2_repo.config[cfg_key]
-                    if cfg_remote in remotes:
-                        return cfg_remote
-            except Exception as e:
-                logger.debug("Failed reading branch remote config: %s", e)
-
-            # 2. Check pygit2 branch object upstream references
-            try:
-                branch = self._current_repo.pygit2_repo.branches.get(branch_name)
-                if branch:
-                    if branch.upstream:
-                        remote_name = getattr(branch.upstream, "remote_name", None)
-                        if remote_name and remote_name in remotes:
-                            return remote_name
-                    try:
-                        upstream_name = getattr(branch, "upstream_name", None)
-                        if upstream_name and upstream_name.startswith("refs/remotes/"):
-                            parts = upstream_name[len("refs/remotes/") :].split("/")
-                            if parts and parts[0] in remotes:
-                                return parts[0]
-                    except Exception as e:
-                        logger.debug("Failed parsing upstream name: %s", e)
-            except Exception as e:
-                logger.debug("Failed checking branch upstream references: %s", e)
-
-        if "origin" in remotes:
-            return "origin"
-        return remotes[0]
-
-    def _get_current_branch(self) -> str | None:
-        if not self._current_repo:
-            return None
-        try:
-            if self._current_repo.pygit2_repo.head_is_detached:
-                return None
-            return self._current_repo.pygit2_repo.head.shorthand
-        except Exception:
-            return None
-
-    def _refresh_after_git_op(self) -> None:
-        """Force full UI refresh after remote or write git operation."""
-        self._reload_active_repo_handles()
-        if hasattr(self, "changes_tab"):
-            self.changes_tab.refresh()
-        if hasattr(self, "history_tab"):
-            self.history_tab.refresh()
-        if hasattr(self, "snapshots_panel"):
-            self.snapshots_panel.refresh_if_visible()
-        self._update_context_header_bar()
-        if self._current_repo:
-            try:
-                status = getattr(self.changes_tab, "_current_status", None)
-                if status:
-                    branch = status.branch_name or "detached"
-                elif self._current_repo.pygit2_repo.head_is_detached:
-                    branch = "detached"
-                else:
-                    try:
-                        branch = self._current_repo.pygit2_repo.head.shorthand
-                    except Exception:
-                        branch = "main"
-                self.status_label.setText(
-                    self.tr(f"Opened: {self._current_repo.path.name} ({branch})")
-                )
-            except Exception as e:
-                logger.debug("Failed updating status label: %s", e)
-        self._sync_sparse_ui_visibility()
-
-    def _update_context_header_bar(self) -> None:
-        """Update ContextHeaderBar repository, branch, and sync status."""
-        if not hasattr(self, "context_header_bar"):
-            return
-        if not self._current_repo:
-            self.context_header_bar.update_repo(None, "", False)
-            self.context_header_bar.update_sync_status(0, 0, False)
-            return
-
-        repo_path = self._current_repo.path
-        is_detached = False
-        branch_name = "main"
-        try:
-            is_detached = self._current_repo.pygit2_repo.head_is_detached
-            if is_detached:
-                branch_name = self._current_repo.pygit2_repo.head.target.hex[:7]
-            else:
-                branch_name = self._current_repo.pygit2_repo.head.shorthand
-        except Exception:
-            branch_name = "main"
-
-        self.context_header_bar.update_repo(repo_path, branch_name, is_detached)
-        if self._conn is not None and branch_name:
-            try:
-                _probed_branch, _probed_unborn = engine.get_repo_branch_summary(repo_path)
-                if not _probed_unborn:
-                    repo_registry.update_last_branch(self._conn, str(repo_path), branch_name)
-            except Exception as exc:
-                logger.debug("Persisting active branch skipped for %s: %s", repo_path, exc)
-
-        try:
-            sync = self._engine.get_branch_sync_status(self._current_repo, branch_name)
-            self.context_header_bar.update_sync_status(sync.ahead, sync.behind, False)
-        except Exception as exc:
-            logger.debug("Branch sync status check skipped: %s", exc)
-            self.context_header_bar.update_sync_status(0, 0, False)
-
     def _request_async_sync_status_refresh(self) -> int:
         """Dispatch an async ahead/behind sync check on QThreadPool (OPT-6, FLASH-6)."""
         if not self._current_repo:
@@ -2732,38 +1880,6 @@ class MainWindow(QMainWindow):
                 payload.status.behind,
                 False,
             )
-
-    def _on_branch_selector_clicked(self) -> None:
-        """Handle click on branch context cell in ContextHeaderBar."""
-        if not self._current_repo:
-            return
-        try:
-            branches = engine.list_branches(self._current_repo, local=True, remote=False)
-            branch_names = list(branches)
-        except Exception as exc:
-            logger.debug("Failed listing local branches: %s", exc)
-            branch_names = []
-
-        current_branch = self._get_current_branch() or ""
-        menu = QMenu(self)
-
-        act_new = menu.addAction(self.tr("New Branch…"))
-        act_new.triggered.connect(self._on_context_new_branch)
-        menu.addSeparator()
-
-        for name in branch_names:
-            action = menu.addAction(name)
-            action.setCheckable(True)
-            if name == current_branch:
-                action.setChecked(True)
-            action.triggered.connect(lambda checked, b=name: self._checkout_selected_branch(b))
-
-        cell = getattr(self.context_header_bar, "cell_branch", None)
-        if cell is not None:
-            pos = cell.mapToGlobal(cell.rect().bottomLeft())
-            menu.exec(pos)
-        else:
-            menu.exec(QCursor.pos())
 
     def _checkout_selected_branch(self, branch_name: str) -> None:
         current_branch = self._get_current_branch() or ""
@@ -2812,7 +1928,8 @@ class MainWindow(QMainWindow):
             return
         try:
             sync = self._engine.get_branch_sync_status(self._current_repo, branch)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not read branch sync status: %s", exc)
             sync = None
 
         if sync and sync.behind > 0 and sync.ahead == 0:
@@ -2866,57 +1983,6 @@ class MainWindow(QMainWindow):
             self.terminal_drawer.set_preferred_height(
                 sizes[1], persist=True, emit_signal=False, resize_widget=False
             )
-
-    def _toggle_terminal_drawer(self) -> None:
-        """Toggle visibility of the embedded git terminal drawer."""
-        if hasattr(self, "terminal_drawer"):
-            self.terminal_drawer.toggle()
-            if self.terminal_drawer.isVisible():
-                saved_term_h = self._settings_registry.get_int("ui.terminal_drawer_height_px")
-                self._apply_terminal_drawer_splitter_height(saved_term_h)
-            if hasattr(self, "context_header_bar"):
-                self.context_header_bar.quick_actions.set_terminal_active(
-                    self.terminal_drawer.isVisible()
-                )
-            self._schedule_auto_save()
-
-    def _run_terminal_git_command(self, cmd_line: str | list[str]) -> tuple[int, str, str, float]:
-        """Execute a git command in the embedded terminal drawer."""
-        if not self._current_repo:
-            return (1, "", self.tr("No repository open"), 0.0)
-        if isinstance(cmd_line, (list, tuple)):
-            args = list(cmd_line)
-        else:
-            args = cmd_line.strip().split()
-        if not args:
-            return (0, "", "", 0.0)
-        code, out, err, dur = self._engine.run_git_terminal_command(
-            args, repo=self._current_repo.path
-        )
-        if hasattr(self, "_activity_log") and self._activity_log is not None:
-            cmd_summary = redact_secrets(" ".join(args[:4]))
-            if len(args) > 4:
-                cmd_summary = f"{cmd_summary} …"
-            level = "ok" if code == 0 else "error"
-            suffix = "" if code == 0 else f" (exit {code})"
-            self._activity_log.post(f"git {cmd_summary}{suffix} ({dur:.0f}ms)", level=level)
-        first_cmd = args[0].lower()
-        if first_cmd in (
-            "commit",
-            "checkout",
-            "switch",
-            "branch",
-            "merge",
-            "rebase",
-            "reset",
-            "stash",
-            "pull",
-            "push",
-            "cherry-pick",
-            "revert",
-        ):
-            self._refresh_after_git_op()
-        return (code, out, err, dur)
 
     def _ask_undo_choice(self, inspection: Any) -> str:
         """Classify HEAD edge cases and prompt user for Undo Commit strategy (VP-1 Step 3).
@@ -3345,7 +2411,8 @@ class MainWindow(QMainWindow):
             large_blobs = engine.scan_unpushed_large_blobs(
                 self._current_repo, remote=remote, branch=branch, threshold_mb=50.0
             )
-        except Exception:
+        except Exception as exc:
+            logger.debug("Large-blob scan failed: %s", exc)
             large_blobs = []
 
         if large_blobs:
@@ -3928,28 +2995,6 @@ class MainWindow(QMainWindow):
             for k, v in config_dict.items():
                 engine.set_git_config(None, k, v, scope="global")
 
-    def _on_close_repo(self) -> None:
-        current_idx = self.tab_container.current_index()
-        meta = self.tab_container.tab_metadata(current_idx)
-        if meta and meta.closable:
-            self.tab_container.remove_tab(current_idx)
-            return
-
-        if self._current_repo:
-            self._current_repo = None
-            self.restart_snapshot_timer()
-            if self._watcher:
-                self._watcher.stop()
-                self._watcher = None
-            self.changes_tab.set_repo(None)
-            self.history_tab.set_repo(None)
-            self.snapshots_panel.set_repo(None)
-            if hasattr(self, "worktree_panel"):
-                self.worktree_panel.set_repo_path(None)
-            self.watcher_mode_label.setVisible(False)
-            self._sync_sparse_ui_visibility()
-            self.status_label.setText(self.tr("Repository closed"))
-
     def _on_stash_changes(self) -> None:
         if not self._current_repo:
             return
@@ -4021,22 +3066,6 @@ class MainWindow(QMainWindow):
         """Returns the Path of the currently opened repository, or None."""
         return self._current_repo.path if self._current_repo else None
 
-    def _set_tab_orientation(self, orient: Qt.Orientation | str) -> None:
-        """Sets tab container orientation, propagates to widgets, and persists to settings."""
-        if isinstance(orient, str):
-            qt_orient = Qt.Horizontal if orient.lower() == "horizontal" else Qt.Vertical
-        else:
-            qt_orient = orient
-        self.tab_container.set_orientation(qt_orient)
-        orient_str = "horizontal" if qt_orient == Qt.Horizontal else "vertical"
-        settings.set_setting(self._conn, "ui.tab_orientation", orient_str)
-
-    def _on_toggle_tab_orientation(self) -> None:
-        new_orient = (
-            Qt.Horizontal if self.tab_container.orientation() == Qt.Vertical else Qt.Vertical
-        )
-        self._set_tab_orientation(new_orient)
-
     def restart_snapshot_timer(self) -> None:
         """Refreshes or stops the automatic snapshot timer based on active repository settings."""
         if getattr(self, "_is_closing", False):
@@ -4062,6 +3091,8 @@ class MainWindow(QMainWindow):
     def _exec_dialog(self, dlg: QDialog) -> int:
         """Thin mockable dialog execution seam (FLASH-4)."""
         if dlg.windowModality() == Qt.WindowModality.NonModal:
+            # Non-modal dialogs like interactive rebase still need a return code here — quit the
+            # local QEventLoop on both finished and destroyed so teardown never freezes him.
             loop = QEventLoop(dlg)
             dlg.finished.connect(loop.quit)
             dlg.destroyed.connect(loop.quit)
@@ -4072,64 +3103,9 @@ class MainWindow(QMainWindow):
             return int(dlg.result()) if shiboken6.isValid(dlg) else int(QDialog.DialogCode.Rejected)
         return dlg.exec()
 
-    def _disconnect_style_hints(self, *_) -> None:
-        if not getattr(self, "_style_hints_connected", False):
-            return
-        hints = getattr(self, "_style_hints", None)
-        if hints is not None and shiboken6.isValid(hints) and hasattr(hints, "colorSchemeChanged"):
-            try:
-                hints.colorSchemeChanged.disconnect(self._on_system_color_scheme_changed)
-            except (RuntimeError, TypeError):
-                pass
-        self._style_hints_connected = False
-
-    def _disconnect_settings_registry(self, *_) -> None:
-        if not getattr(self, "_registry_connected", False):
-            return
-        try:
-            self._settings_registry.setting_changed.disconnect(self._on_registry_setting_changed)
-        except (RuntimeError, TypeError):
-            pass
-        self._registry_connected = False
-
-    def focus_active_settings_dialog(self) -> None:
-        """Raise and focus the active Preferences dialog if one is open."""
-        dlg = getattr(self, "_active_settings_dialog", None)
-        if dlg is not None and shiboken6.isValid(dlg) and dlg.isVisible():
-            dlg.raise_()
-            dlg.activateWindow()
-
-    def open_settings_at_category(
-        self,
-        category: str,
-        highlight_key: str | None = None,
-        parent_dialog: QWidget | None = None,
-    ) -> None:
-        """Open Preferences directly at a named SettingsRegistry category."""
-        active = getattr(self, "_active_settings_dialog", None)
-        if active is not None and shiboken6.isValid(active) and active.isVisible():
-            if hasattr(active, "select_category"):
-                active.select_category(category, highlight_key=highlight_key)
-            active.raise_()
-            active.activateWindow()
-            return
-
-        from wrench.ui.dialogs.settings_dialog import SettingsDialog
-
-        dlg = SettingsDialog(main_window=self, parent=parent_dialog or self)
-        if parent_dialog is not None:
-            dlg.setWindowModality(Qt.WindowModality.WindowModal)
-        self._active_settings_dialog = dlg
-        try:
-            dlg.select_category(category, highlight_key=highlight_key)
-            self._exec_dialog(dlg)
-        finally:
-            self._close_dialog_safely(dlg)
-            if self._active_settings_dialog is dlg:
-                self._active_settings_dialog = None
-
     def _exit_for_restart(self) -> None:
         """Exit Qt event loop with RESTART_EXIT_CODE so wrench.app relaunches cleanly."""
+        # Don't let settings restarts kill the pytest QApplication mid-run, obviously.
         if os.environ.get("PYTEST_CURRENT_TEST"):
             logger.info("Test environment detected; skipping process restart exit.")
             return
@@ -4443,121 +3419,6 @@ class MainWindow(QMainWindow):
                 stats.graph_file_size_bytes,
             )
 
-    def _on_open_preferences(self) -> None:
-        """Opens the Preferences / Settings dialog."""
-        active = getattr(self, "_active_settings_dialog", None)
-        if active is not None and shiboken6.isValid(active) and active.isVisible():
-            active.raise_()
-            active.activateWindow()
-            return
-
-        from wrench.ui.dialogs.settings_dialog import SettingsDialog
-
-        dlg = SettingsDialog(main_window=self, parent=self)
-        self._active_settings_dialog = dlg
-        try:
-            self._exec_dialog(dlg)
-        finally:
-            self._close_dialog_safely(dlg)
-            if self._active_settings_dialog is dlg:
-                self._active_settings_dialog = None
-
-    def _on_add_category_tab(self, tab_type: str) -> None:
-        if tab_type == "changes":
-            if self.tab_container.find_tab("changes", "") is None:
-                self.tab_container.add_tab(
-                    widget=self.changes_tab,
-                    label=self.tr("Changes"),
-                    tab_type="changes",
-                    closable=True,
-                )
-        elif tab_type == "history":
-            if self.tab_container.find_tab("history", "") is None:
-                self.tab_container.add_tab(
-                    widget=self.history_tab,
-                    label=self.tr("History"),
-                    tab_type="history",
-                    closable=True,
-                )
-        elif tab_type == "snapshots":
-            if self.tab_container.find_tab("snapshots", "") is None:
-                self.tab_container.add_tab(
-                    widget=self.snapshots_panel,
-                    label=self.tr("Snapshots"),
-                    tab_type="snapshots",
-                    closable=True,
-                )
-        elif tab_type == "pr_list":
-            repo_path = str(self._current_repo.path) if self._current_repo else ""
-            idx = self.tab_container.find_tab("pr_list", repo_path)
-            if idx is None:
-                pr_tab = PRListTab(repo_path, self)
-                pr_tab.pr_selected.connect(self._open_pr_detail_tab)
-                pr_tab.link_requested.connect(self._on_link_forge)
-                self.tab_container.add_tab(
-                    widget=pr_tab,
-                    label=self.tr("Pull Requests"),
-                    tab_type="pr_list",
-                    repo_path=repo_path,
-                    closable=True,
-                )
-            else:
-                self.tab_container.set_current_index(idx)
-        elif tab_type in ("issues_list", "issue_list"):
-            repo_path = str(self._current_repo.path) if self._current_repo else ""
-            idx = self.tab_container.find_tab("issues_list", repo_path)
-            if idx is None:
-                issue_tab = IssueListTab(repo_path, self)
-                issue_tab.issue_selected.connect(self._open_issue_detail_tab)
-                issue_tab.link_requested.connect(self._on_link_forge)
-                self.tab_container.add_tab(
-                    widget=issue_tab,
-                    label=self.tr("Issues"),
-                    tab_type="issues_list",
-                    repo_path=repo_path,
-                    closable=True,
-                )
-            else:
-                self.tab_container.set_current_index(idx)
-        elif tab_type == "worktrees":
-            if hasattr(self, "worktree_panel") and self._current_repo:
-                self.worktree_panel.set_repo_path(str(self._current_repo.path))
-            idx = self.tab_container.find_tab("worktrees", "")
-            if idx is not None and self.tab_container.widget(idx) is not self.worktree_panel:
-                self.tab_container.remove_tab(idx)
-                idx = None
-            if idx is None:
-                self.tab_container.add_tab(
-                    widget=self.worktree_panel,
-                    label=self.tr("Worktrees"),
-                    tab_type="worktrees",
-                    closable=True,
-                )
-            else:
-                self.tab_container.set_current_index(idx)
-        else:
-            placeholder = QWidget(self)
-            layout = QVBoxLayout(placeholder)
-            layout.setAlignment(Qt.AlignCenter)
-            label_text = f"{tab_type.replace('_', ' ').title()}"
-            label = QLabel(self.tr(label_text), placeholder)
-            layout.addWidget(label)
-            self.tab_container.add_tab(
-                widget=placeholder,
-                label=tab_type.replace("_", " ").title(),
-                tab_type=tab_type,
-                closable=True,
-            )
-
-    def _on_manage_forge_accounts(self) -> None:
-        dlg = AccountsDialog(self)
-        try:
-            dlg.exec()
-        finally:
-            self._close_dialog_safely(dlg)
-        if self._is_alive():
-            self._refresh_forge_tabs()
-
     @Slot(bool)
     @Slot(str)
     @Slot()
@@ -4578,167 +3439,6 @@ class MainWindow(QMainWindow):
         finally:
             self._close_dialog_safely(dlg)
 
-    def _refresh_forge_tabs(self) -> None:
-        for i in range(self.tab_container.count()):
-            w = self.tab_container.widget(i)
-            if hasattr(w, "reload_links_and_data"):
-                w.reload_links_and_data()
-
-    def _format_tab_label_with_repo(self, base_label: str, repo_path: str) -> str:
-        """Append `(<repo>)` badge per `ui.tabs_show_repo_name_mode` (Q13=b)."""
-        if not repo_path:
-            return base_label
-        mode = self._settings_registry.get_str("ui.tabs_show_repo_name_mode") or "always"
-        if mode == "never":
-            return base_label
-        repo_name = Path(repo_path).name
-        if mode == "always":
-            return f"{base_label} ({repo_name})"
-        distinct_repos: set[str] = set()
-        if self._current_repo is not None:
-            distinct_repos.add(str(self._current_repo.path))
-        distinct_repos.add(repo_path)
-        if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
-            for idx in range(self.tab_container.count()):
-                meta = self.tab_container.tab_metadata(idx)
-                if meta and meta.repo_path:
-                    distinct_repos.add(meta.repo_path)
-        return f"{base_label} ({repo_name})" if len(distinct_repos) > 1 else base_label
-
-    def _open_pr_detail_tab(self, repo_path: str, remote_name: str, pr_id: str) -> None:
-        entity_id = f"{remote_name}:{pr_id}"
-        idx = self.tab_container.find_tab("pr_detail", repo_path, entity_id)
-        if idx is not None:
-            self.tab_container.set_current_index(idx)
-            return
-
-        detail_tab = PRDetailTab(repo_path, remote_name, pr_id, self)
-        detail_tab.branch_checkout_requested.connect(self._on_checkout_branch)
-        detail_tab.open_conversation_tab_requested.connect(self._open_pr_conversation_tab)
-        detail_tab.conversation_timeline.reference_activated.connect(self._on_reference_activated)
-        if self._current_repo:
-            detail_tab.set_active_repository(str(self._current_repo.path))
-
-        self.tab_container.add_tab(
-            widget=detail_tab,
-            label=f"PR #{pr_id}",
-            tab_type="pr_detail",
-            repo_path=repo_path,
-            entity_id=entity_id,
-            closable=True,
-        )
-
-    def _open_pr_conversation_tab(self, repo_path: str, remote_name: str, pr_id: str) -> None:
-        """Open a dedicated pop-out PR Conversation tab alongside the PR detail tab (FR-5.15)."""
-        entity_id = f"{remote_name}:{pr_id}"
-        idx = self.tab_container.find_tab("pr_conversation", repo_path, entity_id)
-        if idx is not None:
-            self.tab_container.set_current_index(idx)
-            return
-
-        conv_tab = ConversationTimelineWidget(
-            target_type="pr",
-            repo_path=repo_path,
-            remote_name=remote_name,
-            target_id=pr_id,
-            conn=self._conn,
-            parent=self,
-        )
-        conv_tab.reference_activated.connect(self._on_reference_activated)
-        conv_tab.load_thread()
-
-        label = self._format_tab_label_with_repo(f"💬 PR #{pr_id}", repo_path)
-        self.tab_container.add_tab(
-            widget=conv_tab,
-            label=label,
-            tab_type="pr_conversation",
-            repo_path=repo_path,
-            entity_id=entity_id,
-            closable=True,
-        )
-
-    def _open_commit_conversation_tab(self, repo_path: str, commit_sha: str) -> None:
-        """Open a dedicated CommitConversationTab (`💬 Commit <sha> (<repo>)` — FR-5.15)."""
-        if not self._settings_registry.is_enabled(
-            "forge.conversation_threads_enabled", repo_path or None
-        ) or not self._settings_registry.is_enabled(
-            "forge.commit_conversations_enabled", repo_path or None
-        ):
-            return
-        idx = self.tab_container.find_tab("commit_conversation", repo_path, commit_sha)
-        if idx is not None:
-            self.tab_container.set_current_index(idx)
-            return
-
-        tab = CommitConversationTab(
-            repo_path=repo_path,
-            commit_sha=commit_sha,
-            conn=self._conn,
-            parent=self,
-        )
-        tab.reference_activated.connect(self._on_reference_activated)
-        label = self._format_tab_label_with_repo(f"💬 Commit {commit_sha[:8]}", repo_path)
-        self.tab_container.add_tab(
-            widget=tab,
-            label=label,
-            tab_type="commit_conversation",
-            repo_path=repo_path,
-            entity_id=commit_sha,
-            closable=True,
-        )
-
-    def _open_issue_detail_tab(self, repo_path: str, remote_name: str, issue_id: str) -> None:
-        entity_id = f"{remote_name}:{issue_id}"
-        idx = self.tab_container.find_tab("issue_detail", repo_path, entity_id)
-        if idx is not None:
-            self.tab_container.set_current_index(idx)
-            return
-
-        detail_tab = IssueDetailTab(repo_path, remote_name, issue_id, self)
-        detail_tab.conversation_timeline.reference_activated.connect(self._on_reference_activated)
-        if self._current_repo:
-            detail_tab.set_active_repository(str(self._current_repo.path))
-
-        self.tab_container.add_tab(
-            widget=detail_tab,
-            label=f"Issue #{issue_id}",
-            tab_type="issue_detail",
-            repo_path=repo_path,
-            entity_id=entity_id,
-            closable=True,
-        )
-
-    def _on_reference_activated(self, kind: str, target: str) -> None:
-        if kind in ("issue", "pr", "issue_or_pr"):
-            self.navigate_to_issue_or_pr(target)
-        elif kind == "commit":
-            self.navigate_to_commit(target)
-
-    def navigate_to_issue_or_pr(self, number: int | str, repo_path: str | None = None) -> None:
-        """Navigate to an Issue or PR detail tab when clicking a `#42` cross-reference link."""
-        target_repo = repo_path or (str(self._current_repo.path) if self._current_repo else "")
-        num_str = str(number).lstrip("#!")
-        remote = self._get_default_remote() or "origin"
-        item = (
-            cache.get_mention_item(self._conn, target_repo, num_str)
-            if (self._conn is not None and target_repo)
-            else None
-        )
-        if isinstance(item, dict) and item.get("kind") == "pr":
-            self._open_pr_detail_tab(target_repo, remote, num_str)
-        else:
-            self._open_issue_detail_tab(target_repo, remote, num_str)
-
-    def navigate_to_commit(self, sha: str) -> None:
-        """Switch to HistoryTab and scroll to the referenced commit SHA."""
-        for idx in range(self.tab_container.count()):
-            meta = self.tab_container.tab_metadata(idx)
-            if meta and meta.tab_type == "history":
-                self.tab_container.set_current_index(idx)
-                break
-        if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
-            self.history_tab.graph_widget.select_and_scroll_to_commit(sha)
-
     def _on_checkout_branch(self, branch_name: str) -> None:
         self.status_label.setText(self.tr(f"Switched to branch: {branch_name}"))
         self._update_context_header_bar()
@@ -4754,101 +3454,6 @@ class MainWindow(QMainWindow):
                 snapshots.take_snapshot(self._current_repo, "timer", conn=self._conn)
             except Exception as e:
                 logger.debug("Automatic periodic snapshot skipped: %s", e)
-
-    def _on_history_interactive_rebase(self, base_oid: str) -> None:
-        if not self._current_repo:
-            return
-        repo_str = str(self._current_repo.path)
-        if not self._settings_registry.is_enabled("rebase.interactive_ui.enabled", repo_str):
-            return
-        active_dlg = getattr(self, "_interactive_rebase_dialog", None)
-        if active_dlg is not None and shiboken6.isValid(active_dlg) and active_dlg.isVisible():
-            active_dlg.raise_()
-            active_dlg.activateWindow()
-            return
-        self._run_interactive_rebase_dialog(self._current_repo, base_oid)
-
-    def _run_interactive_rebase_dialog(self, repo: engine.RepoHandle, base_oid: str) -> int:
-        dlg = InteractiveRebaseDialog(
-            repo,
-            base_oid,
-            parent=self,
-            settings_registry=self._settings_registry,
-        )
-        dlg.setWindowModality(Qt.WindowModality.NonModal)
-        self._interactive_rebase_dialog = dlg
-        watcher = getattr(self, "_watcher", None)
-        suspend_state = {"count": 0}
-        completed_results: list[Any] = []
-
-        def _watcher_usable(w: Any) -> bool:
-            return w is not None and (not isinstance(w, QObject) or shiboken6.isValid(w))
-
-        def _suspend_watcher() -> None:
-            if _watcher_usable(watcher) and callable(getattr(watcher, "suspend", None)):
-                watcher.suspend()
-                suspend_state["count"] += 1
-
-        def _resume_watcher(*_args: Any) -> None:
-            if suspend_state["count"] > 0:
-                suspend_state["count"] -= 1
-                if _watcher_usable(watcher) and callable(getattr(watcher, "resume", None)):
-                    watcher.resume(grace_ms=150)
-
-        def _on_rebase_completed(res: Any) -> None:
-            completed_results.append(res)
-            _resume_watcher()
-
-        dlg.rebase_started.connect(_suspend_watcher)
-        dlg.rebase_completed.connect(_on_rebase_completed)
-        dlg.rebase_failed.connect(_resume_watcher)
-
-        try:
-            result = self._exec_dialog(dlg)
-            if result == QDialog.DialogCode.Accepted:
-                self._refresh_after_git_op()
-                res = (
-                    completed_results[-1]
-                    if completed_results
-                    else getattr(dlg, "last_result", None)
-                )
-                status = getattr(res, "status", "complete") if res is not None else "complete"
-                if status == "conflict":
-                    n_conflicts = len(getattr(res, "conflicted_files", []))
-                    msg = self.tr(
-                        f"Interactive rebase encountered conflicts in {n_conflicts} file(s)"
-                        " — resolve them in Changes."
-                    )
-                    self.status_label.setText(msg)
-                    if self.statusBar():
-                        self.statusBar().showMessage(msg, 8000)
-                    idx = self.tab_container.find_tab("changes", "")
-                    if idx is not None:
-                        self.tab_container.set_current_index(idx)
-                elif status == "paused":
-                    msg = self.tr(
-                        "Interactive rebase paused for edit — modify changes and click "
-                        "Continue Rebase in Changes."
-                    )
-                    self.status_label.setText(msg)
-                    if self.statusBar():
-                        self.statusBar().showMessage(msg, 8000)
-                    idx = self.tab_container.find_tab("changes", "")
-                    if idx is not None:
-                        self.tab_container.set_current_index(idx)
-                else:
-                    msg = self.tr("Interactive rebase completed successfully.")
-                    self.status_label.setText(msg)
-                    if self.statusBar():
-                        self.statusBar().showMessage(msg, 5000)
-            return result
-        finally:
-            while suspend_state["count"] > 0:
-                suspend_state["count"] -= 1
-                if _watcher_usable(watcher) and callable(getattr(watcher, "resume", None)):
-                    watcher.resume(grace_ms=150)
-            if self._interactive_rebase_dialog is dlg:
-                self._interactive_rebase_dialog = None
 
     def _on_history_rebase(self, target_ref: str) -> None:
         if not self._current_repo:
@@ -5012,76 +3617,6 @@ class MainWindow(QMainWindow):
                 self.tr(f"Could not open worktree at '{worktree_path}':\n{e}"),
             )
 
-    def _on_manage_worktrees(self) -> None:
-        """Open or activate the Worktrees tab."""
-        if hasattr(self, "worktree_panel") and self._current_repo:
-            self.worktree_panel.set_repo_path(str(self._current_repo.path))
-        idx = self.tab_container.find_tab("worktrees", "")
-        if idx is not None and self.tab_container.widget(idx) is not self.worktree_panel:
-            self.tab_container.remove_tab(idx)
-            idx = None
-        if idx is None:
-            self.tab_container.add_tab(
-                widget=self.worktree_panel,
-                label=self.tr("Worktrees"),
-                tab_type="worktrees",
-                closable=True,
-            )
-        else:
-            self.tab_container.set_current_index(idx)
-
-    def _on_save_workspace_session(self) -> None:
-        """Prompt user for a session name and save current open tabs/repos (VP-3, FR-1.15)."""
-        if not self._settings_registry.is_enabled("workspace.named_sessions.enabled"):
-            return
-        name, ok = QInputDialog.getText(
-            self,
-            self.tr("Save Workspace Session"),
-            self.tr("Session name:"),
-        )
-        if not ok or not name.strip():
-            return
-
-        repo_paths: list[str] = []
-        for i in range(self.tab_container.count()):
-            meta = self.tab_container.tab_metadata(i)
-            if meta and meta.repo_path and meta.repo_path not in repo_paths:
-                repo_paths.append(meta.repo_path)
-        if not repo_paths and self._current_repo:
-            repo_paths.append(str(self._current_repo.path))
-
-        tabs_dict = self.tab_container.serialize_tabs()
-        tabs_serialized = tabs_dict.get("items") or tabs_dict.get("tabs") or []
-        active_idx = self.tab_container.current_index()
-        session_storage.save_session(
-            self._conn, name.strip(), repo_paths, active_idx, tabs=tabs_serialized
-        )
-        self.status_label.setText(self.tr(f"Session '{name.strip()}' saved"))
-
-    def _populate_workspace_sessions_menu(self) -> None:
-        """Dynamically populate Workspace Sessions menu with saved sessions."""
-        self.menu_workspace_sessions.clear()
-        act_save = self.menu_workspace_sessions.addAction(self.tr("Save Current Session…"))
-        act_save.triggered.connect(self._on_save_workspace_session)
-        self.menu_workspace_sessions.addSeparator()
-
-        sessions = session_storage.list_sessions(self._conn)
-        if not sessions:
-            act_none = self.menu_workspace_sessions.addAction(self.tr("(No saved sessions)"))
-            act_none.setEnabled(False)
-            return
-
-        for session_name in sessions:
-            sub = self.menu_workspace_sessions.addMenu(session_name)
-            act_restore = sub.addAction(self.tr("Restore Session"))
-            act_restore.triggered.connect(
-                lambda _checked=False, n=session_name: self._on_restore_workspace_session(n)
-            )
-            act_delete = sub.addAction(self.tr("Delete Session"))
-            act_delete.triggered.connect(
-                lambda _checked=False, n=session_name: self._on_delete_workspace_session(n)
-            )
-
     def _on_restore_workspace_session(self, session_name: str) -> None:
         """Restore all repositories from a named workspace session (VP-3, FR-1.15)."""
         session = session_storage.load_session(self._conn, session_name)
@@ -5111,140 +3646,6 @@ class MainWindow(QMainWindow):
         if 0 <= session.active_index < self.tab_container.count():
             self.tab_container.set_current_index(session.active_index)
         self.status_label.setText(self.tr(f"Restored session '{session_name}'"))
-
-    def _restore_session_tabs(
-        self, tabs_data: tuple[dict[str, Any], ...] | list[dict[str, Any]]
-    ) -> None:
-        """Recreate open category and detail tabs from saved workspace session data."""
-        for item in tabs_data:
-            t_type = item.get("tab_type", "")
-            tab_repo = item.get("repo_path") or (
-                str(self._current_repo.path) if self._current_repo else ""
-            )
-            entity_id = item.get("entity_id")
-            label = item.get("label", "")
-            closable = item.get("closable", True)
-            is_pinned = item.get("is_pinned", False)
-
-            if t_type == "changes":
-                self.tab_container.add_tab(
-                    widget=self.changes_tab,
-                    label=self.tr("Changes"),
-                    tab_type="changes",
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-            elif t_type == "history":
-                self.tab_container.add_tab(
-                    widget=self.history_tab,
-                    label=self.tr("History"),
-                    tab_type="history",
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-            elif t_type == "worktrees":
-                self.tab_container.add_tab(
-                    widget=self.worktree_panel,
-                    label=self.tr("Worktrees"),
-                    tab_type="worktrees",
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-            elif t_type == "snapshots":
-                if hasattr(self, "snapshots_panel"):
-                    self.tab_container.add_tab(
-                        widget=self.snapshots_panel,
-                        label=label or self.tr("Snapshots"),
-                        tab_type="snapshots",
-                        closable=closable,
-                        is_pinned=is_pinned,
-                        activate=False,
-                    )
-            elif t_type == "pr_list":
-
-                def _make_pr_list(repo=tab_repo):
-                    pr_tab = PRListTab(repo, self)
-                    pr_tab.pr_selected.connect(self._open_pr_detail_tab)
-                    pr_tab.link_requested.connect(self._on_link_forge)
-                    return pr_tab
-
-                self.tab_container.add_tab(
-                    widget=_make_pr_list,
-                    label=label or self.tr("Pull Requests"),
-                    tab_type="pr_list",
-                    repo_path=tab_repo,
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-            elif t_type in ("issues_list", "issue_list"):
-
-                def _make_issue_list(repo=tab_repo):
-                    issue_tab = IssueListTab(repo, self)
-                    issue_tab.issue_selected.connect(self._open_issue_detail_tab)
-                    issue_tab.link_requested.connect(self._on_link_forge)
-                    return issue_tab
-
-                self.tab_container.add_tab(
-                    widget=_make_issue_list,
-                    label=label or self.tr("Issues"),
-                    tab_type="issues_list",
-                    repo_path=tab_repo,
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-            elif t_type == "pr_detail" and entity_id:
-                parts = entity_id.split(":", 1)
-                r_name = parts[0] if len(parts) == 2 else "origin"
-                p_id = parts[1] if len(parts) == 2 else parts[0]
-
-                def _make_pr_detail(repo=tab_repo, remote=r_name, pr_id=p_id):
-                    detail_tab = PRDetailTab(repo, remote, pr_id, self)
-                    detail_tab.branch_checkout_requested.connect(self._on_checkout_branch)
-                    if self._current_repo:
-                        detail_tab.set_active_repository(str(self._current_repo.path))
-                    return detail_tab
-
-                self.tab_container.add_tab(
-                    widget=_make_pr_detail,
-                    label=label or f"PR #{p_id}",
-                    tab_type="pr_detail",
-                    repo_path=tab_repo,
-                    entity_id=entity_id,
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-            elif t_type == "issue_detail" and entity_id:
-                parts = entity_id.split(":", 1)
-                r_name = parts[0] if len(parts) == 2 else "origin"
-                i_id = parts[1] if len(parts) == 2 else parts[0]
-
-                def _make_issue_detail(repo=tab_repo, remote=r_name, issue_id=i_id):
-                    dt = IssueDetailTab(repo, remote, issue_id, self)
-                    if self._current_repo:
-                        dt.set_active_repository(str(self._current_repo.path))
-                    return dt
-
-                self.tab_container.add_tab(
-                    widget=_make_issue_detail,
-                    label=label or f"Issue #{i_id}",
-                    tab_type="issue_detail",
-                    repo_path=tab_repo,
-                    entity_id=entity_id,
-                    closable=closable,
-                    is_pinned=is_pinned,
-                    activate=False,
-                )
-
-    def _on_delete_workspace_session(self, session_name: str) -> None:
-        """Delete a named workspace session from SQLite."""
-        session_storage.delete_session(self._conn, session_name)
-        self.status_label.setText(self.tr(f"Session '{session_name}' deleted"))
 
     @Slot(str, str)
     def _on_cherry_pick_to_worktree(self, sha: str, worktree_path: str) -> None:

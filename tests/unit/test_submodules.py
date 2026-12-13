@@ -22,6 +22,7 @@ def child_repo(tmp_path: Path):
     child_path.mkdir()
     init_repo(child_path)
     repo = open_repo(child_path)
+    # Same bare-CI ~/.gitconfig trap — set repo-local identity or pygit2 refuses to commit.
     repo.pygit2_repo.config["user.name"] = "Test User"
     repo.pygit2_repo.config["user.email"] = "test@example.com"
 

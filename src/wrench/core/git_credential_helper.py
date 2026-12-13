@@ -32,6 +32,8 @@ def _normalize_path(path: str) -> str:
 
 def _open_db(db_path: Path, readonly: bool = True) -> sqlite3.Connection:
     """Open database with retry logic for locked database errors."""
+    # Open read-only via URI and ride out brief SQLITE_BUSY windows while his GUI writes;
+    # waking up just to lock his database during a push would be unforgivable.
     for attempt in range(3):
         try:
             if readonly:
@@ -76,6 +78,7 @@ def _resolve_account(conn: sqlite3.Connection, host: str, path_str: str | None):
         return candidates[0]
 
     # Ambiguous multi-account match without valid link -> fail closed
+    # Never guess tokens across accounts on the same forge — stay quiet until he links the repo.
     return None
 
 
@@ -189,6 +192,8 @@ def main() -> None:
             finally:
                 conn.close()
 
+    # Non-zero exits make Git abort the whole credential chain instead of trying the next
+    # helper, so bow out silently with exit 0 whenever this helper shouldn't answer him.
     except SystemExit:
         raise
     except Exception as e:

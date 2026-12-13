@@ -133,6 +133,13 @@ class RecoveryDialog(QDialog):
             QMessageBox.warning(self, "No Repository", "No repository path available for recovery.")
             return
 
+        prompt = action.confirmation_prompt(self.repo_path)
+        if prompt:
+            answer = QMessageBox.question(self, "Run project executables?", prompt)
+            if answer != QMessageBox.StandardButton.Yes:
+                self.status_lbl.setText("Cancelled.")
+                return
+
         try:
             res = action.execute(self.repo_path, self.context)
             if res.success:

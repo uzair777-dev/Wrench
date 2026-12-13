@@ -19,7 +19,7 @@ logger = logging.getLogger("wrench")
 
 def setup_logging(debug: bool = False):
     """Configure structured logging output with timestamps and component filters."""
-    log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    log_format = "%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s"
     date_format = "%H:%M:%S"
 
     # Configure root handler
@@ -114,11 +114,31 @@ def main():
                 for _, _, lock_path in stale_locks:
                     lock_recovery.remove_lock(Path(lock_path).parent.parent)
 
+    # Wait just long enough after window.show() for his frame to paint cleanly first, and
+    # stagger the two checks so he isn't ambushed by stacked modal prompts at launch.
     QTimer.singleShot(150, _check_stale_locks)
+
+    # 4. Tell the user if the database was corrupt and had to be reset (audit F-17)
+    from wrench.storage.db import take_corruption_notice
+
+    corrupt_backup = take_corruption_notice()
+    if corrupt_backup is not None:
+        QTimer.singleShot(
+            300,
+            lambda: QMessageBox.warning(
+                window,
+                "Database Reset",
+                "Wrench's database was corrupt and has been reset, so your saved settings, "
+                "forge accounts and undo history were not restored.\n\n"
+                f"The damaged file was kept at:\n{corrupt_backup}",
+            ),
+        )
 
     exit_code = app.exec()
     if exit_code == RESTART_EXIT_CODE:
         try:
+            # Close SQLite cleanly before os.execv swaps the process image out from under him;
+            # leaving WAL handles open across a restart is asking for trouble later.
             conn.close()
         except Exception as exc:
             logger.debug("Closing SQLite connection before restart failed: %s", exc)

@@ -425,6 +425,19 @@ def repolish_widget(widget: QWidget | None) -> None:
         logger.debug("Skipping repolish on deleted widget: %s", exc)
 
 
+def set_stylesheet_if_changed(widget: QWidget | None, qss: str) -> None:
+    """setStyleSheet() only when the sheet differs.
+
+    Every setStyleSheet() call re-polishes the widget and its children and fires StyleChange,
+    even when the string is identical, so repeated theme refreshes were very expensive.
+    """
+    if widget is None or not shiboken6.isValid(widget):
+        return
+    if widget.styleSheet() == qss:
+        return
+    widget.setStyleSheet(qss)
+
+
 _last_applied_theme_mode: str | None = None
 _last_applied_font_pt: int | None = None
 

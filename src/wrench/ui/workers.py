@@ -8,7 +8,8 @@ complete thread safety with GUI widgets without secondary Qt event loops or Shib
 import logging
 import threading
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
@@ -95,6 +96,8 @@ _dispatcher: _Dispatcher | None = None
 
 def _get_dispatcher() -> _Dispatcher:
     global _dispatcher
+    # Parent to QCoreApplication on his GUI thread; spawning this on a worker binds Qt
+    # affinity there and silently strands every widget callback off the main loop.
     if _dispatcher is None or not shiboken6.isValid(_dispatcher):
         app = QCoreApplication.instance()
         _dispatcher = _Dispatcher(parent=app)
@@ -142,6 +145,9 @@ class GitOperationWorker(QObject):
 
 class WorkerThread(threading.Thread):
     """Background worker thread providing QThread compatibility methods."""
+
+    # Plain Python threading.Thread instead of QThread — secondary Qt event loops and
+    # Shiboken exit deadlocks have broken too many nights to mess with QThread here.
 
     def __init__(
         self,
@@ -225,6 +231,7 @@ _active_workers: set[WorkerThread] = set()
 def wait_for_active_workers(timeout: float = 2.0) -> bool:
     """Wait up to ``timeout`` seconds for active background WorkerThreads to finish."""
     deadline = time.monotonic() + max(0.0, timeout)
+    # Snapshot _active_workers into a list; finishing threads call discard(self) mid-loop.
     for thread in list(_active_workers):
         remaining = max(0.0, deadline - time.monotonic())
         if thread.is_alive():

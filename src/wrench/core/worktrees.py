@@ -84,6 +84,7 @@ def list_worktrees(repo_path: Path | str) -> list[WorktreeInfo]:
                     is_locked=is_locked,
                     lock_reason=lock_reason,
                     is_prunable=is_prunable,
+                    # Thank god git worktree list --porcelain puts the main worktree at idx 0.
                     is_main=(idx == 0),
                     is_detached=is_detached,
                 )
@@ -135,6 +136,7 @@ def add_worktree(
         raise WrenchGitError(f"Target directory exists and is not empty: {tgt}")
 
     cmd = ["worktree", "add"]
+    # Watch the arg order here: -b takes `<branch> <tgt> [-- <commit>]`, not `<tgt>` first.
     if eff_create:
         cmd.extend(["-b", eff_branch, str(tgt)])
         if commit:

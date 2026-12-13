@@ -20,6 +20,8 @@ def sample_repo(tmp_path: Path):
     repo_path.mkdir()
     init_repo(repo_path)
     repo = open_repo(repo_path)
+    # i hate you github — CI runners have no ~/.gitconfig, and pygit2 commit() reads repo
+    # config rather than GIT_AUTHOR_* env vars.
     repo.pygit2_repo.config["user.name"] = "Test User"
     repo.pygit2_repo.config["user.email"] = "test@example.com"
 

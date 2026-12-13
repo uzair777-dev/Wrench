@@ -507,6 +507,8 @@ class SparseCheckoutDialog(QDialog):
             self._apply_theme()
 
     def _cleanup_connections(self) -> None:
+        # Bump both generations and unhook the queued registry slot across done/closeEvent so
+        # late worker payloads can't touch a dialog he already put away.
         self._tree_generation += 1
         self._apply_generation += 1
         self._disconnect_registry()

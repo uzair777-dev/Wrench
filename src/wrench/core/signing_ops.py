@@ -68,6 +68,7 @@ def parse_signature_log_output(output: str) -> dict[str, SignatureStatus]:
         details = ", ".join(details_parts) if details_parts else None
 
         key_type = "gpg"
+        # Git shoves "SHA256:..." / "ssh-..." into %GF for SSH sigs instead of OpenPGP hex.
         if fingerprint and (fingerprint.startswith("SHA256:") or fingerprint.startswith("ssh-")):
             key_type = "ssh"
 
@@ -121,6 +122,7 @@ def verify_commit_signatures_batch(
     valid_missing_oids: list[str] = []
     for oid in missing_oids:
         clean_oid = (oid or "").strip()
+        # UI sends an all-zero pseudo-OID for the WIP row — bail before wasting a git log call.
         if not clean_oid or len(clean_oid) < 4 or set(clean_oid) == {"0"}:
             status = SignatureStatus(
                 oid=oid,
@@ -194,6 +196,7 @@ def list_available_signing_keys() -> list[SigningKey]:
             current_sec = ""
             current_fp = ""
             current_uid = ""
+            # gpg --with-colons splits one key across sec/ssb, fpr, and uid — because why be sane.
             for line in proc.stdout.splitlines():
                 parts = line.split(":")
                 record_type = parts[0] if parts else ""

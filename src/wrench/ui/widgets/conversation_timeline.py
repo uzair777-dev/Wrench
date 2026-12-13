@@ -964,6 +964,7 @@ class ConversationTimelineWidget(QWidget):
             item = self.timeline_layout.takeAt(0)
             w = item.widget()
             if w is not None:
+                # Detach immediately before deleteLater() or old cards ghost into next layout math.
                 w.setParent(None)
                 w.deleteLater()
         self.comment_cards.clear()

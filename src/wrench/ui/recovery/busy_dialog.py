@@ -137,10 +137,13 @@ class BusyDialog(QDialog):
             self._poll_timer.stop()
 
     def hideEvent(self, event) -> None:
+        # Stop lock polling on hide too; accept()/reject() route through done() without firing
+        # closeEvent, so a dangling 500ms timer would poke a dead dialog.
         self._stop_timers()
         super().hideEvent(event)
 
     def done(self, result: int) -> None:
+        # Mark closed and silence timers here so poll callbacks never write to a gone QLabel.
         self._is_closed = True
         self._stop_timers()
         super().done(result)
@@ -288,10 +291,13 @@ class BusyOperationDialog(QDialog):
         self.cancel_btn.setEnabled(False)
 
     def hideEvent(self, event) -> None:
+        # Same timer teardown guard for BusyOperationDialog — Qt loves firing hide/done without
+        # touching closeEvent when an operation finishes on its own.
         self._stop_timers()
         super().hideEvent(event)
 
     def done(self, result: int) -> None:
+        # Kill the humor rotation timer before super().done() tears C++ widgets down behind us.
         self._is_closed = True
         self._stop_timers()
         super().done(result)

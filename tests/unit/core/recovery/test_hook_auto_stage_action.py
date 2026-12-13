@@ -74,7 +74,10 @@ class TestStageHookModificationsAndRetryAction:
 
         def side_effect(cmd, *args, **kwargs):
             if cmd[0] == "git" and cmd[1] == "commit":
-                raise subprocess.CalledProcessError(1, cmd, stderr="hook failed: syntax error")
+                # run_git() converts a non-zero exit into GitCommandError, so emulate that.
+                return subprocess.CompletedProcess(
+                    cmd, 1, stdout="", stderr="hook failed: syntax error"
+                )
             return orig_run(cmd, *args, **kwargs)
 
         with patch("subprocess.run", side_effect=side_effect):

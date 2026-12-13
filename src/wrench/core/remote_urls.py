@@ -105,6 +105,8 @@ def host_of_instance_url(instance_url: str) -> str:
     except Exception as e:
         logger.debug("urlsplit failed on %s: %s", instance_url, e)
     # Fallback for plain host:port or scp-style user@host:path
+    # urlsplit("host:8443") thinks "host" is a URL scheme and leaves hostname=None, awesome —
+    # strip known schemes manually before splitting host:port.
     raw = (
         instance_url.replace("https://", "")
         .replace("http://", "")

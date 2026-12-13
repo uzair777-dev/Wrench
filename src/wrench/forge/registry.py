@@ -6,7 +6,7 @@ import threading
 from importlib.metadata import entry_points
 from urllib.parse import urlparse
 
-import httpx
+lazy import httpx
 
 from wrench.forge.capability import ForgeAdapter
 from wrench.forge.exceptions import ForgeAdapterNotFoundError, ForgeError
@@ -17,9 +17,31 @@ _ENTRY_POINT_GROUP = "wrench.forge_adapters"
 _adapter_cache: dict[str, type[ForgeAdapter]] | None = None
 
 
+_BUILTIN_ADAPTER_MODULE_PREFIX = "wrench.forge.adapters."
+
+
+def _is_builtin_entry_point(ep) -> bool:
+    """True if the entry point targets one of Wrench's own bundled adapter modules."""
+    module = str(getattr(ep, "value", "")).split(":", 1)[0].strip()
+    return module.startswith(_BUILTIN_ADAPTER_MODULE_PREFIX)
+
+
+def _third_party_plugins_allowed() -> bool:
+    """Read forge.allow_third_party_entrypoint_plugins; fail closed if unreadable."""
+    try:
+        from wrench.storage.settings_registry import get_settings_registry
+
+        return bool(get_settings_registry().get_bool("forge.allow_third_party_entrypoint_plugins"))
+    except Exception as err:
+        logger.warning("Could not read third-party plugin setting; blocking plugins: %s", err)
+        return False
+
+
 def discover_adapters() -> dict[str, type[ForgeAdapter]]:
     """Scan entry points and return {provider_id: AdapterClass}.
 
+    Built-in adapters always load. Third-party entry points are only imported when
+    ``forge.allow_third_party_entrypoint_plugins`` is enabled (audit F-05).
     Enforces loud failure if duplicate provider_id plugins are installed.
     """
     global _adapter_cache
@@ -29,7 +51,17 @@ def discover_adapters() -> dict[str, type[ForgeAdapter]]:
     adapters: dict[str, type[ForgeAdapter]] = {}
     sources: dict[str, str] = {}
 
+    allow_third_party: bool | None = None  # resolved lazily, only if a third-party ep exists
+
     for ep in entry_points(group=_ENTRY_POINT_GROUP):
+        # Check the setting BEFORE ep.load() executes plugin module-import code — Wren keeps
+        # Wrench fenced off from third-party entry points whenever disabled or unreadable.
+        if not _is_builtin_entry_point(ep):
+            if allow_third_party is None:
+                allow_third_party = _third_party_plugins_allowed()
+            if not allow_third_party:
+                logger.info("Skipping third-party forge plugin %r (disabled in settings)", ep.value)
+                continue
         cls = ep.load()
         pid = getattr(cls, "provider_id", None)
         if not pid:
@@ -141,6 +173,7 @@ def close_avatar_http_client() -> None:
         client = _avatar_http_client
         _avatar_http_client = None
         if client is not None:
+            # Never yank the pool out from under an in-flight avatar thread — wait cleanly to close.
             if _avatar_http_inflight == 0:
                 to_close.append(client)
             else:
@@ -161,6 +194,7 @@ def fetch_avatar_bytes(
     """Fetch raw avatar image bytes using the shared stateless singleton httpx.Client."""
     global _avatar_http_inflight
     parsed = urlparse(url)
+    # Drop file:// or malformed avatar URLs quietly before httpx ever touches his disk or net.
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"Unsupported avatar URL scheme or host: {url!r}")
 
@@ -202,6 +236,7 @@ def _get_avatar_http_client_unlocked() -> httpx.Client:
             ),
             follow_redirects=True,
             max_redirects=5,
+            # Strip Cookie/Set-Cookie on every hop so external avatar CDNs never track him.
             event_hooks={
                 "request": [_strip_avatar_request_cookies],
                 "response": [_strip_avatar_response_cookies],

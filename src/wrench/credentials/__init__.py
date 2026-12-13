@@ -17,6 +17,8 @@ def _detect_packaging_context() -> str:
 
 def get_backend() -> CredentialBackend:
     if sys.platform.startswith("linux") or sys.platform.startswith("freebsd"):
+        # Bare Linux and AppImage share his host D-Bus session while Flatpak talks through
+        # xdg-dbus-proxy; reuse AppImageSecretServiceBackend so bare runs get daemon hints too.
         context = _detect_packaging_context()
         if context == "flatpak":
             from .secret_service import FlatpakSecretServiceBackend

@@ -26,6 +26,7 @@ def is_lfs_installed() -> bool:
     try:
         from .paths import data_dir
 
+        # run_git() just needs an existing cwd for `git lfs version`; cache it once and move on.
         probe_dir = data_dir()
         probe_dir.mkdir(parents=True, exist_ok=True)
     except Exception as e:
@@ -186,7 +187,8 @@ def lfs_status(repo) -> list[LfsFileStatus]:
         if file_path.exists() and file_path.is_file():
             try:
                 # Read up to first 1024 bytes for pointer detection
-                with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+                # Keep the header cap tight or huge smudged LFS blobs & binary files eat RAM.
+                with open(file_path, encoding="utf-8", errors="replace") as f:
                     sample = f.read(1024)
                 if is_lfs_pointer(sample):
                     is_ptr = True

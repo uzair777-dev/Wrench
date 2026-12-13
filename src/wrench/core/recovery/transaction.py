@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 import shutil
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Generator
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,8 @@ class WorkspaceTransaction:
 
     def rollback(self) -> None:
         """Sweep all registered temporary paths."""
+        # Roll back temp paths softly and ignore missing races; he'll storm past this at
+        # 4 a.m. without looking twice, and I'd rather absorb cleanup than break his tree.
         for p in self.temp_paths:
             try:
                 if p.is_dir():
@@ -51,6 +53,7 @@ class WorkspaceTransaction:
 
     def commit(self) -> None:
         """Mark transaction as cleanly completed and sweep temporary artifacts."""
+        # Only scratch artifacts live in temp_paths; commit sweeps them too so his tree stays clean.
         self._completed = True
         self.rollback()
 
@@ -59,7 +62,7 @@ class WorkspaceTransaction:
 def workspace_transaction(
     repo_path: Path | str,
     name: str = "operation",
-) -> Generator[WorkspaceTransaction, None, None]:
+) -> Generator[WorkspaceTransaction]:
     """Context manager for atomic workspace operations with automatic cleanup."""
     tx = WorkspaceTransaction(repo_path, name=name)
     try:

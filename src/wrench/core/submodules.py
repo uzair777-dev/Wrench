@@ -20,6 +20,8 @@ def _run_submodule_cmd(repo_path: Path | str, args: list[str]) -> None:
         run_git(p, args)
     except GitCommandError as e:
         err = (e.stderr or "") + (e.stdout or "")
+        # Git >=2.38.1 blocks file:// submodule fetches out of nowhere (CVE-2022-39253), so
+        # retry with protocol.file.allow=always whenever local/offline submodules blow up.
         if "transport 'file' not allowed" in err or "protocol 'file' is not allowed" in err:
             logger.debug("[submodules] Retrying with protocol.file.allow=always: %s", args)
             run_git(p, ["-c", "protocol.file.allow=always"] + args)

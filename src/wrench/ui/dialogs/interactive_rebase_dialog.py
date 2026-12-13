@@ -1085,6 +1085,8 @@ class InteractiveRebaseDialog(QDialog):
                     self._settings_open = False
                     if shiboken6.isValid(self):
                         self.settings_open_banner.setVisible(False)
+                        # Wait patiently until Settings closes before rejecting self; disabling the
+                        # feature shouldn't yank the dialog right out from under him mid-click.
                         if self._pending_close_on_disable:
                             self._pending_close_on_disable = False
                             self.reject()

@@ -45,6 +45,7 @@ def test_ui_layer_never_imports_backends_directly() -> None:
 def test_no_shell_true_or_not_implemented_stubs() -> None:
     """Enforces SEC-1 and SEC-7: No shell=True in core/forge and no NotImplementedError stubs."""
     for py_file in SRC_ROOT.rglob("*.py"):
+        # credentials/__init__.py raises NotImplementedError on non-Linux OSes on purpose — skip.
         if py_file == SRC_ROOT / "credentials" / "__init__.py":
             continue
         source = py_file.read_text(encoding="utf-8")
@@ -55,6 +56,7 @@ def test_no_shell_true_or_not_implemented_stubs() -> None:
                     raise AssertionError(
                         f"{py_file}:{node.lineno} contains NotImplementedError stub"
                     )
+            # custom_actions.py runs user-supplied shell commands, so shell=True is earned there.
             if isinstance(node, ast.Call) and py_file.name != "custom_actions.py":
                 for kw in node.keywords:
                     if (

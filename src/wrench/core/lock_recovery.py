@@ -23,6 +23,8 @@ def check_lock(repo_path: Path | str) -> None:
         return
 
     try:
+        # Five seconds means the old git process isn't coming back; swallow the unlink race
+        # between exists() and stat() while flagging stale locks before he hits a silent hang.
         mtime = lock_file.stat().st_mtime
         age = time.time() - mtime
         if age >= _STALE_THRESHOLD_SECONDS:

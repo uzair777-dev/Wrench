@@ -167,6 +167,7 @@ def list_commits_for_interactive_rebase_checked(
         raise WrenchGitError(f"Failed to resolve base commit '{clean_base}': {exc}") from exc
 
     merge_base_oid = repo.merge_base(head_commit.id, base_commit.id)
+    # Enforce strict ancestry so an interactive rebase can never rewrite unrelated history sideways.
     if merge_base_oid is None or merge_base_oid != base_commit.id:
         raise WrenchGitError(f"Base commit '{clean_base}' is not an ancestor of HEAD.")
 
@@ -174,6 +175,7 @@ def list_commits_for_interactive_rebase_checked(
         return ([], False)
 
     capped = max(1, min(int(limit), MAX_INTERACTIVE_REBASE_COMMITS))
+    # TOPOLOGICAL | REVERSE matches oldest-first git-rebase-todo order so his rows line up.
     walker = repo.walk(head_commit.id, pygit2.GIT_SORT_TOPOLOGICAL | pygit2.GIT_SORT_REVERSE)
     walker.hide(base_commit.id)
 
@@ -218,6 +220,8 @@ def list_commits_for_interactive_rebase(
 
 
 def _ensure_pythonpath_contains_wrench(env: dict[str, str]) -> None:
+    # Git runs GIT_EDITOR in the target repo's cwd, so shove source root into PYTHONPATH in case
+    # Wrench isn't editable-installed in whatever python he's launching from.
     package_root = str(Path(__file__).resolve().parents[2])
     existing = env.get("PYTHONPATH", "")
     parts = [p for p in existing.split(os.pathsep) if p] if existing else []
@@ -292,6 +296,8 @@ def run_interactive_rebase(
 
     with tempfile.TemporaryDirectory(prefix="wrench-rebase-") as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
+        # Lock dir/plan permissions and shlex.quote quietly — Git invokes editors through /bin/sh,
+        # and I won't leave his rebase plan sitting world-readable on a shared machine.
         os.chmod(tmp_dir, 0o700)
         plan_path = tmp_dir / "plan.json"
         plan_path.write_text(json.dumps(plan_payload, indent=2), encoding="utf-8")
@@ -330,6 +336,8 @@ def run_interactive_rebase(
     conflicts = _extract_conflicts(p)
 
     if result.returncode == 0:
+        # Exit 0 with rebase-merge/apply still standing means an `edit` pause, not finished; keep
+        # his dialog state honest until the final continue finishes.
         if rebase_active:
             return RebaseResult(status="paused", conflicted_files=conflicts)
         return RebaseResult(status="complete")

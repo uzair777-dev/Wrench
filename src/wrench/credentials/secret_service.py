@@ -2,6 +2,7 @@
 
 __lazy_modules__ = ["secretstorage"]
 
+# Lazy-import secretstorage/D-Bus so local-only runs never pay keyring startup lag for him.
 lazy import secretstorage
 
 from .backend import CredentialBackend, CredentialBackendUnavailableError
@@ -11,6 +12,8 @@ _ATTR_APP = "wrench"
 
 class SecretServiceBackend(CredentialBackend):
     def _collection(self):
+        # Re-fetch and unlock on every call instead of caching the D-Bus collection proxy; his
+        # keyring auto-locks past midnight and stale proxies trip LockedException or D-Bus errors.
         try:
             bus = secretstorage.dbus_init()
             collection = secretstorage.get_default_collection(bus)
@@ -33,6 +36,7 @@ class SecretServiceBackend(CredentialBackend):
         items = self._collection().search_items({"application": _ATTR_APP, "key": key})
         for item in items:
             sec = item.get_secret()
+            # Real D-Bus secretstorage hands back bytes while test wrappers pass str; handle both.
             if isinstance(sec, bytes):
                 return sec.decode("utf-8")
             return str(sec) if sec is not None else None

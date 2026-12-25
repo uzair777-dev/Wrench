@@ -272,7 +272,7 @@ class RepoLaunchpadTab(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        if not shiboken6.isValid(self):
+        if not shiboken6.isValid(self) or getattr(self, "_wrench_disposed", False):
             return
         if not Path(self.repo_path).exists():
             self.branch_pill.setText("Missing repository on disk")
@@ -331,7 +331,7 @@ class RepoLaunchpadTab(QWidget):
             self.action_cards["worktrees"].set_body("Worktrees unavailable")
 
     def apply_theme(self) -> None:
-        if not shiboken6.isValid(self):
+        if not shiboken6.isValid(self) or getattr(self, "_wrench_disposed", False):
             return
         # setStyleSheet fires PaletteChange synchronously on the children and loops straight back
         # into here until the stack f*cking dies. The flag is ugly, it's mine, and it's the only
@@ -360,6 +360,8 @@ class RepoLaunchpadTab(QWidget):
             self._applying_theme = False
 
     def _sync_enabled_state(self, key: str = "", value: Any = None, repo_path: Any = None) -> None:
+        if not shiboken6.isValid(self) or getattr(self, "_wrench_disposed", False):
+            return
         if key != "ui.repo_launchpad_tab.enabled":
             return
         self.setVisible(bool(value))

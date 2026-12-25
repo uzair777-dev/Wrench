@@ -17,7 +17,7 @@ from wrench.storage import db, repo_registry
 from wrench.storage.settings_registry import get_settings_registry
 from wrench.ui.main_window import MainWindow
 from wrench.ui.tabs.repo_launchpad_tab import RepoLaunchpadTab
-from wrench.ui.tabs.tab_bar import TabContainer
+from wrench.ui.tabs.tab_bar import TabContainer, is_widget_disposed
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -210,6 +210,40 @@ def test_restored_session_launchpad_is_real_widget_not_placeholder(
         assert "Launchpad" in win2.tab_container.tab_metadata(idx).label
     finally:
         win2.close()
+        conn.close()
+
+
+def test_disposed_tab_widgets_are_never_reused(
+    qapp: QApplication, tmp_path: Path, monkeypatch
+) -> None:
+    conn, _reg = _conn_and_registry()
+    repo = _init_repo(tmp_path / "dispose_repo")
+    repo_registry.add_repo(conn, str(repo.path), "dispose_repo")
+    win = MainWindow(conn=conn)
+    monkeypatch.setattr(win, "_schedule_health_pulse", lambda *a, **k: None)
+    try:
+        win.changes_tab.load_repos(select_path=str(repo.path), opened_repo=repo)
+        qapp.processEvents()
+        idx = None
+        for i in range(win.tab_container.count()):
+            meta = win.tab_container.tab_metadata(i)
+            if meta is not None and meta.tab_type == "launchpad":
+                idx = i
+                break
+        assert idx is not None
+        old_widget = win.tab_container.widget(idx)
+        session = win._find_workspace_session(str(repo.path))
+        assert session is not None
+        win.tab_container.remove_tab(idx)
+        assert is_widget_disposed(old_widget)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        new_widget = win._ensure_session_launchpad_tab(session)
+        assert new_widget is not None and new_widget is not old_widget
+        assert not is_widget_disposed(new_widget)
+        assert new_widget.repo_title_label.text() == "dispose_repo"
+    finally:
+        win.close()
         conn.close()
 
 

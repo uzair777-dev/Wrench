@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Core API Symbol Map (`dev/REPO_MAP_CORE.md`)
 
-> Generated from `src/wrench/` at git HEAD `79085a7` by
+> Generated from `src/wrench/` at git HEAD `92a7b34` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -1127,7 +1127,7 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L288)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L317)
 
-### `src/wrench/ui/main_window.py` (4383 lines)
+### `src/wrench/ui/main_window.py` (4382 lines)
 - `@dataclass class RepoWorkspaceSession` (L170)
   - **Fields:** `repo_path: str; display_name: str; repo_handle: RepoHandle; watcher: RepoWatcher | None = None; launchpad_tab: RepoLaunchpadTab | None = None; changes_tab: ChangesTab | None = None; history_tab: HistoryTab | None = None; worktree_panel: WorktreePanel | None = None; sync_status: Any = None; is_initial: bool = False`
 - `class MainWindow(_PreferencesMixin, _ConsoleMixin, _SessionMixin, _TabsMixin, _RepoContextMixin, QMainWindow)` (L341)

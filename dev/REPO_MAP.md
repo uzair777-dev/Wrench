@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Full Repository Symbol Map (`dev/REPO_MAP.md`)
 
-> Generated from `src/wrench/` at git HEAD `79085a7` by
+> Generated from `src/wrench/` at git HEAD `92a7b34` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -1440,7 +1440,7 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L288)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L317)
 
-### `src/wrench/ui/main_window.py` (4383 lines)
+### `src/wrench/ui/main_window.py` (4382 lines)
 - `@dataclass class RepoWorkspaceSession` (L170)
   - **Fields:** `repo_path: str; display_name: str; repo_handle: RepoHandle; watcher: RepoWatcher | None = None; launchpad_tab: RepoLaunchpadTab | None = None; changes_tab: ChangesTab | None = None; history_tab: HistoryTab | None = None; worktree_panel: WorktreePanel | None = None; sync_status: Any = None; is_initial: bool = False`
 - `class MainWindow(_PreferencesMixin, _ConsoleMixin, _SessionMixin, _TabsMixin, _RepoContextMixin, QMainWindow)` (L341)
@@ -1627,7 +1627,7 @@
   - `load_prs(self, bypass_cache: bool = False) -> None`
   - `set_active_repository(self, active_path: str) -> None`
 
-### `src/wrench/ui/tabs/repo_launchpad_tab.py` (370 lines)
+### `src/wrench/ui/tabs/repo_launchpad_tab.py` (372 lines)
 - `class RepoLaunchpadTab(QWidget)` (L86)
   - **Signals:** `open_changes_requested = Signal(str); open_history_requested = Signal(str); open_issues_requested = Signal(str); open_prs_requested = Signal(str); open_worktrees_requested = Signal(str); sync_requested = Signal(str); terminal_requested = Signal(str); file_manager_requested = Signal(str); link_forge_requested = Signal(str); assisted_setup_requested = Signal(str)`
   - `__init__(self, repo_handle: Any, *, conn: Any = None, settings_registry: Any = None, forge_provider: str = '', forge_label: str = '', parent: QWidget | None = None) -> None`
@@ -1635,10 +1635,12 @@
   - `refresh(self) -> None`
   - `apply_theme(self) -> None`
 
-### `src/wrench/ui/tabs/tab_bar.py` (1164 lines)
-- `@dataclass class TabMetadata` (L60)
+### `src/wrench/ui/tabs/tab_bar.py` (1186 lines)
+- `def is_widget_disposed(widget: QWidget | None) -> bool` (L59)
+- `def dispose_widget_later(widget: QWidget | None) -> None` (L73)
+- `@dataclass class TabMetadata` (L90)
   - **Fields:** `widget: QWidget; label: str; icon: QIcon | None; tab_type: str; repo_path: str; base_label: str = ''; repo_display_name: str = ''; entity_id: str | None = None; closable: bool = True; is_pinned: bool = False; factory: Callable[[], QWidget] | None = None; is_loaded: bool = True`
-- `class TabButton(QWidget)` (L75)
+- `class TabButton(QWidget)` (L105)
   - **Signals:** `clicked = Signal(); close_requested = Signal(); pin_toggled = Signal(); close_others_requested = Signal(); close_right_requested = Signal()`
   - `__init__(self, label: str, icon: QIcon | None = None, closable: bool = True, is_pinned: bool = False, parent: QWidget | None = None)`
   - `refresh_theme(self) -> None`
@@ -1647,20 +1649,20 @@
   - `set_pinned(self, pinned: bool) -> None`
   - `set_active(self, active: bool) -> None`
   - `set_orientation(self, orientation: Qt.Orientation) -> None`
-- `class TabStripWidget(QWidget)` (L334)
+- `class TabStripWidget(QWidget)` (L364)
   - `__init__(self, container: TabContainer, parent: QWidget | None = None)`
   - `dragEnterEvent(self, event) -> None`
   - `dragMoveEvent(self, event) -> None`
   - `dragLeaveEvent(self, event) -> None`
   - `dropEvent(self, event) -> None`
-- `class TabLifecycle` (L468)
+- `class TabLifecycle` (L498)
   - `tab_activated(self) -> None`
   - `tab_deactivated(self) -> None`
-- `class SafeStackedWidget(QStackedWidget)` (L480)
+- `class SafeStackedWidget(QStackedWidget)` (L510)
   - `addWidget(self, widget: QWidget) -> int`
   - `insertWidget(self, index: int, widget: QWidget) -> int`
   - `removeWidget(self, widget: QWidget) -> None`
-- `class TabContainer(QWidget)` (L517)
+- `class TabContainer(QWidget)` (L547)
   - **Signals:** `current_changed = Signal(int); tab_closed = Signal(int); tabs_mutated = Signal(); orientation_changed = Signal(Qt.Orientation); add_category_tab_requested = Signal(str); add_tab_for_repo_requested = Signal(str, str); open_another_repo_requested = Signal()`
   - `__init__(self, orientation: Qt.Orientation = Qt.Vertical, parent: QWidget | None = None)`
   - `move_tab(self, from_index: int, to_index: int) -> None`

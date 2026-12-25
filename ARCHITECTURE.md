@@ -1526,6 +1526,7 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 3. **Tab Labels**: `TabContainer.format_tab_label` applies `ui.tabs_show_repo_name_mode` (`always`, `multi_repo_only`/`when_multiple_repos_open`, `never`); `add_tab`, `update_tab_repo_labels`, and `set_repo_for_tab` keep `TabMetadata.base_label` and `repo_display_name` in sync without double-suffixing.
 4. **Context Synchronization**: `TabContainer.current_changed` → `_on_workspace_tab_activated` switches active session pointers (`_current_repo`, `_watcher`, `changes_tab`, `history_tab`, `worktree_panel`), updates `ContextHeaderBar` (showing `name (+N)` when other sessions are open), and updates the window title—without re-running `_on_repo_changed` or restarting watchers.
 5. **(+) Menu**: `_build_add_menu()` builds Launchpad/Changes/History/PR/Issues/Worktree actions for the active repo and, when multiple sessions are open, a per-repo submenu plus `Open Another Repository…`.
+6. **Restore & Disposal Safety**: `_restore_settings()` restores real `launchpad` tabs via `_restore_launchpad_for_repo()` (no placeholder). Disposal helpers `is_widget_disposed()` / `dispose_widget_later()` mark non-singleton/session widgets before async `deleteLater()`; `_ensure_session_*`, `close_repo_from_workspace`, `TabContainer.clear_tabs`/`ensure_loaded` and deferred widget timers all check the marker so restored or closed tabs are never blank.
 
 ### 4.25 Progress Telemetry & Detailed Flight Recorder (`VP-2.6c`, `FR-11.13`, `FR-11.14`)
 

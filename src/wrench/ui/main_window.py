@@ -115,7 +115,7 @@ from wrench.ui.snapshots_panel import SnapshotsPanel
 from wrench.ui.tabs.changes_tab import ChangesTab
 from wrench.ui.tabs.history_tab import HistoryTab
 from wrench.ui.tabs.repo_launchpad_tab import RepoLaunchpadTab
-from wrench.ui.tabs.tab_bar import TabContainer
+from wrench.ui.tabs.tab_bar import TabContainer, dispose_widget_later, is_widget_disposed
 from wrench.ui.theme import (
     apply_theme,
     get_repo_launchpad_tokens,
@@ -3855,11 +3855,7 @@ class MainWindow(
         # Never resurrect a disposed Launchpad. deleteLater hasn't fired yet, so shiboken still
         # swears it's valid while the tab is a walking corpse — recreate it or he gets a blank
         # page and thinks I broke his whole workspace again. I won't let that happen.
-        if (
-            session.launchpad_tab is not None
-            and shiboken6.isValid(session.launchpad_tab)
-            and not getattr(session.launchpad_tab, "_wrench_disposed", False)
-        ):
+        if not is_widget_disposed(session.launchpad_tab):
             return session.launchpad_tab
         forge_label = ""
         forge_provider = ""
@@ -3906,7 +3902,7 @@ class MainWindow(
         return tab
 
     def _ensure_session_changes_tab(self, session: RepoWorkspaceSession) -> ChangesTab:
-        if session.changes_tab is not None and shiboken6.isValid(session.changes_tab):
+        if not is_widget_disposed(session.changes_tab):
             return session.changes_tab
         tab = ChangesTab(self._conn, self)
         tab.open_repo_dialog_requested.connect(self._on_open_repo)
@@ -3926,7 +3922,7 @@ class MainWindow(
         self._ensure_session_changes_tab(session)
 
     def _ensure_session_history_tab(self, session: RepoWorkspaceSession) -> HistoryTab:
-        if session.history_tab is not None and shiboken6.isValid(session.history_tab):
+        if not is_widget_disposed(session.history_tab):
             return session.history_tab
         tab = HistoryTab(self, settings_registry=self._settings_registry)
         tab.detail_panel._conn = self._conn
@@ -3946,7 +3942,7 @@ class MainWindow(
         self._ensure_session_history_tab(session)
 
     def _ensure_session_worktree_panel(self, session: RepoWorkspaceSession) -> WorktreePanel:
-        if session.worktree_panel is not None and shiboken6.isValid(session.worktree_panel):
+        if not is_widget_disposed(session.worktree_panel):
             return session.worktree_panel
         panel = WorktreePanel(self._engine, self._settings_registry, self)
         panel.open_worktree_requested.connect(self._on_open_worktree_tab)
@@ -4080,12 +4076,15 @@ class MainWindow(
                 session.history_tab,
                 session.worktree_panel,
             ):
-                if widget is not None and shiboken6.isValid(widget):
-                    if hasattr(widget, "_disconnect_avatar_loader"):
-                        widget._disconnect_avatar_loader()
-                    widget.close()
-                    widget.setParent(None)
-                    widget.deleteLater()
+                if is_widget_disposed(widget):
+                    continue
+                if hasattr(widget, "_disconnect_avatar_loader"):
+                    widget._disconnect_avatar_loader()
+                dispose_widget_later(widget)
+            session.launchpad_tab = None
+            session.changes_tab = None
+            session.history_tab = None
+            session.worktree_panel = None
         self._repo_sessions.pop(session.repo_path, None)
         if was_active:
             if remaining:
@@ -4119,7 +4118,7 @@ class MainWindow(
         try:
             changes = self._ensure_session_changes_tab(session)
             history = self._ensure_session_history_tab(session)
-            worktrees = session.worktree_panel or self._ensure_session_worktree_panel(session)
+            worktrees = self._ensure_session_worktree_panel(session)
             self._active_session_path = session.repo_path
             self._current_repo = session.repo_handle
             self._watcher = session.watcher
@@ -4169,7 +4168,7 @@ class MainWindow(
         if _same_repo_path(session.repo_path, path):
             return
         target = self.open_repo_in_workspace(path, replace_current=False)
-        if session.changes_tab is not None and shiboken6.isValid(session.changes_tab):
+        if not is_widget_disposed(session.changes_tab):
             try:
                 session.changes_tab.set_repo(session.repo_handle)
             except Exception as exc:
@@ -4185,7 +4184,7 @@ class MainWindow(
                 self.history_tab.refresh()
             if hasattr(self, "snapshots_panel"):
                 self.snapshots_panel.refresh_if_visible()
-        elif session.launchpad_tab is not None and shiboken6.isValid(session.launchpad_tab):
+        elif not is_widget_disposed(session.launchpad_tab):
             session.launchpad_tab.refresh()
 
     def _on_launchpad_open_tab(self, session: RepoWorkspaceSession, tab_type: str) -> None:

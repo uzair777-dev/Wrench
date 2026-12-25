@@ -56,6 +56,36 @@ from wrench.ui.widgets.loading_overlay import TabLoadingOverlay
 logger = logging.getLogger(__name__)
 
 
+def is_widget_disposed(widget: QWidget | None) -> bool:
+    """True when a widget reference must not be reused.
+
+    ``deleteLater()`` is asynchronous, so ``shiboken6.isValid()`` alone keeps returning True
+    for a widget already scheduled for destruction. Every cache/session reference must check
+    the disposal marker too, or it will resurrect a widget that dies on the next event-loop spin.
+    """
+    return (
+        widget is None
+        or not shiboken6.isValid(widget)
+        or bool(getattr(widget, "_wrench_disposed", False))
+    )
+
+
+def dispose_widget_later(widget: QWidget | None) -> None:
+    """Detach, close and schedule deletion of a tab/session widget, marking it disposed now."""
+    if widget is None or not shiboken6.isValid(widget):
+        return
+    if getattr(widget, "_wrench_disposed", False):
+        return
+    # deleteLater is async, so stale references still look valid until the event loop runs.
+    # Mark it dead NOW before anything can recycle it into the stack as a walking corpse.
+    widget._wrench_disposed = True
+    if hasattr(widget, "_cleanup_resources"):
+        widget._cleanup_resources()
+    widget.close()
+    widget.setParent(None)
+    widget.deleteLater()
+
+
 @dataclass
 class TabMetadata:
     widget: QWidget
@@ -924,15 +954,7 @@ class TabContainer(QWidget):
         if widget is None or not shiboken6.isValid(widget):
             return
         if meta.tab_type not in _SINGLETON_TAB_TYPES or not meta.is_loaded:
-            if hasattr(widget, "_cleanup_resources"):
-                widget._cleanup_resources()
-            # deleteLater is async, so of course the stale session reference still looks valid
-            # and I re-added a widget that was already dead. Mark it disposed NOW, before the
-            # event loop eats it and I'm left staring at a blank tab like an idiot.
-            widget._wrench_disposed = True
-            widget.close()
-            widget.setParent(None)
-            widget.deleteLater()
+            dispose_widget_later(widget)
 
     def remove_tab(self, index: int) -> None:
         """Closes a tab by index. Pinned tabs cannot be removed."""
@@ -1055,7 +1077,7 @@ class TabContainer(QWidget):
         stack_index = self._stack.indexOf(old_placeholder)
         self._stack.removeWidget(old_placeholder)
         self._stack.insertWidget(stack_index, real_widget)
-        old_placeholder.deleteLater()
+        dispose_widget_later(old_placeholder)
 
         # Update metadata
         meta.widget = real_widget

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pygit2
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from wrench.core import engine
 from wrench.storage import db, repo_registry
@@ -165,6 +165,45 @@ def test_main_window_multi_repo_sessions_and_context_header(
         reg.set("ui.repo_launchpad_tab.enabled", True)
     finally:
         win.close()
+        conn.close()
+
+
+def test_restored_session_launchpad_is_real_widget_not_placeholder(
+    qapp: QApplication, tmp_path: Path, monkeypatch
+) -> None:
+    conn, _reg = _conn_and_registry()
+    repo = _init_repo(tmp_path / "restore_repo")
+    repo_registry.add_repo(conn, str(repo.path), "restore_repo")
+    win1 = MainWindow(conn=conn)
+    monkeypatch.setattr(win1, "_schedule_health_pulse", lambda *a, **k: None)
+    try:
+        win1.changes_tab.load_repos(select_path=str(repo.path), opened_repo=repo)
+        qapp.processEvents()
+        launchpad_tabs = [
+            win1.tab_container.tab_metadata(i).tab_type for i in range(win1.tab_container.count())
+        ]
+        assert "launchpad" in launchpad_tabs
+        win1._save_session_state()
+    finally:
+        win1.close()
+    win2 = MainWindow(conn=conn)
+    monkeypatch.setattr(win2, "_schedule_health_pulse", lambda *a, **k: None)
+    try:
+        qapp.processEvents()
+        idx = None
+        for i in range(win2.tab_container.count()):
+            meta = win2.tab_container.tab_metadata(i)
+            if meta is not None and meta.tab_type == "launchpad":
+                idx = i
+                break
+        assert idx is not None
+        widget = win2.tab_container.widget(idx)
+        assert isinstance(widget, RepoLaunchpadTab)
+        texts = [lbl.text() for lbl in widget.findChildren(QLabel)]
+        assert not any("coming soon" in text.lower() for text in texts)
+        assert "Launchpad" in win2.tab_container.tab_metadata(idx).label
+    finally:
+        win2.close()
         conn.close()
 
 

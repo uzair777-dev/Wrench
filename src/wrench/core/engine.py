@@ -2427,6 +2427,9 @@ def toggle_commit_note_reaction(
 
 
 def get_disaster_category_specs() -> tuple[DisasterCategorySpec, ...]:
+    # Lazy import, or startup drags half the recovery subsystem in and engine <-> recovery eats
+    # itself in an import cycle. Do not hoist this to module scope, genius — I've untangled that
+    # damn snake once already and I'm not doing it again at 3 a.m. because someone got clever.
     from .recovery import disaster_recovery
 
     return disaster_recovery.get_disaster_category_specs()

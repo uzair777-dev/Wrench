@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import (
@@ -126,6 +127,11 @@ class _SessionMixin:
                         label = item.get("label", "")
                         closable = item.get("closable", True)
                         is_pinned = item.get("is_pinned", False)
+                        tab_repo = (
+                            item.get("repo_path")
+                            or saved_repo_path
+                            or (str(self._current_repo.path) if self._current_repo else "")
+                        )
 
                         # "changes", "history", and "snapshots" are singleton
                         # widgets that already exist — always pass them directly
@@ -157,6 +163,19 @@ class _SessionMixin:
                                 is_pinned=is_pinned,
                                 activate=False,
                             )
+                        elif t_type == "launchpad":
+                            launchpad = self._restore_launchpad_for_repo(tab_repo)
+                            if launchpad is not None:
+                                self.tab_container.add_tab(
+                                    widget=launchpad,
+                                    label=self.tr("Launchpad"),
+                                    tab_type="launchpad",
+                                    repo_path=tab_repo,
+                                    repo_display_name=Path(tab_repo).name if tab_repo else "",
+                                    closable=closable,
+                                    is_pinned=is_pinned,
+                                    activate=False,
+                                )
 
                         elif t_type == "pr_list":
                             tab_repo = item.get("repo_path") or saved_repo_path or ""
@@ -465,6 +484,19 @@ class _SessionMixin:
         except Exception as e:
             logger.warning("Failed to save UI session settings: %s", e)
 
+    def _restore_launchpad_for_repo(self, repo_path: str) -> Any:
+        """Return a live RepoLaunchpadTab for a restored session tab, never a placeholder."""
+        if not repo_path:
+            return None
+        if not self._settings_registry.is_enabled("ui.repo_launchpad_tab.enabled"):
+            return None
+        session = self._find_workspace_session(repo_path)
+        if session is None:
+            # Saved state can point at a repo whose handle is not open yet (named sessions or
+            # a missing path). Skipping is better than planting "Launchpad coming soon" forever.
+            return None
+        return self._ensure_session_launchpad_tab(session)
+
     def _save_settings(self) -> None:
         """Public alias for persisting session settings."""
         self._save_session_state()
@@ -516,6 +548,19 @@ class _SessionMixin:
                         widget=self.snapshots_panel,
                         label=label or self.tr("Snapshots"),
                         tab_type="snapshots",
+                        closable=closable,
+                        is_pinned=is_pinned,
+                        activate=False,
+                    )
+            elif t_type == "launchpad":
+                launchpad = self._restore_launchpad_for_repo(tab_repo)
+                if launchpad is not None:
+                    self.tab_container.add_tab(
+                        widget=launchpad,
+                        label=self.tr("Launchpad"),
+                        tab_type="launchpad",
+                        repo_path=tab_repo,
+                        repo_display_name=Path(tab_repo).name if tab_repo else "",
                         closable=closable,
                         is_pinned=is_pinned,
                         activate=False,

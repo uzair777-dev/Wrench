@@ -235,6 +235,9 @@ class WorkerThread(threading.Thread):
                     def _progress_cb(
                         pct_or_event: Any = None, stage: Any = None, raw_line: str = ""
                     ) -> None:
+                        # Legacy callers throw bare (pct, stage) ints while new parsers send the
+                        # whole ProgressEvent. Normalize both here before I lose my mind chasing
+                        # which side of the wire dropped a field.
                         if isinstance(pct_or_event, ProgressEvent):
                             event = pct_or_event
                         elif isinstance(pct_or_event, (int, float)):

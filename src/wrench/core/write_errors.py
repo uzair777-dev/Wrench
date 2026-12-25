@@ -96,6 +96,8 @@ _COUNTABLE_RES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 _DOWNLOAD_PHASES: dict[str, tuple[int, int]] = {
+    # Git reports every transfer phase on its own 0..100% scale. Without these lo/hi weights his
+    # bar snaps from 100% back to 0% four damn times per clone and looks broken while it's flying.
     "Enumerating objects": (0, 10),
     "Counting objects": (0, 10),
     "Compressing objects": (10, 20),

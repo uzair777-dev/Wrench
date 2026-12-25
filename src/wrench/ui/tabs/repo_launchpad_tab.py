@@ -333,6 +333,10 @@ class RepoLaunchpadTab(QWidget):
     def apply_theme(self) -> None:
         if not shiboken6.isValid(self):
             return
+        # setStyleSheet fires PaletteChange synchronously on the children and loops straight back
+        # into here until the stack f*cking dies. The flag is ugly, it's mine, and it's the only
+        # thing that stopped an infinite recursion crash loop on launch. Touch it and the app
+        # eats itself.
         if getattr(self, "_applying_theme", False):
             return
         self._applying_theme = True

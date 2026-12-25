@@ -379,11 +379,12 @@ run `python3 scripts/generate_repo_map.py` to keep both symbol maps 100% synced.
 | `VP-0` | **Completed** | Do not redo. Universal `SettingsRegistry` & 13-category UI live. |
 | `VP-2` | **Completed** | Do not touch `core/rebase_sequencer.py`, `core/rebase_editor_helper.py`, `ui/dialogs/interactive_rebase_dialog.py`. |
 | `VP-2.5` | **Completed** | Do not break `ui/icons.py`, `ui/theme.py`, `ui/widgets/context_header_bar.py`, `ui/changes_view.py`, `ui/history_view.py`, or 3-col `history_tab.py`. |
+| `VP-2.6` | **Completed** | Do not redo `VP-2.6a`–`d`: `ui/widgets/repo_switcher_popover.py`, `ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py` repo badges, `core/detailed_telemetry.py`, `core/recovery/disaster_recovery.py`, `ui/recovery/disaster_recovery_dialog.py`, and their tests. |
 | `VP-3` | **Completed** | Do not break `core/worktrees.py`, `ui/widgets/worktree_panel.py`, `storage/session_storage.py`. |
 | `VP-16` | **Completed** | Do not touch `core/sparse_checkout.py`, `ui/dialogs/sparse_checkout_dialog.py`. |
 | `VP-18` | **Completed** | Do not break `core/signing_ops.py`, `credentials/signing_askpass.py`, or signature badges in `history_tab.py`. |
 | `VP-4`, `VP-7`, `VP-11`, `VP-12`, `VP-14`, `VP-21`, `VP-22` | **Partially Built in v1** | Read that phase's `Step 0b`. REUSE existing code; never create parallel duplicates. |
-| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-2.6a`** (Rich `RepoSwitcherPopover` w/ Live Missing-Repo Recovery, Adjustable Terminal/Activity Console Splitter & Clean-State `select_all_cb` Hide Guard) -> **`VP-2.6b`** (Multi-Repo Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Labels & Dedicated `RepoLaunchpadTab`) -> **`VP-2.6c`** (Real Phase-Weighted Progress Bar with Expandable Live Log Dropdown & `wrench-debug --detailed` Full-System Flight Recorder) -> **`VP-2.6d`** (`"Help, I Messed Up Bad..."` 10-Disaster Forensic Scanner & Out-of-Standard Clean-Slate Re-Clone & File Transplant Engine) -> **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
+| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
 | **v2.0 Remaining Polish** | **Second Wave** | `VP-4`, `VP-12`, `VP-21`, `VP-19`, `VP-17`, `VP-5`, `VP-13`, `VP-14`, `VP-15`, `VP-24`. |
 | **Post-v2.0 (`v2.5+` Ecosystem)** | **Deferred Until After v2.0 Launch** | `VP-9` (SourceForge & Custom Domains), `VP-25` (5-Stage Multi-Mirror DAG), `VP-26` (6 Extended Forges). |
 
@@ -1005,6 +1006,8 @@ class RebaseTodoEntry:
 
 ### Sub-Phase `VP-2.6b` — Multi-Repository Concurrent Workspace, `(repo-name)` Circular-Bracket Tab Badges & Dedicated Per-Repo Launchpad Tab (`FR-1.20`)
 
+**Status:** Completed (`ui/tabs/repo_launchpad_tab.py`, `ui/tabs/tab_bar.py`, `ui/widgets/context_header_bar.py`, `ui/main_window.py`, `ui/main_window_tabs.py`, `ui/main_window_repo_context.py`, `ui/main_window_session.py`, `ui/tabs/changes_tab.py`, `storage/settings_defaults.py`, `tests/ui/test_multi_repo_workspace_ui.py`).
+
 #### Step 4 — Circular Brackets `(repo-name)` on Every Workspace Tab (`src/wrench/ui/tabs/tab_bar.py`)
 
 1. **Requirement:** Every tab in `TabContainer` (`Launchpad`, `Changes`, `History`, `Issues`, `Issue #N`, `Pull Requests`, `PR #N`, `Worktrees`, `💬 Commit <sha>`) must display its owning repository's display name in circular brackets beside the tab title: e.g., `Changes (wrench)`, `History (wrench)`, `Issues (astryx)`, `Issue #14055 (astryx)`, `Pull Requests (astryx)`, `Worktrees (astryx)`, `Launchpad (wrench)`.
@@ -1109,6 +1112,8 @@ class RebaseTodoEntry:
 ---
 
 ### Sub-Phase `VP-2.6c` — Real Multi-Phase Git Progress Telemetry Bar (with Expandable Detailed Log Dropdown) & `wrench-debug --detailed` Full-System Flight Recorder (`FR-11.13`, `FR-11.14`)
+
+**Status:** Completed (`core/models.py`, `core/write_errors.py`, `core/write_ops.py`, `core/workers.py`, `core/detailed_telemetry.py`, `ui/recovery/busy_dialog.py`, `app.py`, `bin/wrench-debug`, `storage/db.py`, `storage/settings_registry.py`, `forge/capability.py`, `watcher/inotify_watcher.py`, `tests/unit/test_progress_and_detailed_debug.py`).
 
 #### Step 0b (`VP-2.6c`): Verified Repo Reality (read BEFORE Step 7)
 
@@ -1235,6 +1240,8 @@ class RebaseTodoEntry:
 ---
 
 ### Sub-Phase `VP-2.6d` — `"Help, I Messed Up Bad..."` Catastrophic Git Disaster Recovery & "Out-of-Standard" Clean-Slate Re-Clone Transplant Engine (`FR-11.15`, `ui-planning.md §6.30.7`)
+
+**Status:** Completed (`core/models.py`, `core/recovery/disaster_recovery.py`, `core/engine.py`, `ui/recovery/disaster_recovery_dialog.py`, `ui/recovery/recovery_dialog.py`, `ui/tabs/changes_tab.py`, `ui/tabs/changes_tab_commit.py`, `ui/main_window.py`, `ui/icons.py`, `ui/theme.py`, `storage/settings_defaults.py`, `tests/unit/test_disaster_recovery.py`, `tests/ui/test_disaster_recovery_dialog.py`).
 
 #### Step 0b (`VP-2.6d`): Verified Repo Reality (read BEFORE Step 9)
 
@@ -1615,12 +1622,12 @@ class RebaseTodoEntry:
 
 ### Acceptance Check
 
-- [ ] Clicking `Current repository` in `ContextHeaderBar` opens the Catppuccin-styled `RepoSwitcherPopover` with instant search, branch/path subtitles, `[+ Tab]` multi-repo open button, and a `MISSING / MOVED REPOSITORIES` section with `[Locate…]` and `[Remove]` buttons whenever a repo folder is deleted or moved on disk.
-- [ ] Dragging the top border / splitter handle of `GitTerminalDrawer` (`Ctrl+``) or `ActivityLogBar` smoothly resizes the console height and persists it across restarts.
-- [ ] In `ChangesTab`, when `0 changed files` are present, the `SelectAllCheckBox` is completely hidden.
-- [ ] Multiple repositories can be opened simultaneously, every tab displays `(repo-name)` in circular brackets (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), each repository has its own `Launchpad (<repo>)` tab, and clicking any tab automatically switches `ContextHeaderBar` (Repo, Branch, Sync status) to that tab's repository.
-- [ ] `BusyOperationDialog` displays real phase-weighted `0..100%` progress (`ProgressEvent`) with live object counters (`1,420 / 2,119`), transfer rate (`12.15 MiB/s`), elapsed time, and an expandable `[▾ View Detailed Logs]` dropdown streaming every live `git` stderr/stdout line.
-- [ ] Running `./bin/wrench-debug --detailed` activates `install_detailed_telemetry()` and outputs microsecond-timestamped `[WORKER:SCHEDULED/STARTED/PROGRESS/COMPLETED/FAILED]`, `[GIT-CLI:SPAWN/STDERR_LINE/EXIT/EXCEPTION]`, `[PYGIT2:START/FINISH]`, `[SQLITE:EXEC]`, `[FORGE-HTTP:REQUEST/RESPONSE]`, `[WATCHER:FS_EVENT]`, `[SETTINGS:CHANGED/GATE_DISABLED]`, and full stack traces for every caught or uncaught exception.
+- [x] Clicking `Current repository` in `ContextHeaderBar` opens the Catppuccin-styled `RepoSwitcherPopover` with instant search, branch/path subtitles, `[+ Tab]` multi-repo open button, and a `MISSING / MOVED REPOSITORIES` section with `[Locate…]` and `[Remove]` buttons whenever a repo folder is deleted or moved on disk.
+- [x] Dragging the top border / splitter handle of `GitTerminalDrawer` (`Ctrl+``) or `ActivityLogBar` smoothly resizes the console height and persists it across restarts.
+- [x] In `ChangesTab`, when `0 changed files` are present, the `SelectAllCheckBox` is completely hidden.
+- [x] Multiple repositories can be opened simultaneously, every tab displays `(repo-name)` in circular brackets (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), each repository has its own `Launchpad (<repo>)` tab, and clicking any tab automatically switches `ContextHeaderBar` (Repo, Branch, Sync status) to that tab's repository.
+- [x] `BusyOperationDialog` displays real phase-weighted `0..100%` progress (`ProgressEvent`) with live object counters (`1,420 / 2,119`), transfer rate (`12.15 MiB/s`), elapsed time, and an expandable `[▾ View Detailed Logs]` dropdown streaming every live `git` stderr/stdout line.
+- [x] Running `./bin/wrench-debug --detailed` activates `install_detailed_telemetry()` and outputs microsecond-timestamped `[WORKER:SCHEDULED/STARTED/PROGRESS/COMPLETED/FAILED]`, `[GIT-CLI:SPAWN/STDERR_LINE/EXIT/EXCEPTION]`, `[PYGIT2:START/FINISH]`, `[SQLITE:EXEC]`, `[FORGE-HTTP:REQUEST/RESPONSE]`, `[WATCHER:FS_EVENT]`, `[SETTINGS:CHANGED/GATE_DISABLED]`, and full stack traces for every caught or uncaught exception.
 - [ ] Clicking `Help -> Help, I Messed Up Bad…` (`Ctrl+Shift+H`) opens the Report-Page-Style 6-Category `DisasterRecoveryDialog` with the composed "Mommy" persona (minimal/zero emoji clutter, vector SVG category icons), auto-detects any single or $N$-way compound combination across all 30 catastrophic Git states, displays the live remote commit state (`inspect_remote_rescue_state`), and executes either the 1-click surgical/compound playbook (`[Yes Mommy, Fix All N Messes in Safe Order]`) or the 4-stage `"Out-of-Standard"` Clean-Slate Re-Clone & Working-Tree File Transplant.
 
 ---
@@ -3471,10 +3478,10 @@ class TangledAdapter:
 - [x] **VP-2.6.1 (`VP-2.6a`):** Hide and disable `ChangesTab.select_all_cb` whenever `total_files == 0` or no repository is open (`FR-11.12`).  
 - [x] **VP-2.6.2 (`VP-2.6a`):** Make `GitTerminalDrawer` and `ActivityLogBar.scrollback` drag-resizable via `QSplitter` (`workspace_console_splitter`), top `_DrawerResizeGrip`, and `[⤢ Maximize / ⤡ Restore]` button, persisting heights in `ui.terminal_drawer_height_px` and `ui.activity_log_height_px` (`FR-11.12`).  
 - [x] **VP-2.6.3 (`VP-2.6a`):** Build Catppuccin `RepoSwitcherPopover` (`ui/widgets/repo_switcher_popover.py`) with instant filter, path/branch subtitles, proactive `repo_registry.sync_missing_flags` validation, live parent-directory missing-repo detection, and inline `[Locate…]` / `[Remove]` actions instead of silent skipping (`FR-1.19`).  
-- [ ] **VP-2.6.4 (`VP-2.6b`):** Implement Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), circular-bracket `(repo-name)` badges on every workspace tab (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), and dedicated per-repo GitKraken-style `RepoLaunchpadTab` (`ui/tabs/repo_launchpad_tab.py`, `FR-1.20`).  
-- [ ] **VP-2.6.5 (`VP-2.6c`):** Implement `ProgressEvent` dataclass, phase-weighted `parse_git_progress_event` in `write_ops.py`, full `ProgressEvent` forwarding in `ui/workers.py`, and upgrade `BusyOperationDialog` (`ui/recovery/busy_dialog.py`) with real object/byte/rate telemetry and a collapsible `[▾ View Detailed Logs]` live stream dropdown (`FR-11.13`).  
-- [ ] **VP-2.6.6 (`VP-2.6c`):** Build `src/wrench/core/detailed_telemetry.py` and wire `--detailed` (`wrench-debug --detailed`) in `src/wrench/app.py` to trace every scheduled/started/completed/failed worker, Git CLI subprocess, `pygit2` read op, SQLite query, Forge HTTP call, watcher event, settings short-circuit, and caught/uncaught exception traceback (`FR-11.14`).  
-- [ ] **VP-2.6.7 (`VP-2.6d`):** Build `src/wrench/core/recovery/disaster_recovery.py` and the 6-Category Report-Page-Style `src/wrench/ui/recovery/disaster_recovery_dialog.py` (`Help -> 🚨 Help, I Messed Up Bad…`, `Ctrl+Shift+H`), implementing all 30 real-world disaster playbooks and the 4-stage `"Out-of-Standard"` Clean-Slate Re-Clone & Working-Tree File Transplant engine (`FR-11.15`).  
+- [x] **VP-2.6.4 (`VP-2.6b`):** Implement Multi-Repository Concurrent Workspace (`RepoWorkspaceSession` manager in `MainWindow`), circular-bracket `(repo-name)` badges on every workspace tab (`Changes (wrench)`, `History (astryx)`, `Issue #14055 (astryx)`), and dedicated per-repo GitKraken-style `RepoLaunchpadTab` (`ui/tabs/repo_launchpad_tab.py`, `FR-1.20`).  
+- [x] **VP-2.6.5 (`VP-2.6c`):** Implement `ProgressEvent` dataclass, phase-weighted `parse_git_progress_event` in `write_ops.py`, full `ProgressEvent` forwarding in `ui/workers.py`, and upgrade `BusyOperationDialog` (`ui/recovery/busy_dialog.py`) with real object/byte/rate telemetry and a collapsible `[▾ View Detailed Logs]` live stream dropdown (`FR-11.13`).  
+- [x] **VP-2.6.6 (`VP-2.6c`):** Build `src/wrench/core/detailed_telemetry.py` and wire `--detailed` (`wrench-debug --detailed`) in `src/wrench/app.py` to trace every scheduled/started/completed/failed worker, Git CLI subprocess, `pygit2` read op, SQLite query, Forge HTTP call, watcher event, settings short-circuit, and caught/uncaught exception traceback (`FR-11.14`).  
+- [x] **VP-2.6.7 (`VP-2.6d`):** Build `src/wrench/core/recovery/disaster_recovery.py` and the 6-Category Report-Page-Style `src/wrench/ui/recovery/disaster_recovery_dialog.py` (`Help -> 🚨 Help, I Messed Up Bad…`, `Ctrl+Shift+H`), implementing all 30 real-world disaster playbooks and the 4-stage `"Out-of-Standard"` Clean-Slate Re-Clone & Working-Tree File Transplant engine (`FR-11.15`).  
 - [x] **VP-3.1:** Register `VP-3` settings and implement `worktrees.py`, path templates, cross-worktree cherry-pick, and Bare-Repo Worktree Hub mode.  
 - [x] **VP-3.2:** Build `worktree_panel.py`, full-path hover tooltips, and named workspace sessions in `wrench.db`.  
 - [ ] **VP-4.1:** Register `VP-4` settings and implement `submodules.py` (`list`, `init`, `sync`, `add`).  

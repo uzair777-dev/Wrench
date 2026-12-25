@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Core API Symbol Map (`dev/REPO_MAP_CORE.md`)
 
-> Generated from `src/wrench/` at git HEAD `989d09d` by
+> Generated from `src/wrench/` at git HEAD `094e0b6` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -14,10 +14,10 @@
 - **Custom Actions & Shortcuts:** `shortcuts.vim_mode_enabled` (`False`), `custom_actions.enabled` (`True`)
 - **Diff & Merge:** `diff.context_lines` (`3`), `diff.ignore_whitespace_mode` (`'none'`), `merge.default_strategy` (`'merge'`), `merge.builtin_3way_tool.enabled` (`True`)
 - **Forges & CI:** `forge.enabled` (`True`), `forge.github.enabled` (`True`), `forge.gitlab.enabled` (`True`), `forge.forgejo.enabled` (`True`), `forge.bitbucket.enabled` (`True`), `forge.ci_badges.enabled` (`True`), `forge.poll_interval_seconds` (`120`), `forge.allow_third_party_entrypoint_plugins` (`True`), `forge.conversation_threads_enabled` (`True`), `forge.commit_conversations_enabled` (`True`), `forge.review_comments_enabled` (`True`), `forge.reactions_enabled` (`True`), `forge.comment_edit_delete_enabled` (`True`), `forge.mention_autocomplete_enabled` (`True`), `forge.commit_mention_autocomplete` (`True`), `forge.cross_reference_links_enabled` (`True`), `forge.pr_inline_comments.enabled` (`True`), `forge.ci_log_streaming.enabled` (`True`)
-- **General & UI:** `ui.theme_mode` (`'system'`), `ui.font_size_pt` (`10`), `ui.confirm_destructive_actions` (`True`), `ui.avatars_gravatar` (`False`), `ui.session_state` (`True`), `ui.humor_lines` (`True`), `ui.activity_dock.max_lines` (`500`), `ui.show_cli_preview_in_dialogs` (`True`), `workspace.restore_session_on_startup` (`True`), `ui.settings_view_mode` (`'normal'`), `repo.recent_max_count` (`20`), `repo.auto_discovery.enabled` (`True`), `help.tooltip_mode` (`'beginner_rich'`), `help.tooltip_delay_ms` (`500`), `workspace.named_sessions.enabled` (`True`), `ui.history_three_column_layout` (`True`), `ui.show_context_header_bar` (`True`), `ui.show_empty_state_launchpad` (`True`), `ui.terminal_drawer_height_px` (`168`), `ui.activity_log_height_px` (`160`), `ui.undo_toast.enabled` (`True`), `ui.undo_toast.duration_ms` (`8000`), `ui.tabs_show_repo_name_mode` (`'always'`), `ui.multi_repo_workspace.enabled` (`True`)
+- **General & UI:** `ui.theme_mode` (`'system'`), `ui.font_size_pt` (`10`), `ui.confirm_destructive_actions` (`True`), `ui.avatars_gravatar` (`False`), `ui.session_state` (`True`), `ui.humor_lines` (`True`), `ui.activity_dock.max_lines` (`500`), `ui.show_cli_preview_in_dialogs` (`True`), `workspace.restore_session_on_startup` (`True`), `ui.settings_view_mode` (`'normal'`), `repo.recent_max_count` (`20`), `repo.auto_discovery.enabled` (`True`), `help.tooltip_mode` (`'beginner_rich'`), `help.tooltip_delay_ms` (`500`), `workspace.named_sessions.enabled` (`True`), `ui.history_three_column_layout` (`True`), `ui.show_context_header_bar` (`True`), `ui.show_empty_state_launchpad` (`True`), `ui.terminal_drawer_height_px` (`168`), `ui.activity_log_height_px` (`160`), `ui.undo_toast.enabled` (`True`), `ui.undo_toast.duration_ms` (`8000`), `ui.tabs_show_repo_name_mode` (`'always'`), `ui.multi_repo_workspace.enabled` (`True`), `ui.repo_launchpad_tab.enabled` (`True`), `ui.progress_dialog_auto_expand_logs_on_error` (`True`)
 - **Hooks & Signing:** `hooks.enabled` (`True`), `signing.enabled` (`False`), `signing.format` (`'auto'`), `signing.key_id_or_path` (`''`), `signing.sign_commits_by_default` (`True`), `signing.sign_tags_by_default` (`True`), `signing.gui_askpass_fallback.enabled` (`True`), `signing.verify_badges_in_graph.enabled` (`True`)
 - **Remotes & LFS:** `remote.auto_fetch.enabled` (`True`), `remote.auto_fetch.interval_seconds` (`180`), `remote.pull_default_mode` (`'ff-only'`), `remote.force_push_mode` (`'force-with-lease'`), `remote.prune_on_fetch` (`True`), `lfs.enabled` (`True`), `clone.default_filter_mode` (`'none'`)
-- **Safety & Backups:** `safety.commit_partially_staged_mode` (`'prompt'`), `safety.auto_stage_hook_modifications` (`True`), `safety.precommit_tool_search_paths` (`True`), `safety.pre_op_snapshot.enabled` (`True`), `safety.scheduled_backups.enabled` (`False`), `safety.op_log_undo_enabled` (`True`), `stash.ui.enabled` (`True`), `stash.confirm_before_drop` (`True`), `desktop.system_tray.enabled` (`True`), `safety.op_log_restore_fidelity` (`'ref_only'`), `reflog.inspector_ui.enabled` (`True`), `reflog.max_entries` (`250`)
+- **Safety & Backups:** `safety.commit_partially_staged_mode` (`'prompt'`), `safety.auto_stage_hook_modifications` (`True`), `safety.precommit_tool_search_paths` (`True`), `safety.pre_op_snapshot.enabled` (`True`), `safety.scheduled_backups.enabled` (`False`), `safety.op_log_undo_enabled` (`True`), `stash.ui.enabled` (`True`), `stash.confirm_before_drop` (`True`), `desktop.system_tray.enabled` (`True`), `safety.op_log_restore_fidelity` (`'ref_only'`), `reflog.inspector_ui.enabled` (`True`), `reflog.max_entries` (`250`), `recovery.keep_out_of_standard_backup_archive` (`True`), `recovery.mommy_scolding_persona.enabled` (`True`), `recovery.live_background_health_pulse.enabled` (`True`)
 - **Staging & Commits:** `staging.line_staging.enabled` (`True`), `commit.subject_max_length_guide` (`50`), `commit.body_wrap_column` (`72`), `commit.auto_stage_all_if_empty` (`False`), `commit.undo_button.enabled` (`True`)
 - **Watcher & Performance:** `watcher.inotify.enabled` (`True`), `watcher.debounce_ms` (`300`), `watcher.refresh_on_window_focus` (`True`), `watcher.lock_recovery_prompt.enabled` (`True`), `performance.worker_thread_count` (`4`), `performance.max_diff_file_size_kb` (`2048`), `watcher.monorepo_adaptive_fallback.enabled` (`True`), `performance.graph_page_size` (`500`), `maintenance.auto_commit_graph.enabled` (`True`), `performance.async_diff_loading.enabled` (`True`), `performance.diff_switch_coalesce_ms` (`35`), `performance.ref_metadata_cache.enabled` (`True`), `performance.activity_log_batch_flush.enabled` (`True`)
 - **Worktrees & Submodules:** `worktrees.enabled` (`True`), `worktrees.bare_hub.enabled` (`True`), `worktrees.path_template` (`'../{repo_name}-{branch_slug}'`), `worktrees.cross_cherry_pick.enabled` (`True`), `submodules.enabled` (`True`), `submodules.auto_init` (`True`), `monorepo.sparse_checkout_ui.enabled` (`True`)
@@ -26,134 +26,146 @@
 
 ## 2. Public Modules, Dataclasses, Signals & Signatures
 
-### `src/wrench/core/backup.py` (21 lines)
+### `src/wrench/core/backup.py` (23 lines)
 - `def create_backup(repo_path: Path, output_path: Path) -> None` (L10)
-- `def restore_backup(bundle_path: Path, dest_path: Path) -> None` (L16)
+- `def restore_backup(bundle_path: Path, dest_path: Path) -> None` (L18)
 
-### `src/wrench/core/bundles.py` (92 lines)
+### `src/wrench/core/bundles.py` (93 lines)
 - `def create_bundle(repo, output_path: Path | str, revs: list[str] | None = None) -> Path` (L12)
 - `def verify_bundle(bundle_path: Path | str, repo = None) -> bool` (L29)
 - `def unbundle(repo, bundle_path: Path | str) -> list[str]` (L40)
 - `def get_bundle_info(bundle_path: Path | str, repo = None) -> BundleInfo` (L55)
 
-### `src/wrench/core/crash_handler.py` (139 lines)
+### `src/wrench/core/crash_handler.py` (145 lines)
 - `def set_active_window(window: Any) -> None` (L22)
 - `def save_emergency_session(error: Exception | str, tb_str: str, repo_path: str | None = None) -> Path` (L28)
-- `def install_crash_handler(window: Any = None) -> None` (L131)
+- `def install_crash_handler(window: Any = None) -> None` (L137)
+
+### `src/wrench/core/detailed_telemetry.py` (306 lines)
+- `def is_detailed_telemetry_active() -> bool` (L40)
+- `class DetailedDiagnosticFormatter(logging.Formatter)` (L57)
+  - `format(self, record: logging.LogRecord) -> str`
+- `def emit_telemetry(subsystem: str, event: str, message: str, **fields: Any) -> None` (L96)
+- `def install_detailed_excepthooks() -> None` (L169)
+- `def install_pygit2_traces() -> None` (L184)
+- `def install_detailed_telemetry(trace_file: str | None = None, *, install_hooks: bool = True) -> None` (L250)
+- `def shutdown_detailed_telemetry() -> None` (L275)
+- `def env_flag(name: str, default: bool = False) -> bool` (L298)
+- `def elapsed_ms(start: float) -> float` (L305)
 
 ### `src/wrench/core/discovery.py` (73 lines)
 - `def discover_repos(root: Path | str, *, max_depth: int = 3, cancel_event: threading.Event | None = None, on_progress: Callable[[int], None] | None = None) -> list[Path]` (L20)
 
-### `src/wrench/core/engine.py` (2333 lines)
-- `@dataclass class FileChange` (L59)
+### `src/wrench/core/engine.py` (2512 lines)
+- `@dataclass class FileChange` (L65)
   - **Fields:** `path: str; change_type: str; old_path: str | None = None; is_partially_staged: bool = False`
   - `status_code(self) -> str`
-- `@dataclass class FileStatusInfo` (L72)
+- `@dataclass class FileStatusInfo` (L78)
   - **Fields:** `path: str; staged_code: str; unstaged_code: str; is_partially_staged: bool; is_untracked: bool = False; staged_hunks_count: int = 0; unstaged_hunks_count: int = 0`
   - `composite_badge(self) -> str`
-- `@dataclass class RepoStatus` (L92)
+- `@dataclass class RepoStatus` (L98)
   - **Fields:** `staged: list[FileChange]; unstaged: list[FileChange]; untracked: list[str]; current_branch: str | None; is_detached: bool; ahead: int; behind: int; has_conflicts: bool; detached_head_sha: str | None = None; head_sha: str | None = None; merge_in_progress: bool = False; rebase_in_progress: bool = False; partially_staged: list[FileChange] = field(default_factory=list); is_bare: bool = False; is_bare_hub: bool = False`
   - `branch_name(self) -> str | None`
   - `is_detached_head(self) -> bool`
   - `partially_staged_paths(self) -> set[str]`
-- `@dataclass class FileStat` (L123)
+- `@dataclass class FileStat` (L129)
   - **Fields:** `path: str; change_type: str; additions: int; deletions: int`
-- `@dataclass class RefLabel` (L133)
+- `@dataclass class RefLabel` (L139)
   - **Fields:** `name: str; kind: str`
-- `@dataclass class Commit` (L141)
+- `@dataclass class Commit` (L147)
   - **Fields:** `sha: str; message: str; author_name: str; author_email: str; author_date: str; parent_shas: list[str]; refs: list[RefName] = field(default_factory=list)`
   - `author(self) -> str`
   - `hex(self) -> str`
-- `@dataclass class BlameLine` (L160)
+- `@dataclass class BlameLine` (L166)
   - **Fields:** `line_no: int; commit_sha: str; author: str; line_content: str`
-- `@dataclass class DiffLine` (L168)
+- `@dataclass class DiffLine` (L174)
   - **Fields:** `content: str; origin: str; old_lineno: int | None; new_lineno: int | None`
-- `@dataclass class Hunk` (L176)
+- `@dataclass class Hunk` (L182)
   - **Fields:** `id: str; old_start: int; old_count: int; new_start: int; new_count: int; lines: list[DiffLine]`
-- `@dataclass class Diff` (L186)
+- `@dataclass class Diff` (L192)
   - **Fields:** `path: str; is_binary: bool; hunks: list[Hunk]; is_truncated: bool = False; total_lines: int = 0; truncated_reason: str | None = None`
-- `@dataclass class MergeResult` (L196)
+- `@dataclass class MergeResult` (L202)
   - **Fields:** `status: str; commit_sha: str | None = None; conflicted_files: list[str] = field(default_factory=list)`
-- `@dataclass class RebaseResult` (L203)
+- `@dataclass class RebaseResult` (L209)
   - **Fields:** `status: str; conflicted_files: list[str] = field(default_factory=list)`
-- `@dataclass class Remote` (L209)
+- `@dataclass class Remote` (L215)
   - **Fields:** `name: str; url: str`
-- `@dataclass class ReflogEntry` (L215)
+- `@dataclass class ReflogEntry` (L221)
   - **Fields:** `sha: str; message: str; timestamp: str`
-- `@dataclass class Submodule` (L222)
+- `@dataclass class Submodule` (L228)
   - **Fields:** `path: str; url: str; initialized: bool`
-- `@dataclass class SubmoduleStatus` (L229)
+- `@dataclass class SubmoduleStatus` (L235)
   - **Fields:** `path: str; current_commit: str; is_dirty: bool`
-- `@dataclass class LogFilter` (L236)
+- `@dataclass class LogFilter` (L242)
   - **Fields:** `author: str | None = None; message_substring: str | None = None; date_from: str | None = None; date_to: str | None = None; path: str | None = None`
-- `@dataclass class CloneResult` (L245)
+- `@dataclass class CloneResult` (L251)
   - **Fields:** `path: Path`
-- `@dataclass class RemoteInfo` (L252)
+- `@dataclass class RemoteInfo` (L258)
   - **Fields:** `name: str; url: str; last_fetch_at: str | None = None; is_reachable: bool | None = None`
   - `fetch_url(self) -> str`
-- `class RepoHandle` (L265)
+- `class RepoHandle` (L271)
   - `__init__(self, pygit2_repo: pygit2.Repository | str | Path, path: Path | str | None = None)`
   - `reload(self) -> None`
-- `def init_repo(path: Path | str) -> RepoHandle` (L349)
-- `def clone_repo(url: str, dest: Path | str, *, progress_cb = None, cancel_event = None, branch: str | None = None, recursive: bool = False, filter_spec: str | None = None, sparse: bool = False) -> CloneResult` (L355)
-- `def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHandle` (L382)
-- `def get_status(repo: RepoHandle) -> RepoStatus` (L425)
-- `def get_diff(repo: RepoHandle, path: str, *, staged: bool, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L429)
-- `def get_log(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 100, offset: int = 0, all_refs: bool = False) -> list[Commit]` (L446)
-- `def get_log_page(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 500, cursor_sha: str | None = None, all_refs: bool = False) -> LogPage` (L457)
-- `def iter_commits(repo: RepoHandle, *, all_refs: bool = False)` (L474)
-- `def get_commit_diff(repo: RepoHandle, sha: str, path: str | None = None, *, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L478)
-- `def get_commit_file_stats(repo: RepoHandle, sha: str) -> list[FileStat]` (L495)
-- `def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]` (L499)
-- `def get_repo_refs_signature(repo: RepoHandle) -> tuple[str, bool, bool, str, str, str] | None` (L503)
-- `def blame(repo: RepoHandle, path: str) -> list[BlameLine]` (L509)
-- `def stage_file(repo: RepoHandle, path: str) -> None` (L513)
-- `def unstage_file(repo: RepoHandle, path: str) -> None` (L542)
-- `def stage_hunk(repo: RepoHandle, path: str, hunk_id: str) -> None` (L567)
-- `def stage_lines(repo: RepoHandle, path: str, line_numbers: list[int]) -> None` (L586)
-- `def commit(repo: RepoHandle, message: str, *, amend: bool = False, conn: sqlite3.Connection | None = None) -> str` (L670)
-- `def list_branches(repo: RepoHandle, *, local: bool | None = None, remote: bool | None = None, include_remote: bool = False) -> list[str]` (L721)
-- `def create_branch(repo: RepoHandle, name: str, *, from_ref: str = 'HEAD') -> None` (L754)
-- `def switch_branch(repo: RepoHandle, name: str) -> None` (L758)
-- `def delete_branch(repo: RepoHandle, name: str, *, force: bool = False) -> None` (L763)
-- `def rename_branch(repo: RepoHandle, old: str, new: str) -> None` (L770)
-- `def discard_file(repo: RepoHandle, path: str) -> None` (L774)
-- `def stash_create(repo: RepoHandle, message: str | None = None) -> str` (L780)
-- `def stash_pop(repo: RepoHandle, stash_id: str | int = 0) -> None` (L786)
-- `def stash_apply(repo: RepoHandle, stash_id: str) -> None` (L791)
-- `def stash_drop(repo: RepoHandle, stash_id: str) -> None` (L796)
-- `def check_identity(repo_or_path: RepoHandle | Path | str) -> tuple[str, str]` (L800)
-- `def set_identity(repo_or_path: RepoHandle | Path | str, name: str, email: str) -> None` (L805)
-- `def get_reflog(repo: RepoHandle) -> list[ReflogEntry]` (L810)
-- `def restore_to_ref(repo: RepoHandle, sha: str) -> None` (L814)
-- `def push(repo: RepoHandle, remote: str, branch: str, *, force: bool = False, extra_config: dict[str, str] | None = None, timeout: float = 1800.0, progress_cb = None, cancel_event = None) -> None` (L818)
-- `def push_incremental_batches(repo: RepoHandle, remote: str, branch: str, *, chunk_size: int = 20, force: bool = False, extra_config: dict[str, str] | None = None, progress_cb = None, cancel_event = None) -> None` (L841)
-- `def pull(repo: RepoHandle, remote: str, branch: str, *, progress_cb = None, cancel_event = None) -> None` (L864)
-- `def mark_remote_fetch_inflight(repo_path: Path | str, remote_name: str) -> None` (L893)
-- `def fetch(repo: RepoHandle, remote: str, *, db_conn = None, progress_cb = None, cancel_event = None) -> None` (L939)
-- `def list_remotes(repo: RepoHandle, *, db_conn: sqlite3.Connection | None = None) -> list[RemoteInfo]` (L990)
-- `def probe_remotes_async(repo: RepoHandle, *, db_conn: sqlite3.Connection | None = None, on_complete: Callable[[], None] | None = None) -> threading.Thread` (L1105)
-- `def add_remote(repo: RepoHandle, name: str, url: str, *, db_conn: sqlite3.Connection | None = None) -> None` (L1145)
-- `def remove_remote(repo: RepoHandle, name: str) -> None` (L1172)
-- `def set_remote_url(repo: RepoHandle, name: str, url: str) -> None` (L1181)
-- `def get_remote_url(repo: RepoHandle, name: str) -> str` (L1193)
-- `def count_unpushed_commits(repo: RepoHandle, remote: str, branch: str) -> int` (L1201)
-- `def merge(repo: RepoHandle, source_branch: str) -> MergeResult` (L1214)
-- `def merge_abort(repo: RepoHandle) -> None` (L1218)
-- `def rebase(repo: RepoHandle, onto: str) -> RebaseResult` (L1223)
-- `def rebase_continue(repo: RepoHandle) -> RebaseResult` (L1227)
-- `def rebase_abort(repo: RepoHandle) -> None` (L1231)
-- `def create_tag(repo: RepoHandle, name: str, target: str = 'HEAD') -> None` (L1236)
-- `def check_repo_guard(repo: RepoHandle, timeout: float = 3.0)` (L1241)
-- `def sweep_repo_debris(repo: RepoHandle) -> list[str]` (L1247)
-- `def get_git_config(repo: RepoHandle | Path | str | None, key: str, scope: str = 'local') -> str | None` (L1254)
-- `def set_git_config(repo: RepoHandle | Path | str | None, key: str, value: str, scope: str = 'local') -> None` (L1280)
-- `def get_http_post_buffer(repo: RepoHandle | Path | str | None = None, scope: str = 'local') -> int | None` (L1299)
-- `def set_http_post_buffer(repo: RepoHandle | Path | str | None, buffer_bytes: int, scope: str = 'local') -> None` (L1313)
-- `def get_http_version(repo: RepoHandle | Path | str | None = None, scope: str = 'local') -> str | None` (L1322)
-- `def set_http_version(repo: RepoHandle | Path | str | None, version: str, scope: str = 'local') -> None` (L1330)
-- `def scan_unpushed_large_blobs(repo: RepoHandle, remote: str = 'origin', branch: str | None = None, threshold_mb: float = 50.0) -> list[tuple[str, float]]` (L1352)
-- `class GitEngine(_LfsMixin, _SubmoduleMixin, _BundleReflogMixin, _SparseMixin, _MaintenanceMixin, _WorktreeMixin, _UndoMixin, _RebaseMixin, _SigningMixin)` (L1444)
+- `def init_repo(path: Path | str) -> RepoHandle` (L358)
+- `def clone_repo(url: str, dest: Path | str, *, progress_cb = None, cancel_event = None, branch: str | None = None, recursive: bool = False, filter_spec: str | None = None, sparse: bool = False) -> CloneResult` (L364)
+- `def open_repo(path: Path | str, *, configure_credentials: bool = True) -> RepoHandle` (L391)
+- `def get_status(repo: RepoHandle) -> RepoStatus` (L436)
+- `def get_diff(repo: RepoHandle, path: str, *, staged: bool, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L440)
+- `def get_log(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 100, offset: int = 0, all_refs: bool = False) -> list[Commit]` (L457)
+- `def get_log_page(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 500, cursor_sha: str | None = None, all_refs: bool = False) -> LogPage` (L468)
+- `def iter_commits(repo: RepoHandle, *, all_refs: bool = False)` (L485)
+- `def get_commit_diff(repo: RepoHandle, sha: str, path: str | None = None, *, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L489)
+- `def get_commit_file_stats(repo: RepoHandle, sha: str) -> list[FileStat]` (L506)
+- `def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]` (L510)
+- `def get_repo_refs_signature(repo: RepoHandle) -> tuple[str, bool, bool, str, str, str] | None` (L514)
+- `def blame(repo: RepoHandle, path: str) -> list[BlameLine]` (L520)
+- `def stage_file(repo: RepoHandle, path: str) -> None` (L524)
+- `def unstage_file(repo: RepoHandle, path: str) -> None` (L555)
+- `def stage_hunk(repo: RepoHandle, path: str, hunk_id: str) -> None` (L581)
+- `def stage_lines(repo: RepoHandle, path: str, line_numbers: list[int]) -> None` (L600)
+- `def commit(repo: RepoHandle, message: str, *, amend: bool = False, conn: sqlite3.Connection | None = None) -> str` (L687)
+- `def list_branches(repo: RepoHandle, *, local: bool | None = None, remote: bool | None = None, include_remote: bool = False) -> list[str]` (L738)
+- `def create_branch(repo: RepoHandle, name: str, *, from_ref: str = 'HEAD') -> None` (L771)
+- `def switch_branch(repo: RepoHandle, name: str) -> None` (L775)
+- `def delete_branch(repo: RepoHandle, name: str, *, force: bool = False) -> None` (L780)
+- `def rename_branch(repo: RepoHandle, old: str, new: str) -> None` (L787)
+- `def discard_file(repo: RepoHandle, path: str) -> None` (L791)
+- `def stash_create(repo: RepoHandle, message: str | None = None) -> str` (L797)
+- `def stash_pop(repo: RepoHandle, stash_id: str | int = 0) -> None` (L803)
+- `def stash_apply(repo: RepoHandle, stash_id: str) -> None` (L808)
+- `def stash_drop(repo: RepoHandle, stash_id: str) -> None` (L813)
+- `def check_identity(repo_or_path: RepoHandle | Path | str) -> tuple[str, str]` (L817)
+- `def set_identity(repo_or_path: RepoHandle | Path | str, name: str, email: str) -> None` (L822)
+- `def get_reflog(repo: RepoHandle) -> list[ReflogEntry]` (L827)
+- `def restore_to_ref(repo: RepoHandle, sha: str) -> None` (L831)
+- `def push(repo: RepoHandle, remote: str, branch: str, *, force: bool = False, extra_config: dict[str, str] | None = None, timeout: float = 1800.0, progress_cb = None, cancel_event = None) -> None` (L835)
+- `def push_incremental_batches(repo: RepoHandle, remote: str, branch: str, *, chunk_size: int = 20, force: bool = False, extra_config: dict[str, str] | None = None, progress_cb = None, cancel_event = None) -> None` (L858)
+- `def pull(repo: RepoHandle, remote: str, branch: str, *, progress_cb = None, cancel_event = None) -> None` (L881)
+- `def mark_remote_fetch_inflight(repo_path: Path | str, remote_name: str) -> None` (L910)
+- `def fetch(repo: RepoHandle, remote: str, *, db_conn = None, progress_cb = None, cancel_event = None) -> None` (L956)
+- `def list_remotes(repo: RepoHandle, *, db_conn: sqlite3.Connection | None = None) -> list[RemoteInfo]` (L1007)
+- `def probe_remotes_async(repo: RepoHandle, *, db_conn: sqlite3.Connection | None = None, on_complete: Callable[[], None] | None = None) -> threading.Thread` (L1125)
+- `def add_remote(repo: RepoHandle, name: str, url: str, *, db_conn: sqlite3.Connection | None = None) -> None` (L1166)
+- `def remove_remote(repo: RepoHandle, name: str) -> None` (L1193)
+- `def set_remote_url(repo: RepoHandle, name: str, url: str) -> None` (L1202)
+- `def get_remote_url(repo: RepoHandle, name: str) -> str` (L1214)
+- `def count_unpushed_commits(repo: RepoHandle, remote: str, branch: str) -> int` (L1222)
+- `def merge(repo: RepoHandle, source_branch: str) -> MergeResult` (L1235)
+- `def merge_abort(repo: RepoHandle) -> None` (L1239)
+- `def rebase(repo: RepoHandle, onto: str) -> RebaseResult` (L1244)
+- `def rebase_continue(repo: RepoHandle) -> RebaseResult` (L1248)
+- `def rebase_abort(repo: RepoHandle) -> None` (L1252)
+- `def create_tag(repo: RepoHandle, name: str, target: str = 'HEAD') -> None` (L1257)
+- `def check_repo_guard(repo: RepoHandle, timeout: float = 3.0)` (L1262)
+- `def sweep_repo_debris(repo: RepoHandle) -> list[str]` (L1268)
+- `def get_git_config(repo: RepoHandle | Path | str | None, key: str, scope: str = 'local') -> str | None` (L1275)
+- `def set_git_config(repo: RepoHandle | Path | str | None, key: str, value: str, scope: str = 'local') -> None` (L1301)
+- `def get_http_post_buffer(repo: RepoHandle | Path | str | None = None, scope: str = 'local') -> int | None` (L1320)
+- `def set_http_post_buffer(repo: RepoHandle | Path | str | None, buffer_bytes: int, scope: str = 'local') -> None` (L1334)
+- `def get_http_version(repo: RepoHandle | Path | str | None = None, scope: str = 'local') -> str | None` (L1343)
+- `def set_http_version(repo: RepoHandle | Path | str | None, version: str, scope: str = 'local') -> None` (L1351)
+- `def scan_unpushed_large_blobs(repo: RepoHandle, remote: str = 'origin', branch: str | None = None, threshold_mb: float = 50.0) -> list[tuple[str, float]]` (L1374)
+- `class GitEngine(_LfsMixin, _SubmoduleMixin, _BundleReflogMixin, _SparseMixin, _MaintenanceMixin, _WorktreeMixin, _UndoMixin, _RebaseMixin, _SigningMixin)` (L1468)
   - `__init__(self, repo: RepoHandle | None = None, settings: Any = None) -> None`
   - `get_settings(self) -> Any`
   - `is_feature_enabled(self, key: str, repo_path: str | None = None) -> bool`
@@ -180,55 +192,69 @@
   - `get_ref_sidebar_tree(self, repo: RepoHandle | Path | str | None = None) -> RefSidebarTree`
   - `get_commit(self, sha: str, repo: RepoHandle | Path | str | None = None) -> Commit | None`
   - `get_commit_details(self, sha: str, repo: RepoHandle | Path | str | None = None) -> Commit | None`
-- `def run_git_terminal_command(repo_path: Path | str, subcommand_args: list[str] | str, timeout: float = 15.0) -> tuple[int, str, str, float]` (L1732)
-- `def get_branch_sync_status(repo: RepoHandle | Path | str, *, use_cache: bool = True) -> BranchSyncStatus` (L1796)
-- `def get_ref_sidebar_tree(repo: RepoHandle | Path | str, *, use_cache: bool = True) -> RefSidebarTree` (L1805)
-- `def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None` (L1814)
-- `def get_ref_metadata_cache_stats() -> RefCacheStats` (L1819)
-- `def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1824)
-- `def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1829)
-- `def is_unborn_repo(repo_path: Path | str) -> bool` (L1834)
-- `def get_repo_branch_summary(repo_path: Path | str) -> tuple[str | None, bool]` (L1842)
-- `def refresh_repo_handle(repo: RepoHandle | None) -> None` (L1860)
-- `def is_sparse_checkout_enabled(repo_path: Path | str) -> bool` (L1871)
-- `def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState` (L1875)
-- `def init_sparse_checkout(repo_path: Path | str, cone: bool = True) -> None` (L1879)
-- `def list_sparse_directories(repo_path: Path | str) -> list[str]` (L1883)
-- `def set_sparse_directories(repo_path: Path | str, dirs: list[str], *, cone: bool = True, warnings_out: list[str] | None = None) -> None` (L1887)
-- `def disable_sparse_checkout(repo_path: Path | str, *, warnings_out: list[str] | None = None) -> None` (L1902)
-- `def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]` (L1910)
-- `def list_tree_subdirectories(repo_path: Path | str, parent_rel_path: str = '') -> list[TreeDirectoryEntry]` (L1914)
-- `def write_commit_graph(repo_path: Path | str, *, reachable: bool = True, changed_paths: bool = True, timeout: int = 120) -> CommitGraphStats` (L1921)
-- `def maybe_write_commit_graph(repo_path: Path | str, settings_registry: Any = None) -> CommitGraphStats` (L1936)
-- `def build_interactive_rebase_cli_args(base_oid: str, *, autostash: bool = True, autosquash: bool = True) -> list[str]` (L1959)
-- `def get_interactive_rebase_target_label(repo: RepoHandle | Path | str, base_oid: str) -> tuple[str, str, bool]` (L1972)
-- `def list_commits_for_interactive_rebase_checked(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> tuple[list[RebaseTodoEntry], bool]` (L1980)
-- `def list_commits_for_interactive_rebase(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> list[RebaseTodoEntry]` (L1994)
-- `def interactive_rebase(repo: RepoHandle, base_oid: str, entries: list[RebaseTodoEntry], *, autostash: bool = True, autosquash: bool = True, conn: sqlite3.Connection | None = None) -> RebaseResult` (L2008)
-- `def list_worktrees(repo: RepoHandle | Path | str) -> list[WorktreeInfo]` (L2031)
-- `def format_worktree_path(repo: RepoHandle | Path | str, branch_name: str, template: str | None = None) -> Path` (L2036)
-- `def add_worktree(repo: RepoHandle | Path | str, target_path: Path | str, branch: str | None = None, *, branch_name: str | None = None, create_branch: bool = False, new_branch: bool = False, commit: str | None = None) -> WorktreeInfo` (L2045)
-- `def lock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, reason: str = '') -> None` (L2067)
-- `def unlock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str) -> None` (L2076)
-- `def remove_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, *, force: bool = False) -> None` (L2081)
-- `def prune_worktrees(repo: RepoHandle | Path | str) -> None` (L2091)
-- `def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None` (L2096)
-- `def verify_commit_signatures(repo: RepoHandle | Path | str, commit_oids: list[str]) -> dict[str, SignatureStatus]` (L2100)
-- `def list_signing_keys() -> list[SigningKey]` (L2108)
-- `def get_merge_msg_path(repo: RepoHandle | Path | str) -> Path` (L2112)
-- `def inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None` (L2116)
-- `def undo_last_commit(repo: RepoHandle, *, strategy: str = 'auto', pre_amend_oid: str | None = None, conn: sqlite3.Connection | None = None) -> UndoCommitResult` (L2120)
-- `def record_op_log_entry(conn: sqlite3.Connection, *, repo_path: str, op_type: str, description: str, before_head_oid: str | None, after_head_oid: str | None, branch_ref: str | None = None, ref_deltas: dict | None = None, snapshot_oid: str | None = None) -> int` (L2178)
-- `def list_op_log_entries(conn: sqlite3.Connection, repo_path: str, limit: int = 50) -> list[OpLogEntry]` (L2205)
-- `def undo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L2215)
-- `def redo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L2230)
-- `def predict_merge_conflicts(repo: RepoHandle, base_ref: str, target_ref: str) -> ConflictPredictionResult` (L2245)
-- `def checkout_pr_branch(repo: RepoHandle | Path | str, remote_name: str, pr_number: int | str, local_branch_name: str, *, provider: str = 'github') -> str` (L2255)
-- `def read_commit_notes_thread(repo: RepoHandle | Path | str, commit_sha: str, repo_slug: str = '') -> ConversationThread` (L2273)
-- `def append_commit_note_comment(repo: RepoHandle | Path | str, commit_sha: str, author: str, body: str, *, in_reply_to_id: str | None = None, file_path: str | None = None, diff_line: int | None = None) -> ForgeComment` (L2282)
-- `def update_commit_note_comment(repo: RepoHandle | Path | str, commit_sha: str, comment_id: str, new_body: str) -> ForgeComment` (L2304)
-- `def delete_commit_note_comment(repo: RepoHandle | Path | str, commit_sha: str, comment_id: str) -> bool` (L2314)
-- `def toggle_commit_note_reaction(repo: RepoHandle | Path | str, commit_sha: str, comment_id: str, reaction_code: str, user: str = 'you') -> tuple[ReactionSummary, ...]` (L2323)
+  - `diagnose_catastrophic_repo_state(self, repo_path: Path | str | None = None, *, fast_pulse_only: bool = False, cancel_event: threading.Event | None = None) -> list[DisasterFinding]`
+  - `build_compound_rescue_plan(self, findings: list[DisasterFinding]) -> CompoundRescuePlan`
+  - `execute_compound_rescue_plan(self, repo_path: Path | str | None, plan: CompoundRescuePlan, *, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult`
+  - `execute_disaster_fix(self, repo_path: Path | str | None, fix_id: str, *, options: dict | None = None, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult`
+  - `inspect_remote_rescue_state(self, repo_path: Path | str | None = None, remote_name: str = 'origin') -> RemoteRescueState`
+  - `execute_out_of_standard_reclone_transplant(self, repo_path: Path | str | None, *, cancel_event: threading.Event | None = None, **kwargs: Any) -> DisasterRecoveryResult`
+- `def run_git_terminal_command(repo_path: Path | str, subcommand_args: list[str] | str, timeout: float = 15.0) -> tuple[int, str, str, float]` (L1820)
+- `def get_branch_sync_status(repo: RepoHandle | Path | str, *, use_cache: bool = True) -> BranchSyncStatus` (L1885)
+- `def get_ref_sidebar_tree(repo: RepoHandle | Path | str, *, use_cache: bool = True) -> RefSidebarTree` (L1894)
+- `def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None` (L1903)
+- `def get_ref_metadata_cache_stats() -> RefCacheStats` (L1908)
+- `def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1913)
+- `def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1918)
+- `def is_unborn_repo(repo_path: Path | str) -> bool` (L1923)
+- `def get_repo_branch_summary(repo_path: Path | str) -> tuple[str | None, bool]` (L1931)
+- `def refresh_repo_handle(repo: RepoHandle | None) -> None` (L1949)
+- `def is_sparse_checkout_enabled(repo_path: Path | str) -> bool` (L1960)
+- `def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState` (L1964)
+- `def init_sparse_checkout(repo_path: Path | str, cone: bool = True) -> None` (L1968)
+- `def list_sparse_directories(repo_path: Path | str) -> list[str]` (L1972)
+- `def set_sparse_directories(repo_path: Path | str, dirs: list[str], *, cone: bool = True, warnings_out: list[str] | None = None) -> None` (L1976)
+- `def disable_sparse_checkout(repo_path: Path | str, *, warnings_out: list[str] | None = None) -> None` (L1991)
+- `def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]` (L1999)
+- `def list_tree_subdirectories(repo_path: Path | str, parent_rel_path: str = '') -> list[TreeDirectoryEntry]` (L2003)
+- `def write_commit_graph(repo_path: Path | str, *, reachable: bool = True, changed_paths: bool = True, timeout: int = 120) -> CommitGraphStats` (L2010)
+- `def maybe_write_commit_graph(repo_path: Path | str, settings_registry: Any = None) -> CommitGraphStats` (L2025)
+- `def build_interactive_rebase_cli_args(base_oid: str, *, autostash: bool = True, autosquash: bool = True) -> list[str]` (L2048)
+- `def get_interactive_rebase_target_label(repo: RepoHandle | Path | str, base_oid: str) -> tuple[str, str, bool]` (L2061)
+- `def list_commits_for_interactive_rebase_checked(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> tuple[list[RebaseTodoEntry], bool]` (L2069)
+- `def list_commits_for_interactive_rebase(repo: RepoHandle | Path | str, base_oid: str, *, limit: int = 1000) -> list[RebaseTodoEntry]` (L2083)
+- `def interactive_rebase(repo: RepoHandle, base_oid: str, entries: list[RebaseTodoEntry], *, autostash: bool = True, autosquash: bool = True, conn: sqlite3.Connection | None = None) -> RebaseResult` (L2097)
+- `def list_worktrees(repo: RepoHandle | Path | str) -> list[WorktreeInfo]` (L2120)
+- `def format_worktree_path(repo: RepoHandle | Path | str, branch_name: str, template: str | None = None) -> Path` (L2125)
+- `def add_worktree(repo: RepoHandle | Path | str, target_path: Path | str, branch: str | None = None, *, branch_name: str | None = None, create_branch: bool = False, new_branch: bool = False, commit: str | None = None) -> WorktreeInfo` (L2134)
+- `def lock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, reason: str = '') -> None` (L2156)
+- `def unlock_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str) -> None` (L2165)
+- `def remove_worktree(repo: RepoHandle | Path | str, worktree_path: Path | str, *, force: bool = False) -> None` (L2170)
+- `def prune_worktrees(repo: RepoHandle | Path | str) -> None` (L2180)
+- `def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None` (L2185)
+- `def verify_commit_signatures(repo: RepoHandle | Path | str, commit_oids: list[str]) -> dict[str, SignatureStatus]` (L2189)
+- `def list_signing_keys() -> list[SigningKey]` (L2197)
+- `def get_merge_msg_path(repo: RepoHandle | Path | str) -> Path` (L2201)
+- `def inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None` (L2205)
+- `def undo_last_commit(repo: RepoHandle, *, strategy: str = 'auto', pre_amend_oid: str | None = None, conn: sqlite3.Connection | None = None) -> UndoCommitResult` (L2209)
+- `def record_op_log_entry(conn: sqlite3.Connection, *, repo_path: str, op_type: str, description: str, before_head_oid: str | None, after_head_oid: str | None, branch_ref: str | None = None, ref_deltas: dict | None = None, snapshot_oid: str | None = None) -> int` (L2271)
+- `def list_op_log_entries(conn: sqlite3.Connection, repo_path: str, limit: int = 50) -> list[OpLogEntry]` (L2298)
+- `def undo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L2308)
+- `def redo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L2323)
+- `def predict_merge_conflicts(repo: RepoHandle, base_ref: str, target_ref: str) -> ConflictPredictionResult` (L2338)
+- `def checkout_pr_branch(repo: RepoHandle | Path | str, remote_name: str, pr_number: int | str, local_branch_name: str, *, provider: str = 'github') -> str` (L2348)
+- `def read_commit_notes_thread(repo: RepoHandle | Path | str, commit_sha: str, repo_slug: str = '') -> ConversationThread` (L2366)
+- `def append_commit_note_comment(repo: RepoHandle | Path | str, commit_sha: str, author: str, body: str, *, in_reply_to_id: str | None = None, file_path: str | None = None, diff_line: int | None = None) -> ForgeComment` (L2375)
+- `def update_commit_note_comment(repo: RepoHandle | Path | str, commit_sha: str, comment_id: str, new_body: str) -> ForgeComment` (L2397)
+- `def delete_commit_note_comment(repo: RepoHandle | Path | str, commit_sha: str, comment_id: str) -> bool` (L2407)
+- `def toggle_commit_note_reaction(repo: RepoHandle | Path | str, commit_sha: str, comment_id: str, reaction_code: str, user: str = 'you') -> tuple[ReactionSummary, ...]` (L2416)
+- `def get_disaster_category_specs() -> tuple[DisasterCategorySpec, ...]` (L2429)
+- `def get_disaster_playbooks() -> tuple[DisasterFinding, ...]` (L2438)
+- `def diagnose_catastrophic_repo_state(repo_path: str, *, fast_pulse_only: bool = False, cancel_event: threading.Event | None = None) -> list[DisasterFinding]` (L2444)
+- `def build_compound_rescue_plan(findings: list[DisasterFinding]) -> CompoundRescuePlan` (L2457)
+- `def execute_compound_rescue_plan(repo_path: str, plan: CompoundRescuePlan, *, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L2463)
+- `def execute_disaster_fix(repo_path: str, fix_id: str, *, options: dict | None = None, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L2477)
+- `def inspect_remote_rescue_state(repo_path: str, remote_name: str = 'origin') -> RemoteRescueState` (L2496)
+- `def execute_out_of_standard_reclone_transplant(repo_path: str, *, cancel_event: threading.Event | None = None, **kwargs: Any) -> DisasterRecoveryResult` (L2502)
 
 ### `src/wrench/core/engine_bundles_reflog.py` (81 lines)
 - `class _BundleReflogMixin` (L17)
@@ -377,8 +403,8 @@
 - `class WorktreeAlreadyCheckedOutError(WrenchGitError)` (L348)
   - `__init__(self, branch: str, existing_path: str)`
 
-### `src/wrench/core/git_credential_helper.py` (200 lines)
-- `def main() -> None` (L82)
+### `src/wrench/core/git_credential_helper.py` (206 lines)
+- `def main() -> None` (L86)
 
 ### `src/wrench/core/identity.py` (52 lines)
 - `def check_identity(repo_path: Path | str) -> tuple[str, str]` (L13)
@@ -393,27 +419,27 @@
   - `__init__(self, name: str) -> None`
 - `def lazy_import(name: str) -> types.ModuleType` (L47)
 
-### `src/wrench/core/lfs_ops.py` (260 lines)
+### `src/wrench/core/lfs_ops.py` (262 lines)
 - `def is_lfs_installed() -> bool` (L18)
-- `def lfs_available() -> bool` (L43)
-- `def is_lfs_pointer(content: str) -> bool` (L61)
-- `def parse_lfs_pointer(content: str) -> tuple[str, str] | None` (L74)
-- `def lfs_files(repo, paths: list[str]) -> set[str]` (L97)
-- `def lfs_track(repo, pattern: str) -> None` (L121)
-- `def lfs_untrack(repo, pattern: str) -> None` (L127)
-- `def lfs_pull(repo) -> None` (L133)
-- `def lfs_push(repo, remote: str = 'origin', branch: str | None = None) -> None` (L139)
-- `def lfs_status(repo) -> list[LfsFileStatus]` (L151)
-- `def lfs_locks(repo) -> list[LFSLock]` (L230)
-- `def lfs_lock(repo, path: str) -> None` (L247)
-- `def lfs_unlock(repo, path: str, *, force: bool = False) -> None` (L253)
+- `def lfs_available() -> bool` (L44)
+- `def is_lfs_pointer(content: str) -> bool` (L62)
+- `def parse_lfs_pointer(content: str) -> tuple[str, str] | None` (L75)
+- `def lfs_files(repo, paths: list[str]) -> set[str]` (L98)
+- `def lfs_track(repo, pattern: str) -> None` (L122)
+- `def lfs_untrack(repo, pattern: str) -> None` (L128)
+- `def lfs_pull(repo) -> None` (L134)
+- `def lfs_push(repo, remote: str = 'origin', branch: str | None = None) -> None` (L140)
+- `def lfs_status(repo) -> list[LfsFileStatus]` (L152)
+- `def lfs_locks(repo) -> list[LFSLock]` (L232)
+- `def lfs_lock(repo, path: str) -> None` (L249)
+- `def lfs_unlock(repo, path: str, *, force: bool = False) -> None` (L255)
 
-### `src/wrench/core/lock_recovery.py` (55 lines)
+### `src/wrench/core/lock_recovery.py` (58 lines)
 - `def check_lock(repo_path: Path | str) -> None` (L15)
-- `def remove_lock(repo_path: Path | str) -> None` (L34)
-- `def check_all_repos(conn) -> list[tuple[int, str, str]]` (L42)
+- `def remove_lock(repo_path: Path | str) -> None` (L37)
+- `def check_all_repos(conn) -> list[tuple[int, str, str]]` (L45)
 
-### `src/wrench/core/models.py` (621 lines)
+### `src/wrench/core/models.py` (703 lines)
 - `@dataclass class FileChange` (L10)
   - **Fields:** `path: str; change_type: str; old_path: str | None = None; is_partially_staged: bool = False`
   - `status_code(self) -> str`
@@ -523,59 +549,71 @@
   - **Fields:** `kind: str; key: str; title: str; subtitle: str = ''; state: str = ''`
 - `@dataclass class PRReviewComment` (L613)
   - **Fields:** `comment_id: str; thread_id: str; path: str; line: int; author: str; body: str; created_at: str; is_resolved: bool = False`
+- `@dataclass class ProgressEvent` (L625)
+  - **Fields:** `overall_percent: int; phase_percent: int; phase_name: str; current_count: int | None = None; total_count: int | None = None; transfer_bytes: str = ''; transfer_rate: str = ''; raw_line: str = ''; is_determinate: bool = True`
+- `@dataclass class DisasterCategorySpec` (L638)
+  - **Fields:** `category_id: str; icon_name: str; title: str; subtitle: str`
+- `@dataclass class DisasterFinding` (L646)
+  - **Fields:** `disaster_id: str; category_id: str; priority_tier: int; severity: str; title: str; mommy_scolding_quote: str; what_happened: str; why_standard_git_is_stuck: str; how_wrench_fixes_it: str; affected_items: tuple[str, ...] = (); is_auto_detected: bool = False; recommended_fix_id: str = ''; supports_surgical_fix: bool = True; recommends_out_of_standard_reclone: bool = False`
+- `@dataclass class CompoundRescuePlan` (L664)
+  - **Fields:** `active_findings: tuple[DisasterFinding, ...]; ordered_fix_ids: tuple[str, ...]; disappointment_level: int; mommy_headline: str; mommy_compound_lecture: str; can_auto_heal_in_place: bool; recommends_nuclear_out_of_standard: bool; merged_unpushed_history_rewrite: bool`
+- `@dataclass class RemoteRescueState` (L676)
+  - **Fields:** `repo_path: str; remote_name: str; remote_url: str; target_branch: str; remote_head_oid: str; remote_head_subject: str; remote_head_author: str; remote_head_date: str; local_head_oid: str; unpushed_commit_count: int; working_files_to_backup_count: int; working_files_total_bytes: int; modified_or_untracked_sample: tuple[str, ...]; has_active_lfs_hooks_or_filters: bool; remote_reachable: bool; error_message: str | None = None`
+- `@dataclass class DisasterRecoveryResult` (L696)
+  - **Fields:** `success: bool; fix_id: str; summary: str; details: str = ''; backup_archive_path: str | None = None; restored_file_count: int = 0; remote_head_oid: str = ''`
 
-### `src/wrench/core/op_log.py` (424 lines)
+### `src/wrench/core/op_log.py` (432 lines)
 - `def record_op_log_entry(conn: sqlite3.Connection, *, repo_path: str, op_type: str, description: str, before_head_oid: str | None, after_head_oid: str | None, branch_ref: str | None = None, ref_deltas: dict[str, tuple[str | None, str | None] | list[str | None]] | None = None, snapshot_oid: str | None = None) -> int` (L85)
 - `def list_op_log_entries(conn: sqlite3.Connection, repo_path: str, limit: int = 50) -> list[OpLogEntry]` (L144)
 - `def undo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L234)
-- `def redo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L298)
-- `def predict_merge_conflicts(repo: RepoHandle, base_ref: str, target_ref: str) -> ConflictPredictionResult` (L407)
+- `def redo_last_git_operation(repo: RepoHandle, conn: sqlite3.Connection, *, fidelity: str | None = None) -> OpLogEntry | None` (L301)
+- `def predict_merge_conflicts(repo: RepoHandle, base_ref: str, target_ref: str) -> ConflictPredictionResult` (L415)
 
-### `src/wrench/core/paths.py` (76 lines)
+### `src/wrench/core/paths.py` (79 lines)
 - `def data_dir() -> Path` (L12)
 - `def config_dir() -> Path` (L17)
 - `def state_dir() -> Path` (L22)
 - `def cache_dir() -> Path` (L27)
 - `def resolve_git_dir(repo_path: Path | str) -> Path` (L32)
-- `def resolve_common_git_dir(repo_path: Path | str) -> Path` (L64)
+- `def resolve_common_git_dir(repo_path: Path | str) -> Path` (L66)
 
-### `src/wrench/core/read_log.py` (352 lines)
+### `src/wrench/core/read_log.py` (356 lines)
 - `def iter_commits(repo: RepoHandle, *, all_refs: bool = False) -> Iterator[Commit]` (L22)
-- `def get_log_page(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 500, cursor_sha: str | None = None, all_refs: bool = False) -> LogPage` (L197)
-- `def get_log(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 100, offset: int = 0, all_refs: bool = False) -> list[Commit]` (L302)
+- `def get_log_page(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 500, cursor_sha: str | None = None, all_refs: bool = False) -> LogPage` (L198)
+- `def get_log(repo: RepoHandle, filter: LogFilter | None = None, *, limit: int = 100, offset: int = 0, all_refs: bool = False) -> list[Commit]` (L306)
 
-### `src/wrench/core/read_ops.py` (1417 lines)
-- `def configure_libgit2_cache_limits(*, force: bool = False) -> None` (L135)
-- `def configure_libgit2_memory_limits(max_cache_mb: int = 32) -> None` (L152)
-- `def get_status(repo: RepoHandle) -> RepoStatus` (L159)
-- `def get_diff(repo: RepoHandle, path: str, *, staged: bool, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L408)
-- `def get_commit_diff(repo: RepoHandle, sha: str, path: str | None = None, *, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L666)
-- `def get_commit_file_stats(repo: RepoHandle, sha: str) -> list[FileStat]` (L731)
-- `def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]` (L786)
-- `def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None` (L861)
-- `def get_ref_metadata_cache_stats() -> RefCacheStats` (L876)
-- `def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1004)
-- `def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1022)
-- `def blame_file(repo: RepoHandle, path: str) -> list[BlameLine]` (L1027)
-- `def get_repo_refs_signature(repo: RepoHandle) -> tuple[str, bool, bool, str, str, str] | None` (L1062)
-- `def get_branch_sync_status(repo_path: RepoHandle | Path | str, *, use_cache: bool = True) -> BranchSyncStatus` (L1121)
-- `def get_ref_sidebar_tree(repo_path: RepoHandle | Path | str, *, use_cache: bool = True) -> RefSidebarTree` (L1219)
-- `def get_merge_msg_path(repo: RepoHandle | Path | str) -> Path` (L1343)
-- `def inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None` (L1349)
+### `src/wrench/core/read_ops.py` (1427 lines)
+- `def configure_libgit2_cache_limits(*, force: bool = False) -> None` (L136)
+- `def configure_libgit2_memory_limits(max_cache_mb: int = 32) -> None` (L153)
+- `def get_status(repo: RepoHandle) -> RepoStatus` (L160)
+- `def get_diff(repo: RepoHandle, path: str, *, staged: bool, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L411)
+- `def get_commit_diff(repo: RepoHandle, sha: str, path: str | None = None, *, max_lines: int | None = None, max_bytes: int | None = None) -> Diff` (L673)
+- `def get_commit_file_stats(repo: RepoHandle, sha: str) -> list[FileStat]` (L738)
+- `def get_ref_labels(repo: RepoHandle) -> dict[str, list[RefLabel]]` (L793)
+- `def invalidate_ref_metadata_cache(repo_path: Path | str | None = None) -> None` (L869)
+- `def get_ref_metadata_cache_stats() -> RefCacheStats` (L884)
+- `def get_commit(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1014)
+- `def get_commit_details(repo: RepoHandle | Path | str, sha: str) -> Commit | None` (L1032)
+- `def blame_file(repo: RepoHandle, path: str) -> list[BlameLine]` (L1037)
+- `def get_repo_refs_signature(repo: RepoHandle) -> tuple[str, bool, bool, str, str, str] | None` (L1072)
+- `def get_branch_sync_status(repo_path: RepoHandle | Path | str, *, use_cache: bool = True) -> BranchSyncStatus` (L1131)
+- `def get_ref_sidebar_tree(repo_path: RepoHandle | Path | str, *, use_cache: bool = True) -> RefSidebarTree` (L1229)
+- `def get_merge_msg_path(repo: RepoHandle | Path | str) -> Path` (L1353)
+- `def inspect_head_for_undo(repo: RepoHandle) -> UndoCommitInspection | None` (L1359)
 
-### `src/wrench/core/rebase_editor_helper.py` (145 lines)
-- `def apply_sequence_plan(todo_path: Path, plan: dict[str, Any]) -> None` (L40)
-- `def apply_commit_message(msg_path: Path, plan_path: Path, plan: dict[str, Any]) -> None` (L94)
-- `def main(argv: list[str] | None = None) -> int` (L120)
+### `src/wrench/core/rebase_editor_helper.py` (148 lines)
+- `def apply_sequence_plan(todo_path: Path, plan: dict[str, Any]) -> None` (L41)
+- `def apply_commit_message(msg_path: Path, plan_path: Path, plan: dict[str, Any]) -> None` (L97)
+- `def main(argv: list[str] | None = None) -> int` (L123)
 
-### `src/wrench/core/rebase_sequencer.py` (354 lines)
+### `src/wrench/core/rebase_sequencer.py` (363 lines)
 - `def build_interactive_rebase_cli_args(base_oid: str, *, autostash: bool = True, autosquash: bool = True) -> list[str]` (L82)
 - `def get_interactive_rebase_target_label(repo_path: Path | str, base_oid: str) -> tuple[str, str, bool]` (L99)
 - `def list_commits_for_interactive_rebase_checked(repo_path: Path | str, base_oid: str, *, limit: int = MAX_INTERACTIVE_REBASE_COMMITS) -> tuple[list[RebaseTodoEntry], bool]` (L142)
-- `def list_commits_for_interactive_rebase(repo_path: Path | str, base_oid: str, *, limit: int = MAX_INTERACTIVE_REBASE_COMMITS) -> list[RebaseTodoEntry]` (L205)
-- `def run_interactive_rebase(repo_path: Path | str, base_oid: str, entries: Sequence[RebaseTodoEntry], *, autostash: bool = True, autosquash: bool = True, timeout: int = 300) -> RebaseResult` (L228)
+- `def list_commits_for_interactive_rebase(repo_path: Path | str, base_oid: str, *, limit: int = MAX_INTERACTIVE_REBASE_COMMITS) -> list[RebaseTodoEntry]` (L207)
+- `def run_interactive_rebase(repo_path: Path | str, base_oid: str, entries: Sequence[RebaseTodoEntry], *, autostash: bool = True, autosquash: bool = True, timeout: int = 300) -> RebaseResult` (L232)
 
-### `src/wrench/core/recovery/actions.py` (561 lines)
+### `src/wrench/core/recovery/actions.py` (568 lines)
 - `@dataclass class ActionResult` (L22)
   - **Fields:** `success: bool; message: str; error: str | None = None`
 - `class RecoveryAction` (L28)
@@ -586,137 +624,151 @@
   - `__init__(self, lock_path: Path | str | None = None)`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
 - `def find_project_binary(repo_path: Path | str, binary_name: str) -> Path | None` (L78)
-- `class StageHookModificationsAndRetryAction(RecoveryAction)` (L113)
+- `class StageHookModificationsAndRetryAction(RecoveryAction)` (L115)
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class AutoFormatAndRetryAction(RecoveryAction)` (L161)
+- `class AutoFormatAndRetryAction(RecoveryAction)` (L163)
   - `confirmation_prompt(self, repo_path: Path | str) -> str | None`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class RunPreCommitFixAction(RecoveryAction)` (L239)
+- `class RunPreCommitFixAction(RecoveryAction)` (L241)
   - `confirmation_prompt(self, repo_path: Path | str) -> str | None`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class CommitNoVerifyAction(RecoveryAction)` (L299)
+- `class CommitNoVerifyAction(RecoveryAction)` (L301)
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class AutoStashAndRetryAction(RecoveryAction)` (L327)
+- `class AutoStashAndRetryAction(RecoveryAction)` (L329)
   - `__init__(self, operation_callback: Callable[[], None] | None = None)`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class QuarantineUntrackedAction(RecoveryAction)` (L391)
+- `class QuarantineUntrackedAction(RecoveryAction)` (L393)
   - `__init__(self, conflicting_files: list[str] | None = None)`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class AbortInterruptedOperationAction(RecoveryAction)` (L426)
+- `class AbortInterruptedOperationAction(RecoveryAction)` (L431)
   - `__init__(self, mode: str = 'merge')`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class RebuildCorruptIndexAction(RecoveryAction)` (L458)
+- `class RebuildCorruptIndexAction(RecoveryAction)` (L463)
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class WaitForRepoReleaseAction(RecoveryAction)` (L490)
+- `class WaitForRepoReleaseAction(RecoveryAction)` (L497)
   - `__init__(self, timeout: float = 30.0)`
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class PullAndRebaseAction(RecoveryAction)` (L511)
+- `class PullAndRebaseAction(RecoveryAction)` (L518)
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class SyncSubmodulesAction(RecoveryAction)` (L528)
+- `class SyncSubmodulesAction(RecoveryAction)` (L535)
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
-- `class PruneWorktreesAction(RecoveryAction)` (L547)
+- `class PruneWorktreesAction(RecoveryAction)` (L554)
   - `execute(self, repo_path: Path | str, context: dict | None = None) -> ActionResult`
 
-### `src/wrench/core/recovery/classifier.py` (288 lines)
+### `src/wrench/core/recovery/classifier.py` (292 lines)
 - `class ErrorCategory(str, Enum)` (L26)
 - `@dataclass class DiagnosticReport` (L41)
   - **Fields:** `category: ErrorCategory; title: str; description: str; technical_details: str = ''; actions: list[RecoveryAction] = field(default_factory=list)`
   - `primary_action(self) -> RecoveryAction | None`
 - `def diagnose_error(error: Exception | str, *, repo_path: Path | str | None = None, stderr: str | None = None, stdout: str | None = None, command: list[str] | str | None = None) -> DiagnosticReport` (L56)
 
-### `src/wrench/core/recovery/process_guard.py` (229 lines)
-- `def is_pid_alive(pid: int) -> bool` (L16)
-- `def get_process_cmdline(pid: int) -> str` (L40)
-- `def find_active_git_processes_for_repo(repo_path: Path | str) -> list[tuple[int, str]]` (L64)
-- `def inspect_locks(repo_path: Path | str) -> list[tuple[Path, int | None, str, float]]` (L89)
-- `@dataclass class GuardResult` (L158)
-  - **Fields:** `status: str; lock_path: Path | None = None; pid: int | None = None; process_cmd: str | None = None; age_seconds: float = 0.0`
-- `def acquire_repo_guard(repo_path: Path | str, timeout: float = 3.0, poll_interval: float = 0.3) -> GuardResult` (L166)
-- `def remove_lock(lock_path: Path | str) -> bool` (L213)
+### `src/wrench/core/recovery/disaster_recovery.py` (1804 lines)
+- `def get_disaster_category_specs() -> tuple[DisasterCategorySpec, ...]` (L296)
+- `def get_disaster_playbooks() -> tuple[DisasterFinding, ...]` (L300)
+- `def diagnose_catastrophic_repo_state(repo_path: str, *, fast_pulse_only: bool = False, cancel_event: threading.Event | None = None) -> list[DisasterFinding]` (L889)
+- `def build_compound_rescue_plan(findings: list[DisasterFinding]) -> CompoundRescuePlan` (L942)
+- `def fix_consolidated_unpushed_history_rewrite(repo_path: str, *, progress_callback: Any = None, cancel_event: threading.Event | None = None, **options: Any) -> DisasterRecoveryResult` (L1058)
+- `def execute_disaster_fix(repo_path: str, fix_id: str, *, options: dict[str, Any] | None = None, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1424)
+- `def execute_compound_rescue_plan(repo_path: str, plan: CompoundRescuePlan, *, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1458)
+- `def inspect_remote_rescue_state(repo_path: str, remote_name: str = 'origin') -> RemoteRescueState` (L1511)
+- `def execute_out_of_standard_reclone_transplant(repo_path: str, *, remote_url: str, target_branch: str, preserve_ignored_env_files: bool = True, preserve_heavy_build_dirs: bool = False, disable_lfs_hooks_and_filters: bool = True, sync_deleted_tracked_files: bool = False, keep_old_broken_archive: bool = True, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1609)
 
-### `src/wrench/core/recovery/sweeper.py` (66 lines)
+### `src/wrench/core/recovery/process_guard.py` (233 lines)
+- `def is_pid_alive(pid: int) -> bool` (L16)
+- `def get_process_cmdline(pid: int) -> str` (L41)
+- `def find_active_git_processes_for_repo(repo_path: Path | str) -> list[tuple[int, str]]` (L65)
+- `def inspect_locks(repo_path: Path | str) -> list[tuple[Path, int | None, str, float]]` (L90)
+- `@dataclass class GuardResult` (L159)
+  - **Fields:** `status: str; lock_path: Path | None = None; pid: int | None = None; process_cmd: str | None = None; age_seconds: float = 0.0`
+- `def acquire_repo_guard(repo_path: Path | str, timeout: float = 3.0, poll_interval: float = 0.3) -> GuardResult` (L167)
+- `def remove_lock(lock_path: Path | str) -> bool` (L217)
+
+### `src/wrench/core/recovery/sweeper.py` (69 lines)
 - `def sweep_debris(repo_path: Path | str) -> list[str]` (L15)
 
-### `src/wrench/core/recovery/transaction.py` (71 lines)
+### `src/wrench/core/recovery/transaction.py` (75 lines)
 - `class WorkspaceTransaction` (L14)
   - `__init__(self, repo_path: Path | str, name: str = 'transaction')`
   - `register_temp_path(self, path: Path | str) -> Path`
   - `register_temp_dir(self, dir_path: Path | str) -> Path`
   - `rollback(self) -> None`
   - `commit(self) -> None`
-- `def workspace_transaction(repo_path: Path | str, name: str = 'operation') -> Generator[WorkspaceTransaction]` (L59)
+- `def workspace_transaction(repo_path: Path | str, name: str = 'operation') -> Generator[WorkspaceTransaction]` (L63)
 
 ### `src/wrench/core/reflog.py` (18 lines)
 - `def get_reflog(repo: RepoHandle) -> list[ReflogEntry]` (L11)
 - `def restore_to_ref(repo: RepoHandle, sha: str) -> None` (L16)
 
-### `src/wrench/core/reflog_ops.py` (85 lines)
+### `src/wrench/core/reflog_ops.py` (86 lines)
 - `def list_reflog(repo, ref: str = 'HEAD', limit: int = 100) -> list[ReflogEntry]` (L13)
 - `def reset_to_reflog_entry(repo, sha: str, mode: str = 'hard') -> None` (L68)
-- `def create_branch_from_reflog(repo, branch_name: str, sha: str) -> None` (L83)
+- `def create_branch_from_reflog(repo, branch_name: str, sha: str) -> None` (L84)
 
-### `src/wrench/core/remote_urls.py` (117 lines)
+### `src/wrench/core/remote_urls.py` (119 lines)
 - `@dataclass class RemoteUrlParts` (L12)
   - **Fields:** `protocol: str; host: str; owner: str; repo: str`
 - `def parse_remote_url(url: str) -> RemoteUrlParts | None` (L21)
 - `def host_of_instance_url(instance_url: str) -> str` (L96)
 
-### `src/wrench/core/security_sanitizer.py` (108 lines)
+### `src/wrench/core/security_sanitizer.py` (111 lines)
 - `def validate_clone_url(url: str) -> str` (L31)
-- `def validate_git_ref(ref: str) -> str` (L77)
-- `def redact_secrets(text: str) -> str` (L99)
+- `def validate_git_ref(ref: str) -> str` (L80)
+- `def redact_secrets(text: str) -> str` (L102)
 
-### `src/wrench/core/signing_ops.py` (249 lines)
+### `src/wrench/core/signing_ops.py` (252 lines)
 - `def parse_signature_log_output(output: str) -> dict[str, SignatureStatus]` (L21)
-- `def verify_commit_signatures_batch(repo_path: Path | str, oids: list[str], settings: Any = None) -> dict[str, SignatureStatus]` (L86)
-- `def clear_signature_cache() -> None` (L174)
-- `def list_available_signing_keys() -> list[SigningKey]` (L179)
+- `def verify_commit_signatures_batch(repo_path: Path | str, oids: list[str], settings: Any = None) -> dict[str, SignatureStatus]` (L87)
+- `def clear_signature_cache() -> None` (L176)
+- `def list_available_signing_keys() -> list[SigningKey]` (L181)
 
-### `src/wrench/core/snapshots.py` (290 lines)
+### `src/wrench/core/snapshots.py` (299 lines)
 - `@dataclass class Snapshot` (L22)
   - **Fields:** `id: int; created_at: str; trigger_type: str; is_manual: bool; label: str | None; ref_name: str`
 - `@dataclass class SnapshotSettings` (L32)
   - **Fields:** `trigger_on_commit: bool; trigger_on_timer: bool; timer_interval_minutes: int; trigger_before_risky_op: bool; max_count: int; max_age_days: int | None; untracked_capture_mode: str; untracked_per_file_cap_mb: int; untracked_total_cap_mb: int`
 - `def maybe_create_safety_snapshot(repo: RepoHandle, op_name: str, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> Snapshot | None` (L62)
 - `def take_snapshot(repo: RepoHandle, trigger_type: str, *, label: str | None = None, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> Snapshot | None` (L87)
-- `def list_snapshots(repo: RepoHandle, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> list[Snapshot]` (L154)
-- `def restore_snapshot(repo: RepoHandle, snapshot_id: int, *, conn: sqlite3.Connection | None = None) -> None` (L179)
-- `def prune_snapshots(repo: RepoHandle, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> int` (L199)
-- `def get_snapshot_settings(repo: RepoHandle, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> SnapshotSettings` (L226)
-- `def update_snapshot_settings(repo: RepoHandle, settings: SnapshotSettings, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> None` (L260)
+- `def list_snapshots(repo: RepoHandle, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> list[Snapshot]` (L159)
+- `def restore_snapshot(repo: RepoHandle, snapshot_id: int, *, conn: sqlite3.Connection | None = None) -> None` (L184)
+- `def prune_snapshots(repo: RepoHandle, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> int` (L205)
+- `def get_snapshot_settings(repo: RepoHandle, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> SnapshotSettings` (L235)
+- `def update_snapshot_settings(repo: RepoHandle, settings: SnapshotSettings, *, conn: sqlite3.Connection | None = None, repo_id: int | None = None) -> None` (L269)
 
-### `src/wrench/core/sparse_checkout.py` (517 lines)
+### `src/wrench/core/sparse_checkout.py` (522 lines)
 - `def invalidate_sparse_state_cache(repo_path: Path | str | None = None) -> None` (L33)
-- `def is_sparse_checkout_enabled(repo_path: Path | str) -> bool` (L210)
-- `def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState` (L220)
-- `def init_sparse_checkout(repo_path: Path | str, *, cone: bool = True) -> None` (L274)
-- `def list_sparse_directories(repo_path: Path | str, *, _repo: pygit2.Repository | None = None, _sparse_file: Path | None = None, _cone_mode: bool | None = None) -> list[str]` (L283)
-- `def set_sparse_directories(repo_path: Path | str, dirs: list[str], *, cone: bool = True, warnings_out: list[str] | None = None) -> None` (L331)
-- `def disable_sparse_checkout(repo_path: Path | str, *, warnings_out: list[str] | None = None) -> None` (L366)
-- `def list_tree_subdirectories(repo_path: Path | str, parent_rel_path: str = '') -> list[TreeDirectoryEntry]` (L383)
-- `def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]` (L480)
+- `def is_sparse_checkout_enabled(repo_path: Path | str) -> bool` (L212)
+- `def get_sparse_checkout_state(repo_path: Path | str) -> SparseCheckoutState` (L222)
+- `def init_sparse_checkout(repo_path: Path | str, *, cone: bool = True) -> None` (L276)
+- `def list_sparse_directories(repo_path: Path | str, *, _repo: pygit2.Repository | None = None, _sparse_file: Path | None = None, _cone_mode: bool | None = None) -> list[str]` (L285)
+- `def set_sparse_directories(repo_path: Path | str, dirs: list[str], *, cone: bool = True, warnings_out: list[str] | None = None) -> None` (L333)
+- `def disable_sparse_checkout(repo_path: Path | str, *, warnings_out: list[str] | None = None) -> None` (L369)
+- `def list_tree_subdirectories(repo_path: Path | str, parent_rel_path: str = '') -> list[TreeDirectoryEntry]` (L386)
+- `def list_head_top_directories(repo_path: Path | str, max_depth: int = 2) -> list[str]` (L485)
 
 ### `src/wrench/core/ssh_agent.py` (17 lines)
 - `def get_ssh_auth_socket() -> str | None` (L6)
 - `def configure_ssh_env(env: dict[str, str]) -> None` (L11)
 
-### `src/wrench/core/submodules.py` (159 lines)
-- `def list_submodules(repo) -> list[Submodule]` (L30)
-- `def submodule_status(repo, path: str) -> SubmoduleStatus` (L70)
-- `def init_submodule(repo, path: str | None = None) -> None` (L102)
-- `def update_submodules(repo, path: str | None = None, recursive: bool = True) -> None` (L116)
-- `def sync_submodules(repo, path: str | None = None) -> None` (L129)
-- `def add_submodule(repo, url: str, path: str) -> None` (L137)
+### `src/wrench/core/submodules.py` (161 lines)
+- `def list_submodules(repo) -> list[Submodule]` (L32)
+- `def submodule_status(repo, path: str) -> SubmoduleStatus` (L72)
+- `def init_submodule(repo, path: str | None = None) -> None` (L104)
+- `def update_submodules(repo, path: str | None = None, recursive: bool = True) -> None` (L118)
+- `def sync_submodules(repo, path: str | None = None) -> None` (L131)
+- `def add_submodule(repo, url: str, path: str) -> None` (L139)
 
-### `src/wrench/core/worktrees.py` (213 lines)
+### `src/wrench/core/worktrees.py` (215 lines)
 - `def list_worktrees(repo_path: Path | str) -> list[WorktreeInfo]` (L20)
-- `def format_worktree_path(repo_path: Path | str, branch_name: str, template: str | None = None) -> Path` (L95)
-- `def add_worktree(repo_path: Path | str, target_path: Path | str, branch: str | None = None, *, branch_name: str | None = None, create_branch: bool = False, new_branch: bool = False, commit: str | None = None) -> WorktreeInfo` (L118)
-- `def lock_worktree(repo_path: Path | str, worktree_path: Path | str, reason: str = '') -> None` (L172)
-- `def unlock_worktree(repo_path: Path | str, worktree_path: Path | str) -> None` (L184)
-- `def remove_worktree(repo_path: Path | str, worktree_path: Path | str, *, force: bool = False) -> None` (L189)
-- `def prune_worktrees(repo_path: Path | str) -> None` (L203)
-- `def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None` (L208)
+- `def format_worktree_path(repo_path: Path | str, branch_name: str, template: str | None = None) -> Path` (L96)
+- `def add_worktree(repo_path: Path | str, target_path: Path | str, branch: str | None = None, *, branch_name: str | None = None, create_branch: bool = False, new_branch: bool = False, commit: str | None = None) -> WorktreeInfo` (L119)
+- `def lock_worktree(repo_path: Path | str, worktree_path: Path | str, reason: str = '') -> None` (L174)
+- `def unlock_worktree(repo_path: Path | str, worktree_path: Path | str) -> None` (L186)
+- `def remove_worktree(repo_path: Path | str, worktree_path: Path | str, *, force: bool = False) -> None` (L191)
+- `def prune_worktrees(repo_path: Path | str) -> None` (L205)
+- `def cross_worktree_cherry_pick(target_worktree_path: Path | str, commit_oid: str) -> None` (L210)
+
+### `src/wrench/core/write_errors.py` (401 lines)
+- `def parse_git_progress_event(line: str, *, op_kind: str = 'transfer') -> ProgressEvent | None` (L126)
 
 ### `src/wrench/core/write_notes.py` (267 lines)
 - `def read_commit_notes_thread(repo_path: Path | str, commit_sha: str, repo_slug: str = '') -> ConversationThread` (L109)
@@ -725,40 +777,40 @@
 - `def delete_commit_note_comment(repo_path: Path | str, commit_sha: str, comment_id: str) -> bool` (L215)
 - `def toggle_commit_note_reaction(repo_path: Path | str, commit_sha: str, comment_id: str, reaction_code: str, user: str = 'you') -> tuple[ReactionSummary, ...]` (L235)
 
-### `src/wrench/core/write_ops.py` (1146 lines)
-- `def run_git(repo_path: Path | str, args: list[str], *, timeout: int = 30, check: bool = True, input_text: str | None = None) -> subprocess.CompletedProcess` (L64)
-- `def ensure_wrench_credential_config(repo_path: Path | str, pygit2_repo: pygit2.Repository | None = None) -> None` (L155)
-- `def run_git_streaming(repo_path: Path | str, args: list[str], *, timeout: int = 600, on_stderr_line: Callable[[str], None] | None = None, cancel_event: threading.Event | None = None) -> tuple[int, str, str]` (L225)
-- `def commit(repo_path: Path, message: str, *, amend: bool = False) -> str` (L380)
-- `def create_branch(repo_path: Path, name: str, from_ref: str = 'HEAD') -> None` (L408)
-- `def switch_branch(repo_path: Path, name: str) -> None` (L420)
-- `def delete_branch(repo_path: Path, name: str, *, force: bool = False) -> None` (L425)
-- `def rename_branch(repo_path: Path, old: str, new: str) -> None` (L439)
-- `def create_tag(repo_path: Path | str, name: str, target: str = 'HEAD') -> None` (L444)
-- `def stash_push(repo_path: Path, message: str | None = None) -> str` (L449)
-- `def stash_pop(repo_path: Path | str, stash_id: str | int = 0) -> None` (L458)
-- `def stash_apply(repo_path: Path | str, stash_id: str) -> None` (L464)
-- `def stash_drop(repo_path: Path | str, stash_id: str) -> None` (L469)
-- `def discard_file(repo_path: Path | str, file_path: str) -> None` (L474)
-- `def init_repo(repo_path: Path | str) -> None` (L497)
-- `def push(repo_path: Path | str, remote: str, branch: str, *, force: bool = False, extra_config: dict[str, str] | None = None, timeout: float = 1800.0, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L511)
-- `def push_incremental_batches(repo_path: Path | str, remote: str, branch: str, *, chunk_size: int = 20, force: bool = False, extra_config: dict[str, str] | None = None, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L562)
-- `def pull(repo_path: Path | str, remote: str, branch: str, *, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L650)
-- `def fetch(repo_path: Path | str, remote: str, *, db_conn: sqlite3.Connection | None = None, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L688)
-- `def clone_repo(url: str, dest: Path | str, *, timeout: int = 600, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None, branch: str | None = None, recursive: bool = False, filter_spec: str | None = None, sparse: bool = False) -> CloneResult` (L756)
-- `def merge(repo_path: Path | str, source_branch: str) -> MergeResult` (L861)
-- `def merge_abort(repo_path: Path | str) -> None` (L903)
-- `def rebase(repo_path: Path | str, onto: str) -> RebaseResult` (L909)
-- `def rebase_continue(repo_path: Path | str) -> RebaseResult` (L946)
-- `def rebase_abort(repo_path: Path | str) -> None` (L966)
-- `def is_commit_graph_fresh(repo_path: Path | str, *, cooldown_seconds: float = 300.0) -> tuple[bool, int]` (L972)
-- `def write_commit_graph(repo_path: Path | str, *, reachable: bool = True, changed_paths: bool = True, timeout: int = 120) -> CommitGraphStats` (L1028)
-- `def checkout_pr_branch(repo_path: Path | str, remote_name: str, pr_number: int | str, local_branch_name: str, *, provider: str = 'github') -> str` (L1105)
+### `src/wrench/core/write_ops.py` (1229 lines)
+- `def run_git(repo_path: Path | str, args: list[str], *, timeout: int = 30, check: bool = True, input_text: str | None = None) -> subprocess.CompletedProcess` (L80)
+- `def ensure_wrench_credential_config(repo_path: Path | str, pygit2_repo: pygit2.Repository | None = None) -> None` (L192)
+- `def run_git_streaming(repo_path: Path | str, args: list[str], *, timeout: int = 600, on_stderr_line: Callable[[str], None] | None = None, cancel_event: threading.Event | None = None) -> tuple[int, str, str]` (L264)
+- `def commit(repo_path: Path, message: str, *, amend: bool = False) -> str` (L439)
+- `def create_branch(repo_path: Path, name: str, from_ref: str = 'HEAD') -> None` (L467)
+- `def switch_branch(repo_path: Path, name: str) -> None` (L479)
+- `def delete_branch(repo_path: Path, name: str, *, force: bool = False) -> None` (L484)
+- `def rename_branch(repo_path: Path, old: str, new: str) -> None` (L498)
+- `def create_tag(repo_path: Path | str, name: str, target: str = 'HEAD') -> None` (L503)
+- `def stash_push(repo_path: Path, message: str | None = None) -> str` (L508)
+- `def stash_pop(repo_path: Path | str, stash_id: str | int = 0) -> None` (L517)
+- `def stash_apply(repo_path: Path | str, stash_id: str) -> None` (L523)
+- `def stash_drop(repo_path: Path | str, stash_id: str) -> None` (L528)
+- `def discard_file(repo_path: Path | str, file_path: str) -> None` (L533)
+- `def init_repo(repo_path: Path | str) -> None` (L559)
+- `def push(repo_path: Path | str, remote: str, branch: str, *, force: bool = False, extra_config: dict[str, str] | None = None, timeout: float = 1800.0, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L573)
+- `def push_incremental_batches(repo_path: Path | str, remote: str, branch: str, *, chunk_size: int = 20, force: bool = False, extra_config: dict[str, str] | None = None, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L625)
+- `def pull(repo_path: Path | str, remote: str, branch: str, *, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L732)
+- `def fetch(repo_path: Path | str, remote: str, *, db_conn: sqlite3.Connection | None = None, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None) -> None` (L769)
+- `def clone_repo(url: str, dest: Path | str, *, timeout: int = 600, progress_cb: Callable[[int, str], None] | None = None, cancel_event: threading.Event | None = None, branch: str | None = None, recursive: bool = False, filter_spec: str | None = None, sparse: bool = False) -> CloneResult` (L836)
+- `def merge(repo_path: Path | str, source_branch: str) -> MergeResult` (L942)
+- `def merge_abort(repo_path: Path | str) -> None` (L984)
+- `def rebase(repo_path: Path | str, onto: str) -> RebaseResult` (L990)
+- `def rebase_continue(repo_path: Path | str) -> RebaseResult` (L1027)
+- `def rebase_abort(repo_path: Path | str) -> None` (L1047)
+- `def is_commit_graph_fresh(repo_path: Path | str, *, cooldown_seconds: float = 300.0) -> tuple[bool, int]` (L1053)
+- `def write_commit_graph(repo_path: Path | str, *, reachable: bool = True, changed_paths: bool = True, timeout: int = 120) -> CommitGraphStats` (L1109)
+- `def checkout_pr_branch(repo_path: Path | str, remote_name: str, pr_number: int | str, local_branch_name: str, *, provider: str = 'github') -> str` (L1188)
 
-### `src/wrench/core/write_undo.py` (167 lines)
+### `src/wrench/core/write_undo.py` (172 lines)
 - `def undo_last_commit(repo_path: Path | str, *, strategy: str = 'auto', pre_amend_oid: str | None = None) -> UndoCommitResult` (L38)
 
-### `src/wrench/credentials/__init__.py` (30 lines)
+### `src/wrench/credentials/__init__.py` (32 lines)
 - `def get_backend() -> CredentialBackend` (L18)
 
 ### `src/wrench/credentials/backend.py` (21 lines)
@@ -769,23 +821,23 @@
   - `delete_secret(self, key: str) -> None`
   - `unavailable_help_text(self) -> str`
 
-### `src/wrench/credentials/secret_service.py` (65 lines)
-- `class SecretServiceBackend(CredentialBackend)` (L12)
+### `src/wrench/credentials/secret_service.py` (70 lines)
+- `class SecretServiceBackend(CredentialBackend)` (L13)
   - `store_secret(self, key: str, secret: str, *, label: str) -> None`
   - `get_secret(self, key: str) -> str | None`
   - `delete_secret(self, key: str) -> None`
-- `class FlatpakSecretServiceBackend(SecretServiceBackend)` (L46)
+- `class FlatpakSecretServiceBackend(SecretServiceBackend)` (L51)
   - `unavailable_help_text(self) -> str`
-- `class AppImageSecretServiceBackend(SecretServiceBackend)` (L56)
+- `class AppImageSecretServiceBackend(SecretServiceBackend)` (L61)
   - `unavailable_help_text(self) -> str`
 
-### `src/wrench/credentials/signing_askpass.py` (126 lines)
+### `src/wrench/credentials/signing_askpass.py` (134 lines)
 - `class SigningAskpassBridge` (L17)
   - `__init__(self, prompt_callback: Callable[[str], str]) -> None`
   - `start(self) -> dict[str, str]`
   - `stop(self) -> None`
 
-### `src/wrench/forge/adapters/bitbucket.py` (455 lines)
+### `src/wrench/forge/adapters/bitbucket.py` (460 lines)
 - `class BitbucketAdapter(ForgeAdapter)` (L32)
   - `capabilities(self) -> ForgeCapability`
   - `authenticate(self) -> None`
@@ -802,7 +854,7 @@
   - `edit_comment(self, repo_slug: str, target_type: str, comment_id: str, new_body: str, is_op: bool = False, number: int | str | None = None) -> ForgeComment`
   - `delete_comment(self, repo_slug: str, target_type: str, comment_id: str, *, number: int | str | None = None) -> bool`
 
-### `src/wrench/forge/adapters/forgejo.py` (458 lines)
+### `src/wrench/forge/adapters/forgejo.py` (463 lines)
 - `class ForgejoAdapter(ForgeAdapter)` (L28)
   - `capabilities(self) -> ForgeCapability`
   - `list_pull_requests(self, owner: str, repo: str, state: str = 'open') -> list[PullRequest]`
@@ -819,7 +871,7 @@
   - `delete_comment(self, repo_slug: str, target_type: str, comment_id: str, *, number: int | str | None = None) -> bool`
   - `toggle_reaction(self, repo_slug: str, subject_type: str, subject_id: str, reaction_code: str, currently_reacted: bool, reaction_id: str | None = None, *, number: int | str | None = None) -> tuple[ReactionSummary, ...]`
 
-### `src/wrench/forge/adapters/github.py` (803 lines)
+### `src/wrench/forge/adapters/github.py` (812 lines)
 - `class GitHubAdapter(ForgeAdapter)` (L31)
   - `capabilities(self) -> ForgeCapability`
   - `list_pull_requests(self, owner: str, repo: str, state: str = 'open') -> list[PullRequest]`
@@ -842,7 +894,7 @@
   - `get_ci_job_log(self, repo_slug: str, job_id: str) -> str`
   - `rerun_ci_job(self, repo_slug: str, job_id: str) -> bool`
 
-### `src/wrench/forge/adapters/gitlab.py` (615 lines)
+### `src/wrench/forge/adapters/gitlab.py` (623 lines)
 - `class GitLabAdapter(ForgeAdapter)` (L30)
   - `capabilities(self) -> ForgeCapability`
   - `supported_review_actions(self) -> frozenset[str]`
@@ -863,20 +915,20 @@
   - `get_ci_job_log(self, repo_slug: str, job_id: str) -> str`
   - `rerun_ci_job(self, repo_slug: str, job_id: str) -> bool`
 
-### `src/wrench/forge/capability.py` (683 lines)
-- `def split_repo_slug(repo_slug: str) -> tuple[str, str]` (L41)
-- `def toggle_markdown_task_checkbox(body: str, item_index: int, checked: bool) -> str` (L52)
-- `def now_utc_iso() -> str` (L64)
-- `class SupportsPRReview(Protocol)` (L68)
+### `src/wrench/forge/capability.py` (722 lines)
+- `def split_repo_slug(repo_slug: str) -> tuple[str, str]` (L42)
+- `def toggle_markdown_task_checkbox(body: str, item_index: int, checked: bool) -> str` (L54)
+- `def now_utc_iso() -> str` (L66)
+- `class SupportsPRReview(Protocol)` (L70)
   - `list_pr_comments(self, repo_slug: str, pr_number: int) -> list[PRReviewComment]`
   - `post_pr_line_comment(self, repo_slug: str, pr_number: int, commit_id: str, path: str, line: int, body: str) -> PRReviewComment`
   - `resolve_pr_thread(self, repo_slug: str, pr_number: int, thread_id: str, resolved: bool) -> None`
   - `submit_pr_review(self, repo_slug: str, pr_number: int, event: str, body: str, comments: list[dict[str, Any]] | None = None) -> ForgeComment`
-- `class SupportsCILogs(Protocol)` (L86)
+- `class SupportsCILogs(Protocol)` (L88)
   - `get_ci_job_log(self, repo_slug: str, job_id: str) -> str`
   - `rerun_ci_job(self, repo_slug: str, job_id: str) -> bool`
-- `class ForgeCapability(Flag)` (L91)
-- `class ForgeAdapter(ABC)` (L100)
+- `class ForgeCapability(Flag)` (L93)
+- `class ForgeAdapter(ABC)` (L102)
   - **Fields:** `provider_id: str; account: ForgeAccount`
   - `__init__(self, account: ForgeAccount) -> None`
   - `close(self) -> None`
@@ -932,96 +984,96 @@
 - `@dataclass class ForgeAccount` (L69)
   - **Fields:** `id: int; provider: str; instance_url: str; label: str; username: str | None; secret_service_key: str; tls_ca_bundle_path: str | None = None; tls_insecure: bool = False`
 
-### `src/wrench/forge/oauth/github_device_flow.py` (209 lines)
+### `src/wrench/forge/oauth/github_device_flow.py` (213 lines)
 - `@dataclass class DeviceFlowCodes` (L22)
   - **Fields:** `device_code: str; user_code: str; verification_uri: str; interval: int; expires_in: int`
 - `def request_device_code(client_id: str, scope: str = 'repo workflow', instance_url: str = 'https://github.com') -> DeviceFlowCodes` (L52)
-- `def poll_for_token(client_id: str, device_code: str, interval: int, expires_in: int, cancel_event: threading.Event, instance_url: str = 'https://github.com') -> str` (L122)
+- `def poll_for_token(client_id: str, device_code: str, interval: int, expires_in: int, cancel_event: threading.Event, instance_url: str = 'https://github.com') -> str` (L123)
 
-### `src/wrench/forge/registry.py` (240 lines)
+### `src/wrench/forge/registry.py` (246 lines)
 - `def discover_adapters() -> dict[str, type[ForgeAdapter]]` (L40)
-- `def get_adapter_class(provider: str) -> type[ForgeAdapter]` (L79)
-- `def is_forge_enabled(repo_path: str | None = None) -> bool` (L88)
-- `def is_provider_enabled(provider: str, repo_path: str | None = None) -> bool` (L99)
-- `def get_adapter_for_account(account: ForgeAccount, repo_path: str | None = None, check_enabled: bool = False) -> ForgeAdapter | None` (L112)
-- `def clear_adapter_cache() -> None` (L130)
-- `def close_avatar_http_client() -> None` (L166)
-- `def fetch_avatar_bytes(url: str, headers: dict[str, str] | None = None, timeout: float = 10.0) -> bytes` (L188)
+- `def get_adapter_class(provider: str) -> type[ForgeAdapter]` (L82)
+- `def is_forge_enabled(repo_path: str | None = None) -> bool` (L91)
+- `def is_provider_enabled(provider: str, repo_path: str | None = None) -> bool` (L102)
+- `def get_adapter_for_account(account: ForgeAccount, repo_path: str | None = None, check_enabled: bool = False) -> ForgeAdapter | None` (L115)
+- `def clear_adapter_cache() -> None` (L133)
+- `def close_avatar_http_client() -> None` (L169)
+- `def fetch_avatar_bytes(url: str, headers: dict[str, str] | None = None, timeout: float = 10.0) -> bytes` (L192)
 
 ### `src/wrench/storage/__init__.py` (12 lines)
 - `def get_connection(*args, **kwargs)` (L6)
 
-### `src/wrench/storage/cache.py` (481 lines)
+### `src/wrench/storage/cache.py` (485 lines)
 - `def parse_closing_issue_refs(commit_message: str) -> list[int]` (L47)
 - `def serialize_thread(thread: ConversationThread) -> str` (L168)
 - `def deserialize_thread(raw_json: str) -> ConversationThread` (L182)
 - `def save_cached_conversation_thread(conn: sqlite3.Connection, *, repo_path: str, forge_type: str, thread: ConversationThread) -> None` (L196)
 - `def get_cached_conversation_thread(conn: sqlite3.Connection, *, repo_path: str, forge_type: str, target_type: str, target_id: int | str) -> ConversationThread | None` (L229)
-- `def upsert_mention_items(conn: sqlite3.Connection, repo_path: str, items: list[dict[str, Any]]) -> None` (L251)
-- `def index_issues(conn: sqlite3.Connection, repo_path: str, issues: list[Issue]) -> None` (L295)
-- `def index_pull_requests(conn: sqlite3.Connection, repo_path: str, prs: list[PullRequest]) -> None` (L316)
-- `def index_participants(conn: sqlite3.Connection, repo_path: str, handles: list[str], display_names: dict[str, str] | None = None) -> None` (L337)
-- `def query_mention_candidates(conn: sqlite3.Connection, repo_path: str, trigger: str, query: str = '', limit: int = 20) -> list[MentionCandidate]` (L359)
-- `def get_mention_item(conn: sqlite3.Connection, repo_path: str, item_key: str, kind: str | None = None) -> dict[str, Any] | None` (L434)
+- `def upsert_mention_items(conn: sqlite3.Connection, repo_path: str, items: list[dict[str, Any]]) -> None` (L252)
+- `def index_issues(conn: sqlite3.Connection, repo_path: str, issues: list[Issue]) -> None` (L296)
+- `def index_pull_requests(conn: sqlite3.Connection, repo_path: str, prs: list[PullRequest]) -> None` (L317)
+- `def index_participants(conn: sqlite3.Connection, repo_path: str, handles: list[str], display_names: dict[str, str] | None = None) -> None` (L338)
+- `def query_mention_candidates(conn: sqlite3.Connection, repo_path: str, trigger: str, query: str = '', limit: int = 20) -> list[MentionCandidate]` (L360)
+- `def get_mention_item(conn: sqlite3.Connection, repo_path: str, item_key: str, kind: str | None = None) -> dict[str, Any] | None` (L437)
 
-### `src/wrench/storage/db.py` (183 lines)
-- `def take_corruption_notice() -> Path | None` (L22)
-- `def get_connection() -> sqlite3.Connection` (L39)
-- `def run_migrations(conn: sqlite3.Connection) -> None` (L65)
+### `src/wrench/storage/db.py` (204 lines)
+- `def take_corruption_notice() -> Path | None` (L23)
+- `def get_connection() -> sqlite3.Connection` (L53)
+- `def run_migrations(conn: sqlite3.Connection) -> None` (L84)
 
-### `src/wrench/storage/forge_accounts.py` (322 lines)
+### `src/wrench/storage/forge_accounts.py` (329 lines)
 - `@dataclass class ForgeAccountRecord` (L17)
   - **Fields:** `id: int; provider: str; instance_url: str; label: str; username: str | None; created_at: str; tls_ca_bundle_path: str | None = None; tls_insecure: bool = False`
 - `@dataclass class RepoForgeLink` (L31)
   - **Fields:** `repo_id: int; forge_account_id: int; remote_name: str; owner_slug: str; repo_slug: str`
 - `def add_account(conn: sqlite3.Connection, provider: str, instance_url: str, label: str, username: str | None, token: str, *, tls_ca_bundle_path: str | None = None, tls_insecure: bool = False) -> int` (L39)
-- `def list_accounts(conn: sqlite3.Connection, provider: str | None = None) -> list[ForgeAccountRecord]` (L91)
-- `def get_account_secret_key(conn: sqlite3.Connection, account_id: int) -> str | None` (L121)
-- `def get_account_full(conn: sqlite3.Connection, account_id: int) -> ForgeAccount | None` (L131)
-- `def update_account(conn: sqlite3.Connection, account_id: int, *, label: str, username: str | None = None, tls_ca_bundle_path: str | None = None, tls_insecure: bool = False) -> None` (L155)
-- `def update_username(conn: sqlite3.Connection, account_id: int, username: str) -> None` (L175)
-- `def remove_account(conn: sqlite3.Connection, account_id: int) -> None` (L185)
-- `def link_repo_to_account(conn: sqlite3.Connection, repo_id: int, forge_account_id: int, remote_name: str, owner_slug: str, repo_slug: str) -> None` (L205)
-- `def unlink_repo_account(conn: sqlite3.Connection, repo_id: int, remote_name: str) -> None` (L228)
-- `def get_link_for_remote(conn: sqlite3.Connection, repo_id: int, remote_name: str) -> RepoForgeLink | None` (L238)
-- `def list_links_for_repo(conn: sqlite3.Connection, repo_id: int) -> list[RepoForgeLink]` (L260)
-- `def find_link_by_path(conn: sqlite3.Connection, owner_slug: str, repo_slug: str, candidate_account_ids: list[int] | None = None) -> RepoForgeLink | None` (L282)
-- `def get_remote_slug(conn: sqlite3.Connection, repo_id: int, remote_name: str) -> tuple[str, str] | None` (L316)
+- `def list_accounts(conn: sqlite3.Connection, provider: str | None = None) -> list[ForgeAccountRecord]` (L96)
+- `def get_account_secret_key(conn: sqlite3.Connection, account_id: int) -> str | None` (L126)
+- `def get_account_full(conn: sqlite3.Connection, account_id: int) -> ForgeAccount | None` (L136)
+- `def update_account(conn: sqlite3.Connection, account_id: int, *, label: str, username: str | None = None, tls_ca_bundle_path: str | None = None, tls_insecure: bool = False) -> None` (L160)
+- `def update_username(conn: sqlite3.Connection, account_id: int, username: str) -> None` (L180)
+- `def remove_account(conn: sqlite3.Connection, account_id: int) -> None` (L190)
+- `def link_repo_to_account(conn: sqlite3.Connection, repo_id: int, forge_account_id: int, remote_name: str, owner_slug: str, repo_slug: str) -> None` (L211)
+- `def unlink_repo_account(conn: sqlite3.Connection, repo_id: int, remote_name: str) -> None` (L234)
+- `def get_link_for_remote(conn: sqlite3.Connection, repo_id: int, remote_name: str) -> RepoForgeLink | None` (L244)
+- `def list_links_for_repo(conn: sqlite3.Connection, repo_id: int) -> list[RepoForgeLink]` (L266)
+- `def find_link_by_path(conn: sqlite3.Connection, owner_slug: str, repo_slug: str, candidate_account_ids: list[int] | None = None) -> RepoForgeLink | None` (L289)
+- `def get_remote_slug(conn: sqlite3.Connection, repo_id: int, remote_name: str) -> tuple[str, str] | None` (L323)
 
-### `src/wrench/storage/health.py` (104 lines)
+### `src/wrench/storage/health.py` (108 lines)
 - `def check_database_health(conn: sqlite3.Connection) -> dict[str, Any]` (L17)
 - `def repair_database(db_path: Path | str) -> sqlite3.Connection` (L46)
-- `def garbage_collect_snapshots(repo_path: Path | str, conn: sqlite3.Connection) -> int` (L67)
+- `def garbage_collect_snapshots(repo_path: Path | str, conn: sqlite3.Connection) -> int` (L70)
 
-### `src/wrench/storage/repo_registry.py` (185 lines)
+### `src/wrench/storage/repo_registry.py` (187 lines)
 - `@dataclass class RepoRecord` (L15)
   - **Fields:** `id: int; path: str; display_name: str; last_branch: str | None; last_opened_at: str | None; is_missing: bool; created_at: str`
 - `def add_repo(conn: sqlite3.Connection, path: str, display_name: str | None = None) -> int` (L37)
-- `def list_repos(conn: sqlite3.Connection) -> list[RepoRecord]` (L63)
-- `def get_repo_by_path(conn: sqlite3.Connection, path: str) -> RepoRecord | None` (L72)
-- `def get_repo_by_id(conn: sqlite3.Connection, repo_id: int) -> RepoRecord | None` (L78)
-- `def remove_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L84)
-- `def touch_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L94)
-- `def update_last_opened(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L111)
-- `def update_last_branch(conn: sqlite3.Connection, path_or_id: str | int, branch: str) -> None` (L115)
-- `def mark_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L130)
-- `def clear_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L139)
-- `def relocate_repo(conn: sqlite3.Connection, old_path_or_id: str | int, new_path: str) -> None` (L149)
-- `def sync_missing_flags(conn: sqlite3.Connection) -> list[RepoRecord]` (L174)
+- `def list_repos(conn: sqlite3.Connection) -> list[RepoRecord]` (L64)
+- `def get_repo_by_path(conn: sqlite3.Connection, path: str) -> RepoRecord | None` (L73)
+- `def get_repo_by_id(conn: sqlite3.Connection, repo_id: int) -> RepoRecord | None` (L79)
+- `def remove_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L85)
+- `def touch_repo(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L95)
+- `def update_last_opened(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L112)
+- `def update_last_branch(conn: sqlite3.Connection, path_or_id: str | int, branch: str) -> None` (L116)
+- `def mark_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L131)
+- `def clear_missing(conn: sqlite3.Connection, path_or_id: str | int) -> None` (L140)
+- `def relocate_repo(conn: sqlite3.Connection, old_path_or_id: str | int, new_path: str) -> None` (L150)
+- `def sync_missing_flags(conn: sqlite3.Connection) -> list[RepoRecord]` (L176)
 
-### `src/wrench/storage/session_storage.py` (98 lines)
-- `def save_session(conn: sqlite3.Connection, session_name: str, repo_paths: list[str] | tuple[str, ...], active_index: int = 0, tabs: list[dict[str, Any]] | tuple[dict[str, Any], ...] = ()) -> None` (L23)
-- `def load_session(conn: sqlite3.Connection, session_name: str) -> WorkspaceSession | None` (L51)
-- `def list_sessions(conn: sqlite3.Connection) -> list[str]` (L85)
-- `def delete_session(conn: sqlite3.Connection, session_name: str) -> bool` (L91)
+### `src/wrench/storage/session_storage.py` (100 lines)
+- `def save_session(conn: sqlite3.Connection, session_name: str, repo_paths: list[str] | tuple[str, ...], active_index: int = 0, tabs: list[dict[str, Any]] | tuple[dict[str, Any], ...] = ()) -> None` (L24)
+- `def load_session(conn: sqlite3.Connection, session_name: str) -> WorkspaceSession | None` (L52)
+- `def list_sessions(conn: sqlite3.Connection) -> list[str]` (L87)
+- `def delete_session(conn: sqlite3.Connection, session_name: str) -> bool` (L93)
 
-### `src/wrench/storage/settings.py` (103 lines)
-- `def get_setting(conn: sqlite3.Connection, key: str) -> str | None` (L30)
-- `def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None` (L60)
-- `def delete_setting(conn: sqlite3.Connection, key: str) -> None` (L86)
+### `src/wrench/storage/settings.py` (106 lines)
+- `def get_setting(conn: sqlite3.Connection, key: str) -> str | None` (L31)
+- `def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None` (L63)
+- `def delete_setting(conn: sqlite3.Connection, key: str) -> None` (L89)
 
-### `src/wrench/storage/settings_registry.py` (802 lines)
-- `class SettingsRegistry(QObject)` (L65)
+### `src/wrench/storage/settings_registry.py` (827 lines)
+- `class SettingsRegistry(QObject)` (L66)
   - **Signals:** `setting_changed = Signal(str, object, object)`
   - `__init__(self, conn: sqlite3.Connection | None = None) -> None`
   - `register(self, spec: SettingSpec) -> None`
@@ -1047,8 +1099,8 @@
   - `apply_minimalist_local_only_preset(self, repo_path: str | None = None) -> None`
   - `export_json(self, file_path: str | Path) -> None`
   - `import_json(self, file_path: str | Path) -> None`
-- `def peek_settings_registry() -> SettingsRegistry | None` (L780)
-- `def get_settings_registry(conn: sqlite3.Connection | None = None) -> SettingsRegistry` (L785)
+- `def peek_settings_registry() -> SettingsRegistry | None` (L805)
+- `def get_settings_registry(conn: sqlite3.Connection | None = None) -> SettingsRegistry` (L810)
 
 ### `src/wrench/storage/settings_types.py` (56 lines)
 - `class SettingType(str, Enum)` (L13)
@@ -1070,19 +1122,23 @@
 - `def get_snapshot_settings(conn: sqlite3.Connection, repo_id: int) -> SnapshotSettingsRecord | None` (L83)
 - `def ensure_snapshot_settings(conn: sqlite3.Connection, repo_id: int) -> SnapshotSettingsRecord` (L104)
 
-### `src/wrench/ui/icons.py` (297 lines)
-- `def list_available_icons() -> set[str]` (L256)
-- `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L265)
-- `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L294)
+### `src/wrench/ui/icons.py` (320 lines)
+- `def list_available_icons() -> set[str]` (L279)
+- `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L288)
+- `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L317)
 
-### `src/wrench/ui/main_window.py` (3659 lines)
-- `class MainWindow(_PreferencesMixin, _ConsoleMixin, _SessionMixin, _TabsMixin, _RepoContextMixin, QMainWindow)` (L288)
+### `src/wrench/ui/main_window.py` (4368 lines)
+- `@dataclass class RepoWorkspaceSession` (L170)
+  - **Fields:** `repo_path: str; display_name: str; repo_handle: RepoHandle; watcher: RepoWatcher | None = None; launchpad_tab: RepoLaunchpadTab | None = None; changes_tab: ChangesTab | None = None; history_tab: HistoryTab | None = None; worktree_panel: WorktreePanel | None = None; sync_status: Any = None; is_initial: bool = False`
+- `class MainWindow(_PreferencesMixin, _ConsoleMixin, _SessionMixin, _TabsMixin, _RepoContextMixin, QMainWindow)` (L341)
   - `__init__(self, conn: Any = None, parent = None)`
   - `moveEvent(self, event) -> None`
   - `restart_snapshot_timer(self) -> None`
   - `request_restart(self) -> bool`
+  - `open_repo_in_workspace(self, path: str, *, replace_current: bool = False) -> RepoWorkspaceSession | None`
+  - `close_repo_from_workspace(self, repo_path: str) -> None`
 
-### `src/wrench/ui/theme.py` (1357 lines)
+### `src/wrench/ui/theme.py` (1372 lines)
 - `def is_dark_theme(widget_or_palette: QWidget | QPalette | None = None) -> bool` (L26)
 - `def create_pastel_light_palette() -> QPalette` (L139)
 - `def create_pastel_dark_palette() -> QPalette` (L162)
@@ -1119,26 +1175,28 @@
 - `def get_repo_switcher_tokens(is_dark: bool) -> dict[str, str]` (L1317)
 - `def get_toolbar_button_qss(is_dark: bool, *, icon_only: bool = False) -> str` (L1333)
 - `def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) -> str` (L1348)
+- `def get_repo_launchpad_tokens(is_dark: bool) -> dict[str, str]` (L1367)
+- `def get_disaster_tokens(is_dark: bool) -> dict[str, str]` (L1371)
 
-### `src/wrench/ui/workers.py` (259 lines)
-- `def set_activity_log(log: Any) -> None` (L24)
-- `def clear_activity_log(expected_log: Any = None) -> None` (L30)
-- `class GitOperationWorker(QObject)` (L105)
+### `src/wrench/ui/workers.py` (379 lines)
+- `def set_activity_log(log: Any) -> None` (L43)
+- `def clear_activity_log(expected_log: Any = None) -> None` (L49)
+- `class GitOperationWorker(QObject)` (L135)
   - **Signals:** `finished = Signal(object); failed = Signal(Exception); progress = Signal(int)`
   - `__init__(self, fn: Callable[..., Any], *args: Any, cancel_event: threading.Event | None = None, **kwargs: Any)`
   - `run(self) -> None`
-- `class WorkerThread(threading.Thread)` (L144)
-  - `__init__(self, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any], op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None)`
+- `class WorkerThread(threading.Thread)` (L182)
+  - `__init__(self, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any], op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, worker_id: int | None = None, scheduled_at: float | None = None)`
   - `run(self) -> None`
   - `isRunning(self) -> bool`
   - `wait(self, timeout: float | None = None) -> bool`
   - `quit(self) -> None`
-- `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L226)
-- `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L236)
+- `def wait_for_active_workers(timeout: float = 2.0) -> bool` (L330)
+- `def run_in_background(fn: Callable[..., Any], *args: Any, op_name: str = '', on_finished: Callable[[Any], None] | None = None, on_failed: Callable[[Exception], None] | None = None, on_progress: Callable[[int], None] | None = None, cancel_event: threading.Event | None = None, **kwargs: Any) -> WorkerThread` (L341)
 
-### `src/wrench/watcher/inotify_watcher.py` (758 lines)
-- `def stop_all_active_watchers() -> None` (L245)
-- `class RepoWatcher(QObject)` (L255)
+### `src/wrench/watcher/inotify_watcher.py` (804 lines)
+- `def stop_all_active_watchers() -> None` (L255)
+- `class RepoWatcher(QObject)` (L265)
   - **Signals:** `status_changed = Signal(); adaptive_fallback_activated = Signal(str, str); repo_missing = Signal(str)`
   - `__init__(self, repo_path: Path | str, on_change = None, parent = None, debounce_ms: int | None = None, settings_registry: SettingsRegistry | None = None)`
   - `status_info(self) -> WatcherStatusInfo`
@@ -1148,8 +1206,8 @@
   - `wait_until_ready(self, timeout: float = 3.0) -> bool`
   - `stop(self) -> None`
 
-### `src/wrench/watcher/polling_fallback.py` (116 lines)
-- `class PollingFallback(QObject)` (L19)
+### `src/wrench/watcher/polling_fallback.py` (119 lines)
+- `class PollingFallback(QObject)` (L20)
   - `__init__(self, repo_path: Path, signal: Signal, parent = None, interval_ms: int = 2000, git_dir: Path | None = None, on_missing: Callable[[], None] | None = None)`
   - `start(self) -> None`
   - `stop(self) -> None`

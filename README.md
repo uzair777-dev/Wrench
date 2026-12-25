@@ -6,7 +6,7 @@
 ![GitHub Repo stars](https://img.shields.io/github/stars/uzair777-dev/Wrench)
 [![Python: 3.15](https://img.shields.io/badge/Python-3.15-blue.svg)](https://www.python.org/)
 [![GUI: PySide6](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt%206-informational.svg)](https://www.qt.io/)
-[![Tests: 845 passed](https://img.shields.io/badge/Tests-845%20passed-brightgreen.svg)](tests/)
+[![Tests: 1021 passed](https://img.shields.io/badge/Tests-1021%20passed-brightgreen.svg)](tests/)
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/uzair777-dev/Wrench/ci.yml)
 
 ---
@@ -26,6 +26,9 @@
 - **Hybrid Speed + 100% Real Git Fidelity:** In-process `pygit2` (`libgit2`) reads paired with real system `git` CLI writes—so your custom hooks, `.gitconfig` rules, and merge strategies behave identically to terminal Git.
 - **Granular Staging & History Editing:** Whole-file, synthetic hunk, single-line, and intent-aware partial staging, a visual Interactive Rebase builder (`VP-2`), and an in-app 3-way merge resolver.
 - **Git Worktrees & Workspace Sessions (`VP-3`):** Create, list, lock/unlock, prune, and switch linked worktrees with custom path templating, cross-worktree cherry-pick (`cherry_pick_to_worktree`), tab container containment with `SafeStackedWidget` event filtering preventing view bleeds, and named multi-tab workspace sessions stored in SQLite (`workspace_sessions`).
+- **Multi-Repository Workspace & Per-Repo Launchpad (`VP-2.6b`):** Open multiple repositories side by side, switch context just by selecting a tab, and see circular-bracket `(repo-name)` badges on every tab. Each open repository gets its own dedicated `Launchpad (<repo>)` overview tab with live branch, sync, working-tree, forge, worktree and recent-commit status plus a 2×3 action grid.
+- **Real Progress Telemetry & `wrench-debug --detailed` (`VP-2.6c`):** Phase-weighted `ProgressEvent` telemetry across clone/fetch/pull/push/LFS/rebase steps with object counters, transfer rates, elapsed time, and an expandable live Git log stream inside `BusyOperationDialog`. `--detailed` installs a zero-overhead flight recorder covering workers, Git CLI, pygit2 reads, SQLite, forge HTTP, watcher events and settings gates, including stack traces for caught and uncaught exceptions.
+- **Catastrophic Git Disaster Recovery (`VP-2.6d`):** `Help -> Help, I Messed Up Bad…` (`Ctrl+Shift+H`) opens a 6-category, 30-playbook forensic scanner with a 7-pass probe suite, compound rescue planner (up to 6 causal tiers), 4-level persona header, out-of-standard clean-slate re-clone and working-tree file transplant with atomic rollback, plus a background health-pulse status-bar pill.
 - **Cryptographic Commit & Tag Signing (`VP-18`):** Asynchronous OpenPGP and SSH (`gpg.format = ssh`) commit and tag signature verification (`signing_ops.py`), graph and detail panel verification status badges (`Good`, `Bad`, `Untrusted`, `Expired`), and GUI passphrase askpass fallback bridge (`signing_askpass.py`).
 - **Git-Native Safety (Zero Custom Metadata):** Automatic pre-operation rolling snapshots (`git stash create` + untracked working-tree `.tar.gz` archives), reflog recovery, and stale `index.lock` cleanup—all while leaving your repository 100% plain standard Git.
 - **4-Host Forge Workflows Built In:** Native PRs, issues, in-app reviews, and CI status cards across **GitHub, GitLab, Forgejo/Gitea, and Bitbucket**—plus a FreeDesktop D-Bus Secret Service credential helper (`git-credential-wrench`).
@@ -76,7 +79,7 @@
   - `SparseCheckoutDialog` (`Repository -> Sparse-Checkout Directories...`) with lazy `QThreadPool` subdirectory tree expansion and watcher `suspend()/resume()` coordination.
   - Default 5,000-line / KB `DiffView` truncation cap with non-modal warning banner and 1-click full-diff reload.
 - **Universal Preferences Center (`Ctrl+,`) & Live Propagation**:
-  - Registry-driven interface with 119 preferences across 13 categories, two-row header with `Normal` (17 essential settings) / `Advanced` (all 119 settings) tier switching, instant `< 5 ms` search filtering, per-repository overrides, 150ms debounced auto-save with close-flush, bottom-right `Apply Changes` / `Apply Changes & Restart` confirmation button, 100-entry SQLite delta undo/redo, Minimalist Local-Only preset, and instant behavior application without restarts (with prompted restart for restart-flagged settings such as `ui.theme_mode`).
+  - Registry-driven interface with 124 preferences across 13 categories, two-row header with `Normal` (17 essential settings) / `Advanced` (all 124 settings) tier switching, instant `< 5 ms` search filtering, per-repository overrides, 150ms debounced auto-save with close-flush, bottom-right `Apply Changes` / `Apply Changes & Restart` confirmation button, 100-entry SQLite delta undo/redo, Minimalist Local-Only preset, and instant behavior application without restarts (with prompted restart for restart-flagged settings such as `ui.theme_mode`).
 - **Visual Interactive Rebase (`VP-2`)**:
   - Right-click any commit in the History graph (`Interactive Rebase from Here…`) to drag-and-drop reorder commits, assign `pick` / `reword` / `edit` / `squash` / `fixup` / `drop` actions, edit reword/squash messages inline, toggle `--autostash` / `--autosquash`, inspect the live secret-redacted `CliCommandPreviewBar`, and run `git rebase -i` safely via a `0o600` `GIT_SEQUENCE_EDITOR` helper with pre-op snapshots.
 - **Operation Feedback, Activity History & About Dialog (`Phase 4.6`)**:
@@ -123,7 +126,7 @@
 | **Phase 5 (Promoted)** | Self-Contained Linux Packaging (AppImage & Flatpak with Bundled Python 3.15 Runtime, `aur/wrench-bin`, `.deb`, `.rpm`) | 📋 Planned |
 | **Phase 6** | Git LFS & Submodule Management | 📋 Planned |
 | **Phase 7** | v1 Polish, Performance Benchmarks & Release | 📋 Planned |
-| **Phase 8 (v2 `VP-0`–`VP-26`)** | **Stage 1:** Universal `SettingsRegistry`, Zero-Copy Diffs (`OPT-8`), Single-Key Vim Chord Engine (`OPT-9`), Interactive Rebase, GPG/SSH Signing, 100k-Commit 60 FPS Graph & Command Palette (`Ctrl+K`)<br>**Stage 2:** Stacked Branches (`--update-refs`), Live `< 15 ms` Conflict Prediction (`git merge-tree --write-tree`), & `Ctrl+Alt+Z` Op-Log Time Machine<br>**Stage 3–6:** Wayland/XDG, Progressive Help, Blame Heatmap (`git log -L`), Bisect Wizard, 11-Forge Suite & 5-Stage Multi-Mirror DAG (`OPT-7`) | 🚧 In Progress (`VP-0`, `VP-2`, `VP-2.5`, `VP-3`, `VP-16`, `VP-18` Completed; [v2 Plan](dev/planning/v2-implementation-plan.md)) |
+| **Phase 8 (v2 `VP-0`–`VP-26`)** | **Stage 1:** Universal `SettingsRegistry`, Zero-Copy Diffs (`OPT-8`), Single-Key Vim Chord Engine (`OPT-9`), Interactive Rebase, GPG/SSH Signing, 100k-Commit 60 FPS Graph & Command Palette (`Ctrl+K`)<br>**Stage 2:** Stacked Branches (`--update-refs`), Live `< 15 ms` Conflict Prediction (`git merge-tree --write-tree`), & `Ctrl+Alt+Z` Op-Log Time Machine<br>**Stage 3–6:** Wayland/XDG, Progressive Help, Blame Heatmap (`git log -L`), Bisect Wizard, 11-Forge Suite & 5-Stage Multi-Mirror DAG (`OPT-7`) | 🚧 In Progress (`VP-0`, `VP-2`, `VP-2.5`, `VP-2.6`, `VP-3`, `VP-16`, `VP-18` Completed; [v2 Plan](dev/planning/v2-implementation-plan.md)) |
 
 ---
 
@@ -165,7 +168,7 @@ All developer binaries in `bin/` leverage `uv run --no-sync` for fast, offline e
 | Command | Action | Direct Path Alternative |
 | --- | --- | --- |
 | `wrench-run` | Launch the Wrench desktop application | `./bin/wrench-run` |
-| `wrench-debug` | Launch with verbose `--debug` structured logging | `./bin/wrench-debug` |
+| `wrench-debug` | Launch with verbose `--debug` structured logging (`--detailed` enables full-system telemetry, `--trace-file <path>` writes JSONL events) | `./bin/wrench-debug` |
 | `wrench-test` | Run the complete pytest test suite via `uv run` | `./bin/wrench-test` |
 | `wrench-lint` | Run Ruff linter and Black formatting checks via `uv run` | `./bin/wrench-lint` |
 | `wrench-format` | Automatically fix and format code with Ruff/Black via `uv run` | `./bin/wrench-format` |
@@ -183,7 +186,7 @@ All developer binaries in `bin/` leverage `uv run --no-sync` for fast, offline e
 - **Credential Storage:** `secretstorage` (FreeDesktop Secret Service D-Bus specification, lazily imported)
 - **Local Storage:** SQLite (`~/.local/share/wrench/wrench.db` via `platformdirs`, lazily imported)
 - **Filesystem Watcher:** `watchdog` (3-tier Inotify -> `.git`-only -> polling fallback) with Qt debounce event pipeline
-- **Testing:** `pytest`, `pytest-qt` (845 passed tests across unit, integration, and UI suites)
+- **Testing:** `pytest`, `pytest-qt` (1021 passed tests across unit, integration, and UI suites)
 
 For an in-depth exploration of data flows, concurrency models, and database schemas, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 

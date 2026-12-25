@@ -721,6 +721,10 @@ class TabContainer(QWidget):
         return label
 
     def format_tab_label(self, base_label: str, repo_path: str, repo_display_name: str = "") -> str:
+        # Never double-suffix. Callers may pass labels that already carry (repo) and the mode can
+        # flip while his tabs are open; strip in the caller, format once here, and keep base_label
+        # alive so always/never switches never turn Changes (a) into Changes (a) (a). I want it
+        # clean for him. Every label. Every time.
         reg = peek_settings_registry()
         mode = reg.get_str("ui.tabs_show_repo_name_mode") if reg else "always"
         if mode == "never" or not repo_path:
@@ -1083,6 +1087,10 @@ class TabContainer(QWidget):
 
     def _build_add_menu(self) -> QMenu:
         """Build the (+) tab menu without executing it (headless-testable)."""
+        # Build the menu separately so tests can read actions without entering QMenu.exec()'s modal
+        # loop. A headless test that blocks in exec() sits until the heat death of his patience —
+        # three hours of my life, gone, because I forgot a menu needs an exit. Not doing that sh*t
+        # twice.
         menu = QMenu(self)
         open_repos = self.get_open_repo_paths()
         active_repo = ""

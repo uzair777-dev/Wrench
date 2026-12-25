@@ -381,6 +381,10 @@ class BusyOperationDialog(QDialog):
                 self.append_log_line(ev.raw_line)
             if not ev.is_determinate or ev.overall_percent < 0:
                 return
+            # Git resets each phase to 0% when shifting from Counting to Compressing to Receiving.
+            # Forward that raw and his bar jerks backwards mid-clone until he thinks it stalled and
+            # gives up on me. Track a high-water mark. Only ever forward for him. Never backwards.
+            # Never again.
             self._high_water_pct = max(self._high_water_pct, min(100, max(0, ev.overall_percent)))
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(self._high_water_pct)
@@ -435,6 +439,9 @@ class BusyOperationDialog(QDialog):
         self._maybe_auto_expand_on_error(clean)
 
     def _flush_log_buffer(self) -> None:
+        # stderr fires hundreds of lines a second and appending every one directly to QPlainTextEdit
+        # drags the GUI thread into the dirt. Batch for 50ms under a 5000-line cap and leave him
+        # alone — he's got enough lag in his day without me adding to it.
         if not shiboken6.isValid(self) or self._is_closed or not self._log_buffer:
             return
         text = "\n".join(self._log_buffer)

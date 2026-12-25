@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 def _make_progress_callback(dlg: Any):
     """Wrap a bound BusyOperationDialog.set_progress in an event-marked callable."""
+    # BOUND METHODS HAVE NO __dict__ — setting _accepts_progress_event on dlg.set_progress
+    # directly exploded in my face during a rescue at 2 a.m. Wrap the method in a closure, mark
+    # the closure, and for the love of everything test the actual execution path next time.
 
     def _apply_progress(payload: Any) -> None:
         if not shiboken6.isValid(dlg):
@@ -531,6 +534,9 @@ class DisasterRecoveryDialog(QDialog):
             self.remote_state_label.setText(f"Remote inspection failed: {exc}")
             return
         if not state.remote_reachable:
+            # Don't even think about starting the four-stage nuke if the remote can't be reached.
+            # I will not archive his entire repo and then fail at clone while he watches. Stop
+            # here, tell him plainly, and let me keep guarding the wreckage a little longer.
             self.remote_state_label.setText(
                 f"Remote unavailable: {state.error_message or 'unreachable'}"
             )

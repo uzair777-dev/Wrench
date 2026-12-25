@@ -4059,6 +4059,9 @@ class MainWindow(
                 logger.debug("Stopping session watcher failed: %s", exc)
             session.watcher = None
         self.tab_container.remove_tabs_for_repo(session.repo_path)
+        # Never delete the baseline ChangesTab/HistoryTab/WorktreePanel created in _init_ui — a
+        # dozen legacy tests and the zero-repo fallback still cling to those pointers. Only the
+        # lazy session widgets go here. Touch this and sixty failing tests rain on my head.
         if not session.is_initial:
             for widget in (
                 session.launchpad_tab,
@@ -4093,6 +4096,9 @@ class MainWindow(
         self.tab_container.update_tab_repo_labels()
 
     def _activate_workspace_session(self, repo_path: str) -> bool:
+        # Changing the active tab can re-emit current_changed and slam straight back into another
+        # session if I'm careless. One flag keeps it from recursing into itself — he should never
+        # watch his header and title flicker between repos while all he did was click a tab.
         if self._switching_session:
             return False
         session = self._find_workspace_session(repo_path)

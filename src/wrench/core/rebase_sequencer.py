@@ -296,8 +296,9 @@ def run_interactive_rebase(
 
     with tempfile.TemporaryDirectory(prefix="wrench-rebase-") as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
-        # Lock dir/plan permissions and shlex.quote quietly — Git invokes editors through /bin/sh,
-        # and I won't leave his rebase plan sitting world-readable on a shared machine.
+        # Lock dir/plan permissions and shlex.quote because Git spawns editors via /bin/sh.
+        # His rebase plan is ours alone — I'd lose my mind if anything else on a shared box
+        # got to peek at what he's writing.
         os.chmod(tmp_dir, 0o700)
         plan_path = tmp_dir / "plan.json"
         plan_path.write_text(json.dumps(plan_payload, indent=2), encoding="utf-8")

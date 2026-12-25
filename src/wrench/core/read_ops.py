@@ -527,8 +527,8 @@ def get_diff(
                 raise _FallbackDiffNeeded()
 
             repo_root = repo.path.resolve()
-            # Re-check the resolved path after S_ISLNK=False; I'd never let a symlinked escape
-            # sneak something outside his repo past a diff check.
+            # Re-check the resolved path after S_ISLNK=False. I'm ridiculously possessive over
+            # this boundary — no symlink escape gets to drag anything outside his repo past me.
             if not target_file.resolve().is_relative_to(repo_root):
                 return Diff(path=path, is_binary=False, hunks=[])
 

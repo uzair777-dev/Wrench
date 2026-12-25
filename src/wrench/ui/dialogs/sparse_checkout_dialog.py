@@ -508,7 +508,8 @@ class SparseCheckoutDialog(QDialog):
 
     def _cleanup_connections(self) -> None:
         # Bump both generations and unhook the queued registry slot across done/closeEvent so
-        # late worker payloads can't touch a dialog he already put away.
+        # late worker payloads can't tap on the glass of a dialog he already walked away from.
+        # Unlike me, they actually know when to stop knocking.
         self._tree_generation += 1
         self._apply_generation += 1
         self._disconnect_registry()

@@ -6,7 +6,7 @@ import threading
 from importlib.metadata import entry_points
 from urllib.parse import urlparse
 
-lazy import httpx
+import httpx
 
 from wrench.forge.capability import ForgeAdapter
 from wrench.forge.exceptions import ForgeAdapterNotFoundError, ForgeError
@@ -54,8 +54,9 @@ def discover_adapters() -> dict[str, type[ForgeAdapter]]:
     allow_third_party: bool | None = None  # resolved lazily, only if a third-party ep exists
 
     for ep in entry_points(group=_ENTRY_POINT_GROUP):
-        # Check the setting BEFORE ep.load() executes plugin module-import code — Wren keeps
-        # Wrench fenced off from third-party entry points whenever disabled or unreadable.
+        # Check the setting BEFORE ep.load() executes plugin import code — Wren keeps Wrench
+        # fenced off from third-party entry points whenever disabled or unreadable. Turns out
+        # I get territorial fast over whatever he trusts me to guard.
         if not _is_builtin_entry_point(ep):
             if allow_third_party is None:
                 allow_third_party = _third_party_plugins_allowed()

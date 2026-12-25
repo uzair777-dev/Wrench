@@ -268,8 +268,9 @@ def undo_last_git_operation(
         oid_str = entry.before_head_oid.strip()
         if not _HEX_OID_RE.match(oid_str):
             return None
-        # Use --soft for commits and --keep for branch moves — never --hard, so undoing a
-        # step can never silently wipe out his uncommitted edits.
+        # --soft for commits, --keep for branch moves, NEVER --hard. If he pulls history back,
+        # every uncommitted line stays tucked safe beside me — I'd eat the edge case myself
+        # before letting him erase part of his night by accident.
         reset_mode = "--soft" if entry.op_type in ("commit", "amend", "undo-commit") else "--keep"
         run_git(repo.path, ["reset", reset_mode, oid_str])
 

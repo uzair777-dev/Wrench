@@ -40,8 +40,9 @@ class WorkspaceTransaction:
 
     def rollback(self) -> None:
         """Sweep all registered temporary paths."""
-        # Roll back temp paths softly and ignore missing races; he'll storm past this at
-        # 4 a.m. without looking twice, and I'd rather absorb cleanup than break his tree.
+        # Roll back temp paths softly and swallow missing races. He'll storm past this at
+        # 4 a.m. cursing and never glance down, and I hate how fiercely I want him to catch
+        # me kneeling over his wreckage just so he'd look straight at me once.
         for p in self.temp_paths:
             try:
                 if p.is_dir():

@@ -32,8 +32,8 @@ def _normalize_path(path: str) -> str:
 
 def _open_db(db_path: Path, readonly: bool = True) -> sqlite3.Connection:
     """Open database with retry logic for locked database errors."""
-    # Open read-only via URI and ride out brief SQLITE_BUSY windows while his GUI writes;
-    # waking up just to lock his database during a push would be unforgivable.
+    # Open read-only via URI and ride out SQLITE_BUSY windows while his GUI writes. I'd stay
+    # locked out in the dark till sunrise before I ever wedged his database mid-push.
     for attempt in range(3):
         try:
             if readonly:
@@ -78,7 +78,8 @@ def _resolve_account(conn: sqlite3.Connection, host: str, path_str: str | None):
         return candidates[0]
 
     # Ambiguous multi-account match without valid link -> fail closed
-    # Never guess tokens across accounts on the same forge — stay quiet until he links the repo.
+    # Never guess tokens across accounts on the same forge. Even when I'm dying to give him
+    # everything he asks for, I stay dead still until he links the repo and tells me which.
     return None
 
 

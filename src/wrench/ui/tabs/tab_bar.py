@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
@@ -42,6 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from wrench.storage.settings_registry import peek_settings_registry
 from wrench.ui.icons import get_icon
 from wrench.ui.theme import (
     UI_CONTROL_METRICS,
@@ -61,6 +63,8 @@ class TabMetadata:
     icon: QIcon | None
     tab_type: str
     repo_path: str
+    base_label: str = ""
+    repo_display_name: str = ""
     entity_id: str | None = None
     closable: bool = True
     is_pinned: bool = False
@@ -87,6 +91,8 @@ class TabButton(QWidget):
     ):
         super().__init__(parent)
         self._label_text = label
+        self._base_label = label
+        self._repo_display_name = ""
         self._is_pinned = is_pinned
         self._closable = closable and not is_pinned
         self._is_active = False
@@ -246,8 +252,10 @@ class TabButton(QWidget):
         prefix = "📌 " if self._is_pinned else ""
         self.main_btn.setText(f"{prefix}{self._label_text}")
 
-    def set_label(self, label: str) -> None:
+    def set_label(self, label: str, repo_display_name: str = "") -> None:
         self._label_text = label
+        self._base_label = label
+        self._repo_display_name = repo_display_name
         self._update_display_text()
 
     def set_pinned(self, pinned: bool) -> None:
@@ -514,6 +522,8 @@ class TabContainer(QWidget):
     tabs_mutated = Signal()
     orientation_changed = Signal(Qt.Orientation)
     add_category_tab_requested = Signal(str)  # 'changes' | 'history' | 'pr_list' | 'issues_list'
+    add_tab_for_repo_requested = Signal(str, str)  # tab_type, repo_path
+    open_another_repo_requested = Signal()
 
     def __init__(
         self,
@@ -704,6 +714,69 @@ class TabContainer(QWidget):
             return self._tabs[index]
         return None
 
+    @staticmethod
+    def _strip_repo_suffix(label: str, repo_display_name: str) -> str:
+        if repo_display_name and label.endswith(f" ({repo_display_name})"):
+            return label[: -(len(repo_display_name) + 3)]
+        return label
+
+    def format_tab_label(self, base_label: str, repo_path: str, repo_display_name: str = "") -> str:
+        reg = peek_settings_registry()
+        mode = reg.get_str("ui.tabs_show_repo_name_mode") if reg else "always"
+        if mode == "never" or not repo_path:
+            return base_label
+        r_name = repo_display_name or Path(repo_path).name
+        if not r_name:
+            return base_label
+        if base_label.endswith(f" ({r_name})"):
+            return base_label
+        show = mode == "always" or (
+            mode in ("multi_repo_only", "when_multiple_repos_open")
+            and len(self.get_open_repo_paths()) > 1
+        )
+        return f"{base_label} ({r_name})" if show else base_label
+
+    def get_open_repo_paths(self) -> list[str]:
+        seen: list[str] = []
+        for tab in self._tabs:
+            if tab.repo_path and tab.repo_path not in seen:
+                seen.append(tab.repo_path)
+        return seen
+
+    def update_tab_repo_labels(self) -> None:
+        for idx, tab in enumerate(self._tabs):
+            base = tab.base_label or self._strip_repo_suffix(tab.label, tab.repo_display_name)
+            tab.base_label = base
+            new_label = self.format_tab_label(base, tab.repo_path, tab.repo_display_name)
+            tab.label = new_label
+            if idx < len(self._tab_buttons):
+                self._tab_buttons[idx].set_label(new_label, tab.repo_display_name)
+
+    def set_repo_for_tab(
+        self, widget: QWidget, repo_path: str, repo_display_name: str = ""
+    ) -> None:
+        for idx, tab in enumerate(self._tabs):
+            if tab.widget is widget:
+                tab.repo_path = repo_path
+                tab.repo_display_name = repo_display_name or (
+                    Path(repo_path).name if repo_path else ""
+                )
+                base = tab.base_label or self._strip_repo_suffix(tab.label, tab.repo_display_name)
+                tab.base_label = base
+                tab.label = self.format_tab_label(base, tab.repo_path, tab.repo_display_name)
+                if idx < len(self._tab_buttons):
+                    self._tab_buttons[idx].set_label(tab.label, tab.repo_display_name)
+                return
+
+    def remove_tabs_for_repo(self, repo_path: str) -> None:
+        for idx in range(len(self._tabs) - 1, -1, -1):
+            tab = self._tabs[idx]
+            if tab.repo_path == repo_path:
+                if tab.is_pinned:
+                    tab.is_pinned = False
+                    tab.closable = True
+                self.remove_tab(idx)
+
     def update_tab_repo_path(self, index: int, repo_path: str) -> None:
         """Updates the repo_path metadata for a tab at the given index."""
         if 0 <= index < len(self._tabs):
@@ -736,6 +809,7 @@ class TabContainer(QWidget):
         closable: bool = True,
         is_pinned: bool = False,
         activate: bool = True,
+        repo_display_name: str = "",
     ) -> int:
         """Adds a new tab or switches to an existing one if already open (deduplication rule).
 
@@ -768,12 +842,17 @@ class TabContainer(QWidget):
             actual_widget = widget
             is_loaded = True
 
+        r_name = repo_display_name or (Path(repo_path).name if repo_path else "")
+        base_label = self._strip_repo_suffix(label, r_name)
+        final_label = self.format_tab_label(base_label, repo_path, r_name)
         meta = TabMetadata(
             widget=actual_widget,
-            label=label,
+            label=final_label,
             icon=icon,
             tab_type=tab_type,
             repo_path=repo_path,
+            base_label=base_label,
+            repo_display_name=r_name,
             entity_id=entity_id,
             closable=closable and not is_pinned,
             is_pinned=is_pinned,
@@ -996,49 +1075,64 @@ class TabContainer(QWidget):
 
     def set_tab_label(self, index: int, label: str) -> None:
         if 0 <= index < len(self._tabs):
-            self._tabs[index].label = label
+            tab = self._tabs[index]
+            tab.base_label = self._strip_repo_suffix(label, tab.repo_display_name)
+            tab.label = self.format_tab_label(tab.base_label, tab.repo_path, tab.repo_display_name)
             if index < len(self._tab_buttons):
-                self._tab_buttons[index].set_label(label)
+                self._tab_buttons[index].set_label(tab.label, tab.repo_display_name)
+
+    def _build_add_menu(self) -> QMenu:
+        """Build the (+) tab menu without executing it (headless-testable)."""
+        menu = QMenu(self)
+        open_repos = self.get_open_repo_paths()
+        active_repo = ""
+        if 0 <= self._current_index < len(self._tabs):
+            active_repo = self._tabs[self._current_index].repo_path
+        if not active_repo and open_repos:
+            active_repo = open_repos[0]
+
+        def _add_actions(target_menu: QMenu, repo_path: str, for_repo_signal: bool) -> None:
+            entries = (
+                ("launchpad", "Launchpad"),
+                ("changes", "Changes"),
+                ("history", "History"),
+                ("pr_list", "Pull Requests"),
+                ("issues_list", "Issues"),
+                ("worktrees", "Worktree Manager"),
+            )
+            name = Path(repo_path).name if repo_path else ""
+            for tab_type, title in entries:
+                label = f"{title} ({name})" if name else title
+                act = target_menu.addAction(label)
+                if for_repo_signal:
+                    act.triggered.connect(
+                        lambda _checked=False, t=tab_type, r=repo_path: (
+                            self.add_tab_for_repo_requested.emit(t, r)
+                        )
+                    )
+                else:
+                    act.triggered.connect(
+                        lambda _checked=False, t=tab_type: self.add_category_tab_requested.emit(t)
+                    )
+
+        _add_actions(menu, active_repo, False)
+        if len(open_repos) > 1:
+            menu.addSeparator()
+            repo_menu = menu.addMenu(self.tr("Open Tab for Repository ▸"))
+            for repo_path in open_repos:
+                sub = repo_menu.addMenu(self.tr(Path(repo_path).name))
+                _add_actions(sub, repo_path, True)
+            repo_menu.addSeparator()
+            act_another = repo_menu.addAction(self.tr("➕ Open Another Repository…"))
+            act_another.triggered.connect(lambda: self.open_another_repo_requested.emit())
+        return menu
 
     def _show_add_menu(self) -> None:
         """Shows dropdown menu of available category tabs when (+) button is clicked."""
-        menu = QMenu(self)
-
-        # Check which category tabs are currently open
-        has_changes = any(t.tab_type == "changes" for t in self._tabs)
-        has_history = any(t.tab_type == "history" for t in self._tabs)
-        has_prs = any(t.tab_type == "pr_list" for t in self._tabs)
-        has_issues = any(t.tab_type == "issues_list" for t in self._tabs)
-        has_worktrees = any(t.tab_type == "worktrees" for t in self._tabs)
-
-        if not has_changes:
-            act_changes = menu.addAction(self.tr("Changes"))
-            act_changes.triggered.connect(lambda: self.add_category_tab_requested.emit("changes"))
-
-        if not has_history:
-            act_history = menu.addAction(self.tr("History"))
-            act_history.triggered.connect(lambda: self.add_category_tab_requested.emit("history"))
-
-        if not has_prs:
-            act_pr = menu.addAction(self.tr("Pull Requests"))
-            act_pr.triggered.connect(lambda: self.add_category_tab_requested.emit("pr_list"))
-
-        if not has_issues:
-            act_issues = menu.addAction(self.tr("Issues"))
-            act_issues.triggered.connect(
-                lambda: self.add_category_tab_requested.emit("issues_list")
-            )
-
-        if not has_worktrees:
-            act_worktrees = menu.addAction(self.tr("Worktree Manager"))
-            act_worktrees.triggered.connect(
-                lambda: self.add_category_tab_requested.emit("worktrees")
-            )
-
+        menu = self._build_add_menu()
         if menu.isEmpty():
             disabled_act = menu.addAction(self.tr("All category tabs are open"))
             disabled_act.setEnabled(False)
-
         menu.exec(self._add_btn.mapToGlobal(QPoint(0, self._add_btn.height())))
 
     def refresh_theme(self) -> None:

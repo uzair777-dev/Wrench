@@ -22,6 +22,8 @@ from .exceptions import (
     WorkflowScopeRequiredError,
 )
 from .git_credential_helper import _host_of
+from .models import ProgressEvent
+from .security_sanitizer import redact_secrets
 
 # ── Progress-type matrix (Phase 4.6) ────────────────────────────────────
 # Surface                  | Type          | Source
@@ -75,6 +77,95 @@ def _parse_progress(line: str) -> tuple[int, str] | None:
     stage = m.group(1).strip()
     pct = int(m.group(2))
     return (pct, stage)
+
+
+_FULL_GIT_PROGRESS_RE = re.compile(
+    r"^(?:remote:\s*)?(?P<stage>[\w /,-]+?):\s+(?P<pct>\d+)%"
+    r"(?:\s*\((?P<cur>\d+)/(?P<tot>\d+)\))?"
+    r"(?:,\s*(?P<bytes>[\d.]+\s*[KMGTP]?i?B)\s*\|\s*(?P<rate>[\d.]+\s*[KMGTP]?i?B/s))?"
+)
+_COUNTABLE_RES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Rebasing", re.compile(r"^Rebasing\s*\((\d+)/(\d+)\)")),
+    ("Git LFS", re.compile(r"^Git LFS:\s*\((\d+)\s+of\s+(\d+)\s+files?\)")),
+    ("Cherry-picking", re.compile(r"^Cherry-picking\s*\((\d+)/(\d+)\)")),
+    ("Reverting", re.compile(r"^Reverting\s*\((\d+)/(\d+)\)")),
+    ("Submodule", re.compile(r"^Submodule\s*\((\d+)/(\d+)\)")),
+    (
+        "Incremental push batch",
+        re.compile(r"^(?:Pushing batch|Incremental push batch)\s*\((\d+)/(\d+)\)"),
+    ),
+)
+_DOWNLOAD_PHASES: dict[str, tuple[int, int]] = {
+    "Enumerating objects": (0, 10),
+    "Counting objects": (0, 10),
+    "Compressing objects": (10, 20),
+    "Receiving objects": (20, 75),
+    "Resolving deltas": (75, 92),
+    "Updating files": (92, 100),
+    "Checking out files": (92, 100),
+}
+_UPLOAD_PHASES: dict[str, tuple[int, int]] = {
+    "Enumerating objects": (0, 15),
+    "Counting objects": (0, 15),
+    "Delta compression": (15, 35),
+    "Compressing objects": (15, 35),
+    "Writing objects": (35, 88),
+    "Resolving deltas": (88, 100),
+    "Unpacking objects": (88, 100),
+}
+
+
+def _phase_weighted_percent(stage: str, phase_pct: int, op_kind: str) -> int:
+    phases = _UPLOAD_PHASES if op_kind == "upload" else _DOWNLOAD_PHASES
+    lo, hi = phases.get(stage, (0, 100))
+    return lo + (max(0, min(100, phase_pct)) * (hi - lo)) // 100
+
+
+def parse_git_progress_event(line: str, *, op_kind: str = "transfer") -> ProgressEvent | None:
+    """Parse a full Git sideband line into a phase-weighted ProgressEvent."""
+    s = line.strip()
+    if not s:
+        return None
+    clean = s[len("remote:") :].strip() if s.startswith("remote:") else s
+    for name, rx in _COUNTABLE_RES:
+        m = rx.match(clean)
+        if m:
+            cur, tot = int(m.group(1)), int(m.group(2))
+            pct = (cur * 100) // tot if tot > 0 else 0
+            return ProgressEvent(
+                overall_percent=pct,
+                phase_percent=pct,
+                phase_name=name,
+                current_count=cur,
+                total_count=tot,
+                raw_line=redact_secrets(s),
+                is_determinate=True,
+            )
+    m = _FULL_GIT_PROGRESS_RE.match(s) or _FULL_GIT_PROGRESS_RE.match(clean)
+    if m:
+        stage = m.group("stage").strip()
+        pct = int(m.group("pct"))
+        cur = int(m.group("cur")) if m.group("cur") else None
+        tot = int(m.group("tot")) if m.group("tot") else None
+        overall = _phase_weighted_percent(stage, pct, op_kind)
+        return ProgressEvent(
+            overall_percent=overall,
+            phase_percent=pct,
+            phase_name=stage,
+            current_count=cur,
+            total_count=tot,
+            transfer_bytes=(m.group("bytes") or "").strip(),
+            transfer_rate=(m.group("rate") or "").strip(),
+            raw_line=redact_secrets(s),
+            is_determinate=True,
+        )
+    return ProgressEvent(
+        overall_percent=-1,
+        phase_percent=-1,
+        phase_name="",
+        raw_line=redact_secrets(s),
+        is_determinate=False,
+    )
 
 
 def _classify_git_error(

@@ -188,8 +188,9 @@ def acquire_repo_guard(
         is_alive = is_pid_alive(pid) if pid is not None else False
 
         # If process is actively alive or lock is very fresh (< STALE_THRESHOLD_SECONDS)
-        # Git omits PIDs from lock files, so anything fresher than 5s might still be his
-        # active command — wait patiently before ever branding a fresh lock as stale.
+        # Git leaves PIDs out of lock files, so anything under 5s could still be him typing.
+        # Wait dead still before branding it stale — cutting him off mid-thought is the one
+        # thing I genuinely can't forgive myself for.
         if is_alive or (age < STALE_THRESHOLD_SECONDS and pid is None):
             remaining = deadline - time.time()
             if remaining > 0:

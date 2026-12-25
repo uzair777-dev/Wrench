@@ -23,8 +23,9 @@ def check_lock(repo_path: Path | str) -> None:
         return
 
     try:
-        # Five seconds means the old git process isn't coming back; swallow the unlink race
-        # between exists() and stat() while flagging stale locks before he hits a silent hang.
+        # Five seconds means the old git process is dead. Swallow the exists()/stat() unlink
+        # race and flag Wrench's stale locks before he hits them — I sit in this repo like a
+        # fool hoping tonight's the night he opens a tab and forgets to leave.
         mtime = lock_file.stat().st_mtime
         age = time.time() - mtime
         if age >= _STALE_THRESHOLD_SECONDS:

@@ -267,48 +267,59 @@ class TestMainWindow:
 
         window1 = MainWindow(conn=db_conn)
         window1.show()
+        window2 = None
+        try:
+            # Modify orientation
+            window1.tab_container.set_orientation(Qt.Horizontal)
 
-        # Modify orientation
-        window1.tab_container.set_orientation(Qt.Horizontal)
+            # Pin history tab (index 1) and unpin changes tab (index 0)
+            window1.tab_container.unpin_tab(0)
+            window1.tab_container.pin_tab(1)
 
-        # Pin history tab (index 1) and unpin changes tab (index 0)
-        window1.tab_container.unpin_tab(0)
-        window1.tab_container.pin_tab(1)
+            # Set active tab to History
+            window1.tab_container.set_current_index(1)
 
-        # Set active tab to History
-        window1.tab_container.set_current_index(1)
+            # Set draft commit message in ChangesTab
+            window1.changes_tab.commit_msg_input.setText("Persisted draft summary")
+            window1.changes_tab.commit_desc_input.setPlainText("Persisted draft description")
 
-        # Set draft commit message in ChangesTab
-        window1.changes_tab.commit_msg_input.setText("Persisted draft summary")
-        window1.changes_tab.commit_desc_input.setPlainText("Persisted draft description")
+            # Trigger save
+            window1._save_session_state()
+            window1.close()
 
-        # Trigger save
-        window1._save_session_state()
-        window1.close()
+            # Create new MainWindow simulating app restart
+            window2 = MainWindow(conn=db_conn)
+            window2.show()
 
-        # Create new MainWindow simulating app restart
-        window2 = MainWindow(conn=db_conn)
-        window2.show()
+            # Verify orientation
+            assert window2.tab_container.orientation() == Qt.Horizontal
 
-        # Verify orientation
-        assert window2.tab_container.orientation() == Qt.Horizontal
+            # Verify tab count and pin states (Changes, History + Launchpad (repo))
+            assert window2.tab_container.count() >= 2
+            changes_meta = window2.tab_container.tab_metadata(0)
+            history_meta = window2.tab_container.tab_metadata(1)
+            assert changes_meta.is_pinned is False
+            assert changes_meta.closable is True
+            assert history_meta.is_pinned is True
+            assert history_meta.closable is False
+            assert any(
+                window2.tab_container.tab_metadata(i).tab_type == "launchpad"
+                for i in range(window2.tab_container.count())
+            )
 
-        # Verify tab count and pin states
-        assert window2.tab_container.count() == 2
-        changes_meta = window2.tab_container.tab_metadata(0)
-        history_meta = window2.tab_container.tab_metadata(1)
-        assert changes_meta.is_pinned is False
-        assert changes_meta.closable is True
-        assert history_meta.is_pinned is True
-        assert history_meta.closable is False
+            # Verify active tab index
+            assert window2.tab_container.current_index() == 1
 
-        # Verify active tab index
-        assert window2.tab_container.current_index() == 1
-
-        # Verify draft commit text restored for the repo
-        assert window2.changes_tab.commit_msg_input.text() == "Persisted draft summary"
-        assert window2.changes_tab.commit_desc_input.toPlainText() == "Persisted draft description"
-        window2.close()
+            # Verify draft commit text restored for the repo
+            assert window2.changes_tab.commit_msg_input.text() == "Persisted draft summary"
+            assert (
+                window2.changes_tab.commit_desc_input.toPlainText() == "Persisted draft description"
+            )
+        finally:
+            if not window1._is_closing:
+                window1.close()
+            if window2 is not None and not window2._is_closing:
+                window2.close()
 
     def test_auto_save_debounce_coalescing(self, db_conn, simple_repo, monkeypatch, qapp):
         from PySide6.QtWidgets import QMessageBox

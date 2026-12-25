@@ -619,3 +619,85 @@ class PRReviewComment:
     body: str
     created_at: str
     is_resolved: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class ProgressEvent:
+    overall_percent: int
+    phase_percent: int
+    phase_name: str
+    current_count: int | None = None
+    total_count: int | None = None
+    transfer_bytes: str = ""
+    transfer_rate: str = ""
+    raw_line: str = ""
+    is_determinate: bool = True
+
+
+@dataclass(frozen=True)
+class DisasterCategorySpec:
+    category_id: str
+    icon_name: str
+    title: str
+    subtitle: str
+
+
+@dataclass(frozen=True)
+class DisasterFinding:
+    disaster_id: str
+    category_id: str
+    priority_tier: int
+    severity: str
+    title: str
+    mommy_scolding_quote: str
+    what_happened: str
+    why_standard_git_is_stuck: str
+    how_wrench_fixes_it: str
+    affected_items: tuple[str, ...] = ()
+    is_auto_detected: bool = False
+    recommended_fix_id: str = ""
+    supports_surgical_fix: bool = True
+    recommends_out_of_standard_reclone: bool = False
+
+
+@dataclass(frozen=True)
+class CompoundRescuePlan:
+    active_findings: tuple[DisasterFinding, ...]
+    ordered_fix_ids: tuple[str, ...]
+    disappointment_level: int
+    mommy_headline: str
+    mommy_compound_lecture: str
+    can_auto_heal_in_place: bool
+    recommends_nuclear_out_of_standard: bool
+    merged_unpushed_history_rewrite: bool
+
+
+@dataclass(frozen=True)
+class RemoteRescueState:
+    repo_path: str
+    remote_name: str
+    remote_url: str
+    target_branch: str
+    remote_head_oid: str
+    remote_head_subject: str
+    remote_head_author: str
+    remote_head_date: str
+    local_head_oid: str
+    unpushed_commit_count: int
+    working_files_to_backup_count: int
+    working_files_total_bytes: int
+    modified_or_untracked_sample: tuple[str, ...]
+    has_active_lfs_hooks_or_filters: bool
+    remote_reachable: bool
+    error_message: str | None = None
+
+
+@dataclass(frozen=True)
+class DisasterRecoveryResult:
+    success: bool
+    fix_id: str
+    summary: str
+    details: str = ""
+    backup_archive_path: str | None = None
+    restored_file_count: int = 0
+    remote_head_oid: str = ""

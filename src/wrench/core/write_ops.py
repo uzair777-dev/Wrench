@@ -21,6 +21,7 @@ from pathlib import Path
 import pygit2
 
 from . import ssh_agent
+from .detailed_telemetry import emit_telemetry, is_detailed_telemetry_active
 from .exceptions import (
     BranchAlreadyExistsError,
     BranchNotFullyMergedError,
@@ -36,19 +37,32 @@ from .models import (
     CloneResult,
     CommitGraphStats,
     MergeResult,
+    ProgressEvent,
     RebaseResult,
 )
 from .paths import resolve_common_git_dir, resolve_git_dir
 from .security_sanitizer import redact_secrets, validate_clone_url, validate_git_ref
 from .write_errors import (  # noqa: F401
+    _FULL_GIT_PROGRESS_RE,
     _LFS_RE,
     _PROGRESS_RE,
     _REBASE_RE,
     _classify_git_error,
     _parse_progress,
+    parse_git_progress_event,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _emit_progress(progress_cb: Callable[..., None] | None, event: ProgressEvent) -> None:
+    """Deliver a ProgressEvent to new callbacks and legacy (pct, stage) callbacks."""
+    if progress_cb is None:
+        return
+    if getattr(progress_cb, "_accepts_progress_event", False):
+        progress_cb(event)
+    elif event.overall_percent >= 0:
+        progress_cb(event.overall_percent, event.phase_name)
 
 
 def _git_env() -> dict[str, str]:
@@ -78,6 +92,9 @@ def run_git(
     env = _git_env()
 
     cmd = ["git"] + args
+    t0 = time.perf_counter()
+    if is_detailed_telemetry_active():
+        emit_telemetry("GIT-CLI", "SPAWN", f"git {' '.join(args)}", cwd=str(p), timeout=timeout)
     try:
         result = subprocess.run(
             cmd,
@@ -89,6 +106,13 @@ def run_git(
             env=env,
         )
     except subprocess.TimeoutExpired as e:
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "GIT-CLI",
+                "EXCEPTION",
+                f"Timeout: {safe_args}",
+                elapsed_ms=(time.perf_counter() - t0) * 1000,
+            )
         logger.error(
             "[git] Command timed out after %ds in '%s': git %s",
             timeout,
@@ -96,6 +120,17 @@ def run_git(
             safe_args,
         )
         raise GitCommandError(args, -1, f"Command timed out after {timeout}s") from e
+
+    if is_detailed_telemetry_active():
+        emit_telemetry(
+            "GIT-CLI",
+            "EXIT",
+            f"git exit {result.returncode}",
+            returncode=result.returncode,
+            elapsed_ms=(time.perf_counter() - t0) * 1000,
+            stdout_len=len(result.stdout or ""),
+            stderr_len=len(result.stderr or ""),
+        )
 
     if result.returncode != 0:
         logger.debug(
@@ -245,6 +280,7 @@ def run_git_streaming(
     logger.debug("[git-streaming] Executing in '%s': git %s", p, safe_args)
     env = _git_env()
     cmd = ["git"] + args
+    t0 = time.perf_counter()
 
     proc = subprocess.Popen(
         cmd,
@@ -253,6 +289,10 @@ def run_git_streaming(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
+    if is_detailed_telemetry_active():
+        emit_telemetry(
+            "GIT-CLI", "SPAWN", f"git {' '.join(args)}", pid=proc.pid, cwd=str(p), timeout=timeout
+        )
 
     stdout_chunks: list[str] = []
     stderr_chunks: list[str] = []
@@ -292,8 +332,11 @@ def run_git_streaming(
                     sep_len = 1
                 fragment = buffer[:split_pos]
                 buffer = buffer[split_pos + sep_len :]
-                if on_stderr_line and fragment:
-                    on_stderr_line(fragment)
+                if fragment:
+                    if is_detailed_telemetry_active():
+                        emit_telemetry("GIT-CLI", "STDERR_LINE", fragment)
+                    if on_stderr_line:
+                        on_stderr_line(fragment)
 
     t_stdout = threading.Thread(target=_read_stdout, daemon=True)
     t_stderr = threading.Thread(target=_read_stderr, daemon=True)
@@ -339,6 +382,17 @@ def run_git_streaming(
     returncode = proc.returncode if proc.returncode is not None else -1
     stdout_str = "".join(stdout_chunks)
     stderr_str = "".join(stderr_chunks)
+    if is_detailed_telemetry_active():
+        emit_telemetry(
+            "GIT-CLI",
+            "EXIT",
+            f"git-streaming exit {returncode}",
+            pid=proc.pid,
+            returncode=returncode,
+            elapsed_ms=(time.perf_counter() - t0) * 1000,
+            stdout_len=len(stdout_str),
+            stderr_len=len(stderr_str),
+        )
 
     if returncode != 0:
         logger.debug(
@@ -482,8 +536,9 @@ def discard_file(repo_path: Path | str, file_path: str) -> None:
     clean_rel = (file_path or "").rstrip("/")
     if not clean_rel or clean_rel.startswith("/") or ".." in Path(clean_rel).parts:
         raise ValueError(f"Invalid repository-relative path: {file_path!r}")
-    # Refuse path escapes and never follow a directory symlink into rmtree — discarding one
-    # bad entry must never reach outside his working tree.
+    # Refuse path escapes and never follow a directory symlink into rmtree. Even when he's
+    # furious and wants one bad file gone, I refuse to let it slip outside and hurt the
+    # rest of what he built — someone has to hold him back gently.
     target = (p / clean_rel).resolve()
     if not target.is_relative_to(p):
         raise ValueError(f"Path escapes repository root: {file_path!r}")
@@ -533,7 +588,8 @@ def push(
         for k, v in extra_config.items():
             args.extend(["-c", f"{k}={v}"])
     args.extend(["push", "--progress"])
-    # Always pass --force-with-lease so Wrench never lets him overwrite unseen remote commits.
+    # Always pass --force-with-lease. I'll take the argument over letting a tired late-night
+    # push stomp unseen remote commits and leave him furious at himself by morning.
     if force:
         args.append("--force-with-lease")
     # First push of a plain branch name with no upstream: set it so ahead/behind works.
@@ -542,10 +598,9 @@ def push(
     args.extend([remote, branch])
 
     def on_line(line: str):
-        if progress_cb:
-            prog = _parse_progress(line)
-            if prog:
-                progress_cb(prog[0], prog[1])
+        event = parse_git_progress_event(line, op_kind="upload")
+        if event:
+            _emit_progress(progress_cb, event)
 
     code, stdout, stderr = run_git_streaming(
         p,
@@ -626,11 +681,19 @@ def push_incremental_batches(
             raise GitCommandError(["push"], -1, "Push operation was cancelled by user")
         step += 1
         commit_sha = commits[idx]
-        if progress_cb:
-            progress_cb(
-                int((step / total_steps) * 100),
-                f"Pushing batch {step}/{total_steps} (commit {idx + 1}/{total_commits})",
-            )
+        pct = int((step / total_steps) * 100)
+        _emit_progress(
+            progress_cb,
+            ProgressEvent(
+                overall_percent=pct,
+                phase_percent=pct,
+                phase_name=f"Pushing batch {step}/{total_steps} (commit {idx + 1}/{total_commits})",
+                current_count=step,
+                total_count=total_steps,
+                raw_line=f"Pushing batch {step}/{total_steps}",
+                is_determinate=True,
+            ),
+        )
         push(
             p,
             remote,
@@ -644,8 +707,18 @@ def push_incremental_batches(
     if cancel_event and cancel_event.is_set():
         raise GitCommandError(["push"], -1, "Push operation was cancelled by user")
     step += 1
-    if progress_cb:
-        progress_cb(100, f"Pushing final branch tip ({total_commits}/{total_commits})")
+    _emit_progress(
+        progress_cb,
+        ProgressEvent(
+            overall_percent=100,
+            phase_percent=100,
+            phase_name=f"Pushing final branch tip ({total_commits}/{total_commits})",
+            current_count=total_commits,
+            total_count=total_commits,
+            raw_line="Pushing final branch tip",
+            is_determinate=True,
+        ),
+    )
     push(
         p,
         remote,
@@ -669,10 +742,9 @@ def pull(
     args = ["pull", "--progress", "--ff-only", remote, branch]
 
     def on_line(line: str):
-        if progress_cb:
-            prog = _parse_progress(line)
-            if prog:
-                progress_cb(prog[0], prog[1])
+        event = parse_git_progress_event(line, op_kind="download")
+        if event:
+            _emit_progress(progress_cb, event)
 
     code, stdout, stderr = run_git_streaming(
         p,
@@ -707,10 +779,9 @@ def fetch(
     args = ["fetch", "--progress", "--prune", remote]
 
     def on_line(line: str):
-        if progress_cb:
-            prog = _parse_progress(line)
-            if prog:
-                progress_cb(prog[0], prog[1])
+        event = parse_git_progress_event(line, op_kind="download")
+        if event:
+            _emit_progress(progress_cb, event)
 
     code, stdout, stderr = run_git_streaming(
         p,
@@ -798,10 +869,9 @@ def clone_repo(
     temp_dir = Path(tempfile.mkdtemp(prefix="wrench-clone-", dir=d.parent))
 
     def on_line(line: str):
-        if progress_cb:
-            prog = _parse_progress(line)
-            if prog:
-                progress_cb(prog[0], prog[1])
+        event = parse_git_progress_event(line, op_kind="download")
+        if event:
+            _emit_progress(progress_cb, event)
 
     clone_args = [
         "-c",

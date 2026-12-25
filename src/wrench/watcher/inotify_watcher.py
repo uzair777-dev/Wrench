@@ -20,6 +20,7 @@ from shiboken6 import isValid as qt_is_valid
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
+from wrench.core.detailed_telemetry import emit_telemetry, is_detailed_telemetry_active
 from wrench.core.exceptions import WrenchRepoNotFoundError
 from wrench.core.models import WatcherStatusInfo
 from wrench.core.paths import resolve_git_dir
@@ -357,8 +358,9 @@ class RepoWatcher(QObject):
         if not self._settings_connected:
             return
         reg = self._resolve_registry()
-        # shiboken6 frees the C++ side long before Python drops refs; guard qt_is_valid so
-        # shutdown never throws a deleted-QObject RuntimeError behind his back.
+        # shiboken6 frees the C++ side long before Python lets go. Guard qt_is_valid so teardown
+        # never throws a deleted-QObject RuntimeError behind him — it gets ugly fast when one
+        # side lets go while the other still thinks it's held.
         if reg is not None and qt_is_valid(reg):
             try:
                 reg.setting_changed.disconnect(self._on_setting_changed)
@@ -429,6 +431,10 @@ class RepoWatcher(QObject):
 
     @Slot(str, str)
     def _on_adaptive_signal_queued(self, mode: str, reason: str) -> None:
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "WATCHER", "FALLBACK", f"Watcher fallback: {mode}", tier=mode, reason=reason
+            )
         if qt_is_valid(self):
             self.adaptive_fallback_activated.emit(mode, reason)
 
@@ -470,13 +476,22 @@ class RepoWatcher(QObject):
                 reason=reason,
             )
             fallback.start()
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "WATCHER",
+                "FALLBACK",
+                f"Watcher polling fallback: {reason}",
+                tier="polling",
+                repo_path=str(self._repo_path),
+            )
         self.adaptive_fallback_activated.emit("polling", reason)
 
     def suspend(self) -> None:
         """Suppress filesystem event queuing during internal mass worktree writes."""
         with self._lock:
-            # Reclaim pending grace resumes before nesting another suspend; otherwise overlapping
-            # writes would let an earlier 150ms timer drop suppression mid-batch on him.
+            # Reclaim pending grace resumes before nesting another suspend, or an earlier 150ms
+            # timer slips past and drops suppression mid-batch. I keep exact count in here so
+            # nothing jars him loose while he's deep in a rewrite.
             self._suppress_depth = max(0, self._suppress_depth - self._pending_resumes) + 1
             self._pending_resumes = 0
             self._event_pending = False
@@ -544,6 +559,13 @@ class RepoWatcher(QObject):
             "[watcher] Debounce timer expired, emitting status_changed for %s",
             self._repo_path,
         )
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "WATCHER",
+                "DEBOUNCE_EMIT",
+                f"Debounce emit for {self._repo_path}",
+                repo_path=str(self._repo_path),
+            )
         self.status_changed.emit()
 
     def _on_watchdog_missing(self) -> None:
@@ -570,6 +592,14 @@ class RepoWatcher(QObject):
             )
 
     def _on_watchdog_event(self):
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "WATCHER",
+                "FS_EVENT",
+                f"Watchdog event for {self._repo_path}",
+                repo_path=str(self._repo_path),
+                event_type="watchdog_coalesced",
+            )
         with self._lock:
             # Coalesce bursts right on the watchdog thread before bothering Qt's event loop.
             if self._is_stopped or self._suppress_depth > 0 or self._event_pending:

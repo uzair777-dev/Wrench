@@ -13,6 +13,7 @@ from typing import Any, Protocol
 lazy import httpx
 
 from wrench import credentials
+from wrench.core.detailed_telemetry import emit_telemetry, is_detailed_telemetry_active
 from wrench.forge.exceptions import (
     ForgeAuthenticationError,
     ForgeCapabilityNotSupportedError,
@@ -188,17 +189,49 @@ class ForgeAdapter(ABC):
     ) -> httpx.Response:
         """Centralized HTTP dispatcher with error mapping and secret token protection."""
         headers, auth = self._auth_headers_and_auth()
+        t0 = time.perf_counter()
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "FORGE-HTTP",
+                "REQUEST",
+                f"{method} {path}",
+                method=method,
+                path=path,
+                provider=getattr(self.account, "provider", ""),
+            )
         try:
             resp = self._client.request(
                 method, path, params=params, json=json, headers=headers, auth=auth
             )
         except (httpx.ConnectError, httpx.TimeoutException) as e:
+            if is_detailed_telemetry_active():
+                emit_telemetry(
+                    "FORGE-HTTP",
+                    "FAILED",
+                    f"{method} {path} network failure",
+                    method=method,
+                    path=path,
+                    elapsed_ms=(time.perf_counter() - t0) * 1000,
+                    error=type(e).__name__,
+                )
             msg = str(e)
             if "SSL" in msg and not self.account.tls_insecure:
                 msg += (
                     " (if using self-signed certs, configure custom CA bundle in account settings)"
                 )
             raise ForgeUnreachableError(self.account.instance_url, msg) from e
+
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "FORGE-HTTP",
+                "RESPONSE",
+                f"{method} {path} -> {resp.status_code}",
+                method=method,
+                status_code=resp.status_code,
+                elapsed_ms=(time.perf_counter() - t0) * 1000,
+                from_cache=False,
+                provider=getattr(self.account, "provider", ""),
+            )
 
         # Trap GitLab's self-approval 400/401 before generic 401 marks his token expired/revoked.
         if resp.status_code in (400, 401) and "cannot approve" in resp.text.lower():
@@ -216,8 +249,6 @@ class ForgeAdapter(ABC):
                 or "rate limit" in resp.text.lower()
             ):
                 reset_epoch = int(resp.headers.get("x-ratelimit-reset", "0"))
-                import time
-
                 diff = max(1, reset_epoch - int(time.time())) if reset_epoch > 0 else 60
                 raise ForgeRateLimitedError(diff)
 

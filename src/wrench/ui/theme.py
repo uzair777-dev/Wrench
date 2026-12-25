@@ -1355,3 +1355,18 @@ def get_repo_switcher_search_box_qss(is_dark: bool, *, focused: bool = False) ->
         f"#RepoSwitcherSearchBox QLineEdit {{ background: transparent; border: none; "
         f"color: {t['text']}; padding: 2px 4px; }}"
     )
+
+
+REPO_LAUNCHPAD_TOKENS: dict[str, dict[str, str]] = {
+    "dark": {**REPO_SWITCHER_TOKENS["dark"], "peach": "#fab387", "mauve": "#cba6f7"},
+    "light": {**REPO_SWITCHER_TOKENS["light"], "peach": "#fe640b", "mauve": "#8839ef"},
+}
+DISASTER_TOKENS: dict[str, dict[str, str]] = dict(REPO_LAUNCHPAD_TOKENS)
+
+
+def get_repo_launchpad_tokens(is_dark: bool) -> dict[str, str]:
+    return REPO_LAUNCHPAD_TOKENS["dark" if is_dark else "light"]
+
+
+def get_disaster_tokens(is_dark: bool) -> dict[str, str]:
+    return DISASTER_TOKENS["dark" if is_dark else "light"]

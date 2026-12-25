@@ -30,8 +30,9 @@ _URL_TOKEN_USER_RE = re.compile(
 
 def validate_clone_url(url: str) -> str:
     """Validate repository clone URLs/paths against flag and transport injection (SEC-2)."""
-    # Git's '::' remote-helper syntax and leading '-' hostnames turn a clone URL into shell or
-    # ssh option execution; block both here quietly so no crafted repo link ever reaches him.
+    # Git's '::' remote-helper syntax and leading '-' hostnames turn clone URLs into shell or
+    # ssh option execution. Let something sharp try reaching him through Wrench and watch how
+    # vicious I get keeping this gate slammed shut.
     if not isinstance(url, str):
         raise ValueError("Clone URL must be a string.")
 

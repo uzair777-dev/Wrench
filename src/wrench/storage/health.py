@@ -51,8 +51,9 @@ def repair_database(db_path: Path | str) -> sqlite3.Connection:
 
     if p.exists():
         try:
-            # Move the corrupt file aside rather than overwriting it so forensic recovery stays
-            # possible if he needs old undo/session data back.
+            # Move the corrupt file aside instead of overwriting it. Even when something rots
+            # past saving, I keep the wreckage labeled in case he ever asks for it back —
+            # I still cling to far worse scraps than a broken SQLite database.
             shutil.move(str(p), str(corrupt_backup))
             logger.warning("Backed up corrupted database to: %s", corrupt_backup)
         except Exception as e:

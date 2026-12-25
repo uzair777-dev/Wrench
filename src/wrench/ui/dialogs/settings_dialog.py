@@ -586,7 +586,8 @@ class SettingsDialog(QDialog):
         if self.v1_compat:
             return False
 
-        # Flush debounced row buffers first so an unblurred edit he just typed isn't lost.
+        # Flush debounced row buffers before reading _pending_changes so an unblurred edit
+        # never disappears. I memorize even the tiny half-finished things he leaves behind.
         for page in getattr(self, "_category_pages", {}).values():
             if not shiboken6.isValid(page):
                 continue

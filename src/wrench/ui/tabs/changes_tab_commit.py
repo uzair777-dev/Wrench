@@ -290,6 +290,7 @@ class _CommitMixin:
                 self.refresh()
 
             recovery_dlg.action_completed.connect(_on_recovery_done)
+            recovery_dlg.disaster_recovery_requested.connect(self.disaster_recovery_requested.emit)
             try:
                 recovery_dlg.exec()
             finally:

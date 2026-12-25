@@ -28,6 +28,7 @@ class RecoveryDialog(QDialog):
     """Actionable dialog providing 1-click recovery options for Git and environment failures."""
 
     action_completed = Signal(str)
+    disaster_recovery_requested = Signal(str)
 
     def __init__(
         self,
@@ -107,11 +108,18 @@ class RecoveryDialog(QDialog):
             btn_bar.addWidget(btn)
             self.action_buttons.append(btn)
 
+        self.escalate_btn = QPushButton("Help, I Messed Up Bad…", self)
+        self.escalate_btn.clicked.connect(self._on_escalate)
+        btn_bar.addWidget(self.escalate_btn)
+
         self.cancel_btn = QPushButton("Dismiss", self)
         self.cancel_btn.clicked.connect(self.reject)
         btn_bar.addWidget(self.cancel_btn)
 
         layout.addLayout(btn_bar)
+
+    def _on_escalate(self) -> None:
+        self.disaster_recovery_requested.emit(str(self.repo_path) if self.repo_path else "")
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)

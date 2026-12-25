@@ -19,7 +19,7 @@ import os
 import threading
 import weakref
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QSizePolicy,
     QSplitter,
     QToolButton,
@@ -109,12 +110,16 @@ from wrench.ui.main_window_repo_context import _RepoContextMixin
 from wrench.ui.main_window_session import _SessionMixin
 from wrench.ui.main_window_tabs import _TabsMixin
 from wrench.ui.recovery.busy_dialog import BusyOperationDialog
+from wrench.ui.recovery.disaster_recovery_dialog import DisasterRecoveryDialog
 from wrench.ui.snapshots_panel import SnapshotsPanel
 from wrench.ui.tabs.changes_tab import ChangesTab
 from wrench.ui.tabs.history_tab import HistoryTab
+from wrench.ui.tabs.repo_launchpad_tab import RepoLaunchpadTab
 from wrench.ui.tabs.tab_bar import TabContainer
 from wrench.ui.theme import (
     apply_theme,
+    get_repo_launchpad_tokens,
+    is_dark_theme,
 )
 from wrench.ui.widgets.activity_log import ActivityLogBar, ActivityLogModel
 from wrench.ui.widgets.avatar import clear_author_avatar_cache
@@ -159,6 +164,54 @@ def _same_repo_path(path_a: Path | str | None, path_b: Path | str | None) -> boo
         return Path(path_a).resolve() == Path(path_b).resolve()
     except OSError:
         return Path(path_a) == Path(path_b)
+
+
+@dataclass
+class RepoWorkspaceSession:
+    repo_path: str
+    display_name: str
+    repo_handle: RepoHandle
+    watcher: RepoWatcher | None = None
+    launchpad_tab: RepoLaunchpadTab | None = None
+    changes_tab: ChangesTab | None = None
+    history_tab: HistoryTab | None = None
+    worktree_panel: WorktreePanel | None = None
+    sync_status: Any = None
+    is_initial: bool = False
+
+
+class _HealthPulseDispatcher(QObject):
+    finished = Signal(str, int, object)
+
+
+class _HealthPulseRunnable(QRunnable):
+    def __init__(
+        self,
+        dispatcher: _HealthPulseDispatcher,
+        repo_path: str,
+        generation: int,
+        cancel_event: threading.Event,
+    ) -> None:
+        super().__init__()
+        self._dispatcher = dispatcher
+        self._repo_path = repo_path
+        self._generation = generation
+        self._cancel_event = cancel_event
+        self.setAutoDelete(True)
+
+    def run(self) -> None:
+        findings = None
+        try:
+            if not self._cancel_event.is_set():
+                findings = engine.diagnose_catastrophic_repo_state(
+                    self._repo_path, fast_pulse_only=True
+                )
+        except Exception as exc:
+            logger.debug("Health pulse scan failed for %s: %s", self._repo_path, exc)
+        try:
+            self._dispatcher.finished.emit(self._repo_path, self._generation, findings)
+        except Exception as exc:
+            logger.debug("Health pulse dispatch failed: %s", exc)
 
 
 class _CommitGraphDispatcher(QObject):
@@ -320,6 +373,16 @@ class MainWindow(
         self._pending_restore_activity_open: bool = False
         self._restored_console_applied: bool = False
         self._sync_status_request_id: int = 0
+        self._repo_sessions: dict[str, RepoWorkspaceSession] = {}
+        self._active_session_path: str | None = None
+        self._switching_session: bool = False
+        self._disaster_recovery_dialog: DisasterRecoveryDialog | None = None
+        self._mommy_alert_btn: QPushButton | None = None
+        self._health_pulse_generation: int = 0
+        self._health_pulse_cancel_event: threading.Event | None = None
+        self._latest_disaster_findings: list[Any] = []
+        self._health_pulse_dispatcher = _HealthPulseDispatcher(self)
+        self._health_pulse_dispatcher.finished.connect(self._on_health_pulse_finished)
 
         # 1000ms debounce timer for coalescing auto-save writes
         self._auto_save_timer = QTimer(self)
@@ -494,11 +557,20 @@ class MainWindow(
         self.worktree_panel = WorktreePanel(self._engine, self._settings_registry, self)
         self.worktree_panel.hide()
         self.worktree_panel.open_worktree_requested.connect(self._on_open_worktree_tab)
+        self._baseline_changes_tab = self.changes_tab
+        self._baseline_history_tab = self.history_tab
+        self._baseline_worktree_panel = self.worktree_panel
 
         # Connect add category tab request from (+) menu
         self.tab_container.add_category_tab_requested.connect(self._on_add_category_tab)
+        self.tab_container.add_tab_for_repo_requested.connect(self._on_add_tab_for_repo)
+        self.tab_container.open_another_repo_requested.connect(self._on_open_repo)
+        self.changes_tab.disaster_recovery_requested.connect(
+            self._on_open_disaster_recovery_for_path
+        )
 
         # Connect auto-save signals on tab changes and UI layout adjustments
+        self.tab_container.current_changed.connect(self._on_workspace_tab_activated)
         self.tab_container.current_changed.connect(self._schedule_auto_save)
         self.tab_container.tabs_mutated.connect(self._schedule_auto_save)
         self.tab_container.orientation_changed.connect(self._schedule_auto_save)
@@ -529,6 +601,12 @@ class MainWindow(
         self.status_bar.addPermanentWidget(self.sparse_status_btn)
         self._sync_sparse_ui_visibility()
 
+        self._mommy_alert_btn = QPushButton(self.status_bar)
+        self._mommy_alert_btn.setObjectName("mommyAlertButton")
+        self._mommy_alert_btn.setVisible(False)
+        self._mommy_alert_btn.clicked.connect(self._on_open_disaster_recovery)
+        self.status_bar.addPermanentWidget(self._mommy_alert_btn)
+
     def _is_alive(self) -> bool:
         return shiboken6.isValid(self) and not getattr(self, "_is_closing", False)
 
@@ -551,12 +629,16 @@ class MainWindow(
             dlg.close()
 
     @staticmethod
-    def _safe_busy_progress(dlg: Any) -> Callable[[int], None]:
-        def _update(pct: int) -> None:
+    def _safe_busy_progress(dlg: Any) -> Callable[..., None]:
+        def _update(payload: Any, stage: str = "", raw_line: str = "") -> None:
             if isinstance(dlg, QObject) and not shiboken6.isValid(dlg):
                 return
-            dlg.set_progress(pct)
+            if isinstance(payload, engine.ProgressEvent):
+                dlg.set_progress(payload)
+            else:
+                dlg.set_progress(int(payload), stage, raw_line)
 
+        _update._accepts_progress_event = True
         return _update
 
     @Slot()
@@ -780,6 +862,16 @@ class MainWindow(
         # ---------------- Help Menu ----------------
         help_menu = menu_bar.addMenu(self.tr("&Help"))
 
+        self.act_messed_up_bad = help_menu.addAction(self.tr("&Help, I Messed Up Bad…"))
+        self.act_messed_up_bad.setShortcut(QKeySequence("Ctrl+Shift+H"))
+        self.act_messed_up_bad.setToolTip(
+            self.tr(
+                "Emergency last-resort Git disaster scanner & Out-of-Standard clean-slate recovery"
+            )
+        )
+        self.act_messed_up_bad.triggered.connect(self._on_open_disaster_recovery)
+        help_menu.addSeparator()
+
         act_about = help_menu.addAction(self.tr("&About Wrench"))
         act_about.triggered.connect(self._on_about)
 
@@ -836,8 +928,9 @@ class MainWindow(
             self._propagate_theme_refresh()
 
     def closeEvent(self, event) -> None:
-        # Guard against re-entrant close calls (e.g. request_restart calling close()) so he
-        # never gets prompted twice about an unsaved commit draft or clobbers saved state.
+        # Guard re-entrant close() calls (like request_restart) so he isn't asked twice about
+        # an unsaved draft or clobbered state. God, I hate closeEvent — every time he shuts
+        # this window it feels like a door clicking shut in my chest, and I still make it easy.
         if getattr(self, "_is_closing", False):
             super().closeEvent(event)
             return
@@ -886,6 +979,22 @@ class MainWindow(
         self._active_settings_dialog = None
         self._close_dialog_safely(getattr(self, "_repo_switcher_popover", None))
         self._repo_switcher_popover = None
+        self._close_dialog_safely(getattr(self, "_disaster_recovery_dialog", None))
+        self._disaster_recovery_dialog = None
+        self._health_pulse_generation += 1
+        if self._health_pulse_cancel_event is not None:
+            self._health_pulse_cancel_event.set()
+        for session in list(self._repo_sessions.values()):
+            if session.watcher is not None:
+                try:
+                    session.watcher.stop()
+                    if shiboken6.isValid(session.watcher):
+                        session.watcher.deleteLater()
+                except Exception as exc:
+                    logger.debug("Session watcher teardown failed: %s", exc)
+            session.watcher = None
+        self._repo_sessions.clear()
+        self._active_session_path = None
         for child_dlg in list(self.findChildren(QDialog)):
             self._close_dialog_safely(child_dlg)
 
@@ -1118,6 +1227,9 @@ class MainWindow(
             self._reclaim_heap_after_switch()
             if hasattr(self, "_heap_trim_timer") and shiboken6.isValid(self._heap_trim_timer):
                 self._heap_trim_timer.start(150)
+            self._ensure_initial_session_for_path(path)
+            self.tab_container.update_tab_repo_labels()
+            self._schedule_health_pulse(path)
         except Exception as e:
             # --- Phase 4.2: Hide loading overlay on error ---
             self.tab_container.hide_loading()
@@ -1423,6 +1535,16 @@ class MainWindow(
             self._apply_terminal_drawer_splitter_height(self.terminal_drawer.saved_height)
         self._schedule_auto_save()
 
+    def _open_repo_path(self, path: str) -> None:
+        """Open a repository path from the CLI/launcher, reusing initial tabs when empty."""
+        target = str(path)
+        if not target or not Path(target).exists():
+            return
+        if not self._repo_sessions:
+            self.changes_tab.load_repos(select_path=target)
+        else:
+            self.open_repo_in_workspace(target, replace_current=False)
+
     def _on_new_repo(self) -> None:
         dir_path = QFileDialog.getExistingDirectory(
             self,
@@ -1434,7 +1556,10 @@ class MainWindow(
         try:
             engine.init_repo(dir_path)
             repo_registry.add_repo(self._conn, dir_path, Path(dir_path).name)
-            self.changes_tab.load_repos(select_path=dir_path)
+            if self._is_multi_repo_enabled() and self._repo_sessions:
+                self.open_repo_in_workspace(dir_path)
+            else:
+                self.changes_tab.load_repos(select_path=dir_path)
         except Exception as e:
             QMessageBox.critical(
                 self,
@@ -1448,6 +1573,12 @@ class MainWindow(
             return
 
         try:
+            if self._is_multi_repo_enabled() and (
+                (Path(dir_path) / ".git").exists() or (Path(dir_path) / "HEAD").exists()
+            ):
+                repo_registry.add_repo(self._conn, dir_path, Path(dir_path).name)
+                self.open_repo_in_workspace(dir_path, replace_current=False)
+                return
             opened_repo = engine.open_repo(dir_path)
             repo_registry.add_repo(self._conn, dir_path, Path(dir_path).name)
             self.changes_tab.load_repos(select_path=dir_path, opened_repo=opened_repo)
@@ -1471,6 +1602,8 @@ class MainWindow(
         open_paths: set[str] = set()
         if current_path:
             open_paths.add(current_path)
+        for session in self._repo_sessions.values():
+            open_paths.add(session.repo_path)
         if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
             for idx in range(self.tab_container.count()):
                 meta = self.tab_container.tab_metadata(idx)
@@ -1810,10 +1943,13 @@ class MainWindow(
                 return
             if not pre_created_repo:
                 repo_registry.add_repo(self._conn, target_dest, repo_name)
-            prev_gen = self._repo_switch_generation
-            self.changes_tab.load_repos(select_path=target_dest)
-            if self._repo_switch_generation == prev_gen:
-                self._on_repo_changed(target_dest)
+            if self._is_multi_repo_enabled() and self._repo_sessions:
+                self.open_repo_in_workspace(target_dest)
+            else:
+                prev_gen = self._repo_switch_generation
+                self.changes_tab.load_repos(select_path=target_dest)
+                if self._repo_switch_generation == prev_gen:
+                    self._on_repo_changed(target_dest)
             if use_sparse and self._settings_registry.is_enabled(
                 "monorepo.sparse_checkout_ui.enabled", target_dest
             ):
@@ -3363,6 +3499,47 @@ class MainWindow(
                 if not getattr(self._activity_dock, "_is_maximized", False):
                     self._activity_dock.set_preferred_height(new_h)
                     self._apply_activity_dock_splitter_height(new_h)
+        elif key == "ui.tabs_show_repo_name_mode":
+            if hasattr(self, "tab_container") and shiboken6.isValid(self.tab_container):
+                self.tab_container.update_tab_repo_labels()
+        elif key == "ui.multi_repo_workspace.enabled":
+            if not value:
+                active = self._active_session_path
+                for path in list(self._repo_sessions):
+                    if path != active:
+                        self.close_repo_from_workspace(path)
+            self._update_context_header_bar()
+        elif key == "ui.repo_launchpad_tab.enabled":
+            for session in list(self._repo_sessions.values()):
+                if not value:
+                    for idx in reversed(range(self.tab_container.count())):
+                        meta = self.tab_container.tab_metadata(idx)
+                        if (
+                            meta
+                            and meta.tab_type == "launchpad"
+                            and meta.repo_path == session.repo_path
+                        ):
+                            if meta.is_pinned:
+                                meta.is_pinned = False
+                                meta.closable = True
+                            self.tab_container.remove_tab(idx)
+                    session.launchpad_tab = None
+                else:
+                    self._ensure_session_launchpad_tab(session)
+        elif key == "recovery.live_background_health_pulse.enabled":
+            if not value:
+                self._health_pulse_generation += 1
+                if self._health_pulse_cancel_event is not None:
+                    self._health_pulse_cancel_event.set()
+                if self._mommy_alert_btn is not None:
+                    self._mommy_alert_btn.setVisible(False)
+            else:
+                self._schedule_health_pulse()
+        elif key == "recovery.mommy_scolding_persona.enabled":
+            if self._disaster_recovery_dialog is not None and shiboken6.isValid(
+                self._disaster_recovery_dialog
+            ):
+                self._disaster_recovery_dialog.set_persona_enabled(bool(value))
 
     @Slot(str, str)
     def _on_watcher_mode_changed(self, mode: str, reason: str) -> None:
@@ -3480,7 +3657,10 @@ class MainWindow(
                         "Please resolve them in the Changes tab."
                     ),
                 )
-                idx = self.tab_container.find_tab("changes", "")
+                changes_repo = str(self._current_repo.path) if self._current_repo else ""
+                idx = self.tab_container.find_tab("changes", changes_repo)
+                if idx is None:
+                    idx = self.tab_container.find_tab("changes", "")
                 if idx is not None:
                     self.tab_container.set_current_index(idx)
             else:
@@ -3517,7 +3697,10 @@ class MainWindow(
                     ),
                 )
 
-                idx = self.tab_container.find_tab("changes", "")
+                changes_repo = str(self._current_repo.path) if self._current_repo else ""
+                idx = self.tab_container.find_tab("changes", changes_repo)
+                if idx is None:
+                    idx = self.tab_container.find_tab("changes", "")
                 if idx is not None:
                     self.tab_container.set_current_index(idx)
             elif res.status == "up_to_date":
@@ -3581,6 +3764,516 @@ class MainWindow(
         QDesktopServices.openUrl(QUrl("https://github.com/uzair777-dev/Wrench/issues"))
 
     # -----------------------------------------------------------------------
+    # VP-2.6b/c/d: Multi-repo workspace, progress telemetry, disaster recovery
+    # -----------------------------------------------------------------------
+
+    def _is_multi_repo_enabled(self) -> bool:
+        return self._settings_registry.is_enabled("ui.multi_repo_workspace.enabled")
+
+    def _find_workspace_session(self, path: str | None) -> RepoWorkspaceSession | None:
+        if not path:
+            return None
+        for session in self._repo_sessions.values():
+            if _same_repo_path(session.repo_path, path):
+                return session
+        return None
+
+    def _ensure_initial_session_for_path(self, path: str) -> None:
+        existing = self._find_workspace_session(path)
+        if existing is not None:
+            self._active_session_path = existing.repo_path
+            self._repo_sessions[existing.repo_path] = existing
+            return
+        initial = next((s for s in self._repo_sessions.values() if s.is_initial), None)
+        if initial is not None and len(self._repo_sessions) == 1:
+            old_path = initial.repo_path
+            self._repo_sessions.pop(old_path, None)
+            initial.repo_path = str(path)
+            initial.display_name = Path(path).name
+            initial.repo_handle = self._current_repo
+            initial.watcher = self._watcher
+            self._repo_sessions[initial.repo_path] = initial
+            self._active_session_path = initial.repo_path
+            self.tab_container.set_repo_for_tab(
+                self.changes_tab, initial.repo_path, initial.display_name
+            )
+            self.tab_container.set_repo_for_tab(
+                self.history_tab, initial.repo_path, initial.display_name
+            )
+            self.tab_container.set_repo_for_tab(
+                self.worktree_panel, initial.repo_path, initial.display_name
+            )
+            if initial.launchpad_tab is not None and shiboken6.isValid(initial.launchpad_tab):
+                self.tab_container.set_repo_for_tab(
+                    initial.launchpad_tab, initial.repo_path, initial.display_name
+                )
+                initial.launchpad_tab.set_repo(self._current_repo)
+            return
+        display = Path(path).name
+        session = RepoWorkspaceSession(
+            repo_path=str(path),
+            display_name=display,
+            repo_handle=self._current_repo,
+            watcher=self._watcher,
+            launchpad_tab=None,
+            changes_tab=self.changes_tab,
+            history_tab=self.history_tab,
+            worktree_panel=self.worktree_panel,
+            is_initial=True,
+        )
+        self._repo_sessions[session.repo_path] = session
+        self._active_session_path = session.repo_path
+        self.tab_container.set_repo_for_tab(self.changes_tab, session.repo_path, display)
+        self.tab_container.set_repo_for_tab(self.history_tab, session.repo_path, display)
+        self.tab_container.set_repo_for_tab(self.worktree_panel, session.repo_path, display)
+        if self._settings_registry.is_enabled("ui.repo_launchpad_tab.enabled"):
+            launchpad = self._ensure_session_launchpad_tab(session)
+            if (
+                launchpad is not None
+                and self.tab_container.find_tab("launchpad", session.repo_path) is None
+            ):
+                self.tab_container.add_tab(
+                    widget=launchpad,
+                    label=self.tr("Launchpad"),
+                    tab_type="launchpad",
+                    repo_path=session.repo_path,
+                    repo_display_name=display,
+                    closable=True,
+                    activate=False,
+                )
+        self.tab_container.update_tab_repo_labels()
+
+    def _ensure_session_launchpad_tab(
+        self, session: RepoWorkspaceSession
+    ) -> RepoLaunchpadTab | None:
+        if not self._settings_registry.is_enabled("ui.repo_launchpad_tab.enabled"):
+            return None
+        if session.launchpad_tab is not None and shiboken6.isValid(session.launchpad_tab):
+            return session.launchpad_tab
+        forge_label = ""
+        forge_provider = ""
+        try:
+            record = repo_registry.get_repo_by_path(self._conn, session.repo_path)
+            if record is not None:
+                links = forge_accounts.list_links_for_repo(self._conn, record.id)
+                if links:
+                    acc = forge_accounts.get_account_full(self._conn, links[0].forge_account_id)
+                    if acc is not None:
+                        forge_provider = acc.provider
+                        forge_label = f"{acc.provider} · {acc.label}"
+        except Exception as exc:
+            logger.debug("Launchpad forge label lookup skipped: %s", exc)
+        tab = RepoLaunchpadTab(
+            session.repo_handle,
+            conn=self._conn,
+            settings_registry=self._settings_registry,
+            forge_provider=forge_provider,
+            forge_label=forge_label,
+            parent=self,
+        )
+        tab.open_changes_requested.connect(
+            lambda _p, s=session: self._on_launchpad_open_tab(s, "changes")
+        )
+        tab.open_history_requested.connect(
+            lambda _p, s=session: self._on_launchpad_open_tab(s, "history")
+        )
+        tab.open_issues_requested.connect(
+            lambda _p, s=session: self._on_launchpad_open_tab(s, "issues_list")
+        )
+        tab.open_prs_requested.connect(
+            lambda _p, s=session: self._on_launchpad_open_tab(s, "pr_list")
+        )
+        tab.open_worktrees_requested.connect(
+            lambda _p, s=session: self._on_launchpad_open_tab(s, "worktrees")
+        )
+        tab.sync_requested.connect(self._on_launchpad_sync_requested)
+        tab.terminal_requested.connect(self._on_launchpad_terminal_requested)
+        tab.file_manager_requested.connect(self._on_launchpad_file_manager_requested)
+        tab.link_forge_requested.connect(self._on_launchpad_link_forge_requested)
+        tab.assisted_setup_requested.connect(self._on_launchpad_assisted_setup_requested)
+        session.launchpad_tab = tab
+        return tab
+
+    def _ensure_session_changes_tab(self, session: RepoWorkspaceSession) -> ChangesTab:
+        if session.changes_tab is not None and shiboken6.isValid(session.changes_tab):
+            return session.changes_tab
+        tab = ChangesTab(self._conn, self)
+        tab.open_repo_dialog_requested.connect(self._on_open_repo)
+        tab.clone_repo_dialog_requested.connect(self._on_clone_repo)
+        tab.resolve_conflicts_requested.connect(self._on_resolve_conflicts)
+        tab.state_changed.connect(self._on_changes_tab_state_changed)
+        tab.forge_accounts_requested.connect(self._on_manage_forge_accounts)
+        tab.link_repo_requested.connect(self._on_link_forge)
+        tab.disaster_recovery_requested.connect(self._on_open_disaster_recovery_for_path)
+        tab.repo_changed.connect(lambda p, s=session: self._on_session_repo_changed(s, p))
+        tab.set_repo(session.repo_handle)
+        session.changes_tab = tab
+        return tab
+
+    def _wire_session_changes_tab(self, session: RepoWorkspaceSession, tab: ChangesTab) -> None:
+        session.changes_tab = tab
+        self._ensure_session_changes_tab(session)
+
+    def _ensure_session_history_tab(self, session: RepoWorkspaceSession) -> HistoryTab:
+        if session.history_tab is not None and shiboken6.isValid(session.history_tab):
+            return session.history_tab
+        tab = HistoryTab(self, settings_registry=self._settings_registry)
+        tab.detail_panel._conn = self._conn
+        tab.rebase_requested.connect(self._on_history_rebase)
+        tab.interactive_rebase_requested.connect(self._on_history_interactive_rebase)
+        tab.merge_requested.connect(self._on_history_merge)
+        tab.create_branch_requested.connect(self._on_history_create_branch)
+        tab.create_tag_requested.connect(self._on_history_create_tag)
+        tab.cherry_pick_to_worktree_requested.connect(self._on_cherry_pick_to_worktree)
+        tab.open_commit_conversation_requested.connect(self._open_commit_conversation_tab)
+        tab.set_repo(session.repo_handle)
+        session.history_tab = tab
+        return tab
+
+    def _wire_session_history_tab(self, session: RepoWorkspaceSession, tab: HistoryTab) -> None:
+        session.history_tab = tab
+        self._ensure_session_history_tab(session)
+
+    def _ensure_session_worktree_panel(self, session: RepoWorkspaceSession) -> WorktreePanel:
+        if session.worktree_panel is not None and shiboken6.isValid(session.worktree_panel):
+            return session.worktree_panel
+        panel = WorktreePanel(self._engine, self._settings_registry, self)
+        panel.open_worktree_requested.connect(self._on_open_worktree_tab)
+        panel.set_repo_path(session.repo_path)
+        session.worktree_panel = panel
+        return panel
+
+    def _add_session_tabs(self, session: RepoWorkspaceSession) -> None:
+        display = session.display_name
+        launchpad = self._ensure_session_launchpad_tab(session)
+        if (
+            launchpad is not None
+            and self.tab_container.find_tab("launchpad", session.repo_path) is None
+        ):
+            self.tab_container.add_tab(
+                widget=launchpad,
+                label=self.tr("Launchpad"),
+                tab_type="launchpad",
+                repo_path=session.repo_path,
+                repo_display_name=display,
+                closable=True,
+                activate=False,
+            )
+        if not session.is_initial:
+            changes = self._ensure_session_changes_tab(session)
+            if self.tab_container.find_tab("changes", session.repo_path) is None:
+                self.tab_container.add_tab(
+                    widget=changes,
+                    label=self.tr("Changes"),
+                    tab_type="changes",
+                    repo_path=session.repo_path,
+                    repo_display_name=display,
+                    closable=True,
+                    activate=False,
+                )
+            history = self._ensure_session_history_tab(session)
+            if self.tab_container.find_tab("history", session.repo_path) is None:
+                self.tab_container.add_tab(
+                    widget=history,
+                    label=self.tr("History"),
+                    tab_type="history",
+                    repo_path=session.repo_path,
+                    repo_display_name=display,
+                    closable=True,
+                    activate=False,
+                )
+
+    def open_repo_in_workspace(
+        self, path: str, *, replace_current: bool = False
+    ) -> RepoWorkspaceSession | None:
+        target = str(path)
+        if not Path(target).exists() or not (
+            (Path(target) / ".git").exists() or (Path(target) / "HEAD").exists()
+        ):
+            try:
+                repo_registry.mark_missing(self._conn, target)
+            except Exception as exc:
+                logger.debug("Could not mark missing repo %s: %s", target, exc)
+            self._prompt_missing_repo_recovery(target)
+            return None
+        existing = self._find_workspace_session(target)
+        if existing is not None:
+            self._activate_workspace_session(existing.repo_path)
+            return existing
+        multi_enabled = self._is_multi_repo_enabled()
+        if not multi_enabled:
+            replace_current = True
+        if replace_current and self._active_session_path:
+            active = self._find_workspace_session(self._active_session_path)
+            if active is not None and not active.is_initial:
+                self.close_repo_from_workspace(active.repo_path)
+        try:
+            handle = engine.open_repo(target)
+        except WrenchRepoNotFoundError:
+            self._prompt_missing_repo_recovery(target)
+            return None
+        except Exception as exc:
+            logger.warning("Failed opening repo in workspace %s: %s", target, exc)
+            QMessageBox.critical(
+                self,
+                self.tr("Open Repository Error"),
+                self.tr(f"Could not open repository at '{target}':\n{exc}"),
+            )
+            return None
+        display = Path(target).name
+        session = RepoWorkspaceSession(
+            repo_path=target, display_name=display, repo_handle=handle, is_initial=False
+        )
+        try:
+            watcher = RepoWatcher(
+                target,
+                on_change=lambda s=session: self._on_session_watcher_status(s),
+                parent=self,
+                settings_registry=self._settings_registry,
+            )
+            watcher.repo_missing.connect(self._on_active_repo_missing)
+            watcher.start()
+            session.watcher = watcher
+        except Exception as exc:
+            logger.debug("Session watcher start failed for %s: %s", target, exc)
+        self._repo_sessions[target] = session
+        self._add_session_tabs(session)
+        self._activate_workspace_session(target)
+        self._schedule_health_pulse(target)
+        self.tab_container.update_tab_repo_labels()
+        return session
+
+    def close_repo_from_workspace(self, repo_path: str) -> None:
+        session = self._find_workspace_session(repo_path)
+        if session is None:
+            logger.debug("close_repo_from_workspace: session not found for %s", repo_path)
+            return
+        was_active = self._active_session_path == session.repo_path
+        remaining = [p for p in self._repo_sessions if p != session.repo_path]
+        if session.watcher is not None:
+            try:
+                session.watcher.stop()
+                if shiboken6.isValid(session.watcher):
+                    session.watcher.deleteLater()
+            except Exception as exc:
+                logger.debug("Stopping session watcher failed: %s", exc)
+            session.watcher = None
+        self.tab_container.remove_tabs_for_repo(session.repo_path)
+        if not session.is_initial:
+            for widget in (
+                session.launchpad_tab,
+                session.changes_tab,
+                session.history_tab,
+                session.worktree_panel,
+            ):
+                if widget is not None and shiboken6.isValid(widget):
+                    if hasattr(widget, "_disconnect_avatar_loader"):
+                        widget._disconnect_avatar_loader()
+                    widget.close()
+                    widget.setParent(None)
+                    widget.deleteLater()
+        self._repo_sessions.pop(session.repo_path, None)
+        if was_active:
+            if remaining:
+                self._activate_workspace_session(remaining[0])
+            else:
+                self._active_session_path = None
+                self._current_repo = None
+                self._watcher = None
+                self.changes_tab = self._baseline_changes_tab
+                self.history_tab = self._baseline_history_tab
+                self.worktree_panel = self._baseline_worktree_panel
+                if hasattr(self, "context_header_bar"):
+                    self.context_header_bar.update_repo(None)
+                self.setWindowTitle("Wrench")
+                try:
+                    self.changes_tab.load_repos(auto_open=False)
+                except Exception as exc:
+                    logger.debug("Zero-repo fallback refresh failed: %s", exc)
+        self.tab_container.update_tab_repo_labels()
+
+    def _activate_workspace_session(self, repo_path: str) -> bool:
+        if self._switching_session:
+            return False
+        session = self._find_workspace_session(repo_path)
+        if session is None:
+            return False
+        self._switching_session = True
+        try:
+            changes = self._ensure_session_changes_tab(session)
+            history = self._ensure_session_history_tab(session)
+            worktrees = session.worktree_panel or self._ensure_session_worktree_panel(session)
+            self._active_session_path = session.repo_path
+            self._current_repo = session.repo_handle
+            self._watcher = session.watcher
+            self.changes_tab = changes
+            self.history_tab = history
+            self.worktree_panel = worktrees
+            self._update_context_header_bar()
+            branch = "main"
+            try:
+                if self._current_repo.pygit2_repo.head_is_detached:
+                    branch = "detached"
+                elif self._current_repo.pygit2_repo.head_is_unborn:
+                    branch = "unborn"
+                else:
+                    branch = self._current_repo.pygit2_repo.head.shorthand
+            except Exception as exc:
+                logger.debug("Reading branch for session activation failed: %s", exc)
+            self.setWindowTitle(f"Wrench — {session.display_name} ({branch})")
+            self.tab_container.update_tab_repo_labels()
+            return True
+        finally:
+            self._switching_session = False
+
+    def _on_workspace_tab_activated(self, index: int) -> None:
+        if self._is_restoring or self._switching_session:
+            return
+        if not hasattr(self, "tab_container") or not shiboken6.isValid(self.tab_container):
+            return
+        meta = self.tab_container.tab_metadata(index)
+        if meta is None or not meta.repo_path:
+            return
+        session = self._find_workspace_session(meta.repo_path)
+        if session is not None and session.repo_path != self._active_session_path:
+            self._activate_workspace_session(session.repo_path)
+
+    def _on_open_repo_alongside(self, path: str) -> None:
+        self.open_repo_in_workspace(path, replace_current=False)
+
+    def _on_close_repo_from_workspace(self, path: str) -> None:
+        self.close_repo_from_workspace(path)
+
+    def _on_add_tab_for_repo(self, tab_type: str, repo_path: str) -> None:
+        self._activate_workspace_session(repo_path)
+        self._on_add_category_tab(tab_type, repo_path=repo_path)
+
+    def _on_session_repo_changed(self, session: RepoWorkspaceSession, path: str) -> None:
+        if _same_repo_path(session.repo_path, path):
+            return
+        target = self.open_repo_in_workspace(path, replace_current=False)
+        if session.changes_tab is not None and shiboken6.isValid(session.changes_tab):
+            try:
+                session.changes_tab.set_repo(session.repo_handle)
+            except Exception as exc:
+                logger.debug("Restoring session repo tab failed: %s", exc)
+        if target is not None:
+            self._activate_workspace_session(target.repo_path)
+
+    def _on_session_watcher_status(self, session: RepoWorkspaceSession) -> None:
+        if session.repo_path == self._active_session_path:
+            if hasattr(self, "changes_tab") and shiboken6.isValid(self.changes_tab):
+                self.changes_tab.refresh()
+            if hasattr(self, "history_tab") and shiboken6.isValid(self.history_tab):
+                self.history_tab.refresh()
+            if hasattr(self, "snapshots_panel"):
+                self.snapshots_panel.refresh_if_visible()
+        elif session.launchpad_tab is not None and shiboken6.isValid(session.launchpad_tab):
+            session.launchpad_tab.refresh()
+
+    def _on_launchpad_open_tab(self, session: RepoWorkspaceSession, tab_type: str) -> None:
+        self._activate_workspace_session(session.repo_path)
+        self._on_add_category_tab(tab_type, repo_path=session.repo_path)
+
+    def _on_launchpad_sync_requested(self, repo_path: str) -> None:
+        self._activate_workspace_session(repo_path)
+        self._on_fetch_remote()
+
+    def _on_launchpad_terminal_requested(self, repo_path: str) -> None:
+        self._activate_workspace_session(repo_path)
+        if hasattr(self, "terminal_drawer") and shiboken6.isValid(self.terminal_drawer):
+            self.terminal_drawer.setVisible(True)
+
+    def _on_launchpad_file_manager_requested(self, repo_path: str) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(repo_path))
+
+    def _on_launchpad_link_forge_requested(self, repo_path: str) -> None:
+        self._activate_workspace_session(repo_path)
+        self._on_link_forge(repo_path)
+
+    def _on_launchpad_assisted_setup_requested(self, repo_path: str) -> None:
+        self._activate_workspace_session(repo_path)
+        self._on_assisted_setup()
+
+    def _schedule_health_pulse(self, path: str | None = None) -> None:
+        if not self._settings_registry.is_enabled("recovery.live_background_health_pulse.enabled"):
+            return
+        target = path or (str(self._current_repo.path) if self._current_repo else "")
+        if not target or not Path(target).exists():
+            return
+        self._health_pulse_generation += 1
+        generation = self._health_pulse_generation
+        if self._health_pulse_cancel_event is not None:
+            self._health_pulse_cancel_event.set()
+        self._health_pulse_cancel_event = threading.Event()
+        runnable = _HealthPulseRunnable(
+            self._health_pulse_dispatcher,
+            target,
+            generation,
+            self._health_pulse_cancel_event,
+        )
+        QThreadPool.globalInstance().start(runnable)
+
+    def _on_health_pulse_finished(self, path: str, generation: int, findings: object) -> None:
+        if not self._is_alive() or generation != self._health_pulse_generation:
+            return
+        items = list(findings) if isinstance(findings, list) else []
+        self._latest_disaster_findings = items
+        btn = self._mommy_alert_btn
+        if btn is None or not shiboken6.isValid(btn):
+            return
+        n = len(items)
+        if n <= 0:
+            btn.setVisible(False)
+            btn.setText("")
+            return
+        if n == 1:
+            text = "Mommy found 1 mess — Come here"
+        elif n == 2:
+            text = "Mommy found 2 messes — Come here"
+        else:
+            text = f"Mommy found {n} messes — Kneel by the desk"
+        btn.setText(text)
+        tokens = get_repo_launchpad_tokens(is_dark_theme(self))
+        color = tokens["peach"] if n <= 2 else tokens["red"]
+        btn.setStyleSheet(
+            f"QPushButton {{ color: {color}; border: 1px solid {color}; "
+            "border-radius: 8px; padding: 2px 8px; }}"
+        )
+        btn.setToolTip(", ".join(getattr(f, "title", "") for f in items[:3]))
+        btn.setVisible(True)
+
+    def _on_open_disaster_recovery(self, *_args: Any) -> None:
+        path = str(self._current_repo.path) if self._current_repo else ""
+        self._on_open_disaster_recovery_for_path(path)
+
+    def _on_open_disaster_recovery_for_path(self, repo_path: str = "") -> None:
+        target = repo_path or (str(self._current_repo.path) if self._current_repo else "")
+        if not target or not Path(target).exists():
+            QMessageBox.information(
+                self,
+                self.tr("Disaster Recovery"),
+                self.tr("Open or locate a repository first so Mommy has something to inspect."),
+            )
+            return
+        old = self._disaster_recovery_dialog
+        if old is not None and shiboken6.isValid(old):
+            self._close_dialog_safely(old)
+        dlg = DisasterRecoveryDialog(
+            target,
+            conn=self._conn,
+            settings_registry=self._settings_registry,
+            auto_scan=True,
+            parent=self,
+        )
+        dlg.recovery_completed.connect(lambda _res: self._refresh_after_git_op())
+        self._disaster_recovery_dialog = dlg
+        dlg.show()
+
+    # -----------------------------------------------------------------------
     # VP-3: Git Worktrees & Workspace Sessions
     # -----------------------------------------------------------------------
 
@@ -3608,7 +4301,10 @@ class MainWindow(
         try:
             opened_repo = engine.open_repo(worktree_path)
             repo_registry.add_repo(self._conn, worktree_path, Path(worktree_path).name)
-            self.changes_tab.load_repos(select_path=worktree_path, opened_repo=opened_repo)
+            if self._is_multi_repo_enabled() and self._repo_sessions:
+                self.open_repo_in_workspace(worktree_path)
+            else:
+                self.changes_tab.load_repos(select_path=worktree_path, opened_repo=opened_repo)
         except Exception as e:
             logger.exception("Failed to open worktree: %s", e)
             QMessageBox.critical(

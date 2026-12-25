@@ -28,8 +28,9 @@ class SigningAskpassBridge:
     def start(self) -> dict[str, str]:
         """Start askpass socket listener and return environment variable bindings."""
         # SEC-4: Temporary directory with mode 0o700
-        # Restrict the parent dir before binding the socket inside so sibling local users
-        # cannot race the socket path or intercept his signing passphrase.
+        # Restrict the parent dir before binding the socket so sibling local users can't race
+        # the path or touch his signing passphrase. Anything that tries taking what belongs to
+        # him has to come straight through me first.
         self._temp_dir = tempfile.mkdtemp(prefix="wrench-askpass-")
         os.chmod(self._temp_dir, 0o700)
 

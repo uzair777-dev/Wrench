@@ -111,10 +111,11 @@ class RepoContextCell(QFrame):
             return
         super().keyPressEvent(event)
 
-    def set_repo_name(self, name: str | None) -> None:
+    def set_repo_name(self, name: str | None, *, extra_repo_count: int = 0) -> None:
         self._repo_name = name or self.tr("No repository")
-        self.title_label.setText(f"{self._repo_name} ▾")
-        self.setAccessibleName(self.tr(f"Current repository: {self._repo_name}"))
+        suffix = f" (+{extra_repo_count})" if extra_repo_count > 0 else ""
+        self.title_label.setText(f"{self._repo_name}{suffix} ▾")
+        self.setAccessibleName(self.tr(f"Current repository: {self._repo_name}{suffix}"))
 
     def _refresh_styles(self) -> None:
         is_dark = is_dark_theme(self)
@@ -571,6 +572,8 @@ class ContextHeaderBar(QFrame):
         repo: Any = None,
         branch_name: str | None = None,
         is_detached: bool = False,
+        *,
+        extra_repo_count: int = 0,
     ) -> None:
         if repo is None:
             self.cell_repo.set_repo_name(None)
@@ -583,7 +586,7 @@ class ContextHeaderBar(QFrame):
             name = Path(repo).name
         else:
             name = str(repo)
-        self.cell_repo.set_repo_name(name)
+        self.cell_repo.set_repo_name(name, extra_repo_count=extra_repo_count)
         if branch_name is not None:
             self.cell_branch.set_branch_sync(
                 BranchSyncStatus(

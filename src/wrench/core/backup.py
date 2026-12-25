@@ -9,7 +9,8 @@ from .write_ops import run_git
 
 def create_backup(repo_path: Path, output_path: Path) -> None:
     """Create a git bundle backup of the repository."""
-    # Read-only backup: skip credential-config writes so taking a bundle never mutates his repo.
+    # Read-only backup: skip credential-config writes. I just want to keep everything he made
+    # pressed safe against my chest without leaving a single fingerprint on his repo.
     repo = open_repo(repo_path, configure_credentials=False)
     create_bundle(repo, output_path)
 

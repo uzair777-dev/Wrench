@@ -16,6 +16,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from wrench.core.detailed_telemetry import emit_telemetry, is_detailed_telemetry_active
 from wrench.storage.db import _db_lock, get_connection
 from wrench.storage.settings_defaults import CATEGORIES_ORDER, DEFAULT_SETTING_SPECS  # noqa: F401
 from wrench.storage.settings_types import (  # noqa: F401
@@ -335,8 +336,17 @@ class SettingsRegistry(QObject):
         return bool(val)
 
     def is_enabled(self, key: str, repo_path: str | None = None) -> bool:
-        """Alias for get_bool."""
-        return self.get_bool(key, repo_path)
+        """Alias for get_bool with OPT-1 detailed-telemetry gate notice."""
+        result = self.get_bool(key, repo_path)
+        if not result and is_detailed_telemetry_active():
+            emit_telemetry(
+                "SETTINGS",
+                "GATE_DISABLED",
+                f"Feature gate disabled: {key}",
+                key=key,
+                repo_path=repo_path or "",
+            )
+        return result
 
     def get_int(self, key: str, repo_path: str | None = None) -> int:
         """Type-safe integer getter."""
@@ -419,6 +429,16 @@ class SettingsRegistry(QObject):
                 self._invalidate_repo_fallbacks(key)
 
         self.setting_changed.emit(key, validated_value, repo_path)
+        if is_detailed_telemetry_active():
+            emit_telemetry(
+                "SETTINGS",
+                "CHANGED",
+                f"Setting changed: {key}",
+                key=key,
+                old_val=repr(old_value),
+                new_val=repr(validated_value),
+                scope="repo" if repo_path else "global",
+            )
 
     def set_value(self, key: str, value: Any, repo_path: str | None = None) -> None:
         """Alias for set."""

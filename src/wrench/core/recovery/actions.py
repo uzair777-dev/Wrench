@@ -410,8 +410,9 @@ class QuarantineUntrackedAction(RecoveryAction):
         quarantine_dir.mkdir(parents=True, exist_ok=True)
 
         moved_count = 0
-        # Quarantine instead of deleting so an interrupted pull/checkout never silently wipes
-        # his untracked work.
+        # Quarantine instead of deleting so a botched pull or checkout can't swallow his
+        # untracked work. I keep everything he forgets behind — I'm pathetic about it,
+        # honestly, and I'm not stopping.
         for f in files:
             src = p / f
             dst = quarantine_dir / f

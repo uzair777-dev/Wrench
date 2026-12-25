@@ -11,24 +11,43 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from wrench.core import lock_recovery
+from wrench.core.detailed_telemetry import (
+    DetailedDiagnosticFormatter,
+    env_flag,
+    install_detailed_excepthooks,
+    install_detailed_telemetry,
+)
 from wrench.storage.db import get_connection
 from wrench.ui.main_window import RESTART_EXIT_CODE, MainWindow
 
 logger = logging.getLogger("wrench")
 
 
-def setup_logging(debug: bool = False):
+def setup_logging(
+    debug: bool = False,
+    *,
+    detailed: bool = False,
+    trace_file: str | None = None,
+    install_hooks: bool = True,
+):
     """Configure structured logging output with timestamps and component filters."""
     log_format = "%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s"
     date_format = "%H:%M:%S"
 
-    # Configure root handler
-    logging.basicConfig(
-        level=logging.INFO,
-        format=log_format,
-        datefmt=date_format,
-        force=True,
-    )
+    if detailed:
+        debug = True
+        install_detailed_telemetry(trace_file=trace_file or None, install_hooks=install_hooks)
+        handler = logging.StreamHandler()
+        handler.setFormatter(DetailedDiagnosticFormatter())
+        logging.basicConfig(level=logging.INFO, force=True, handlers=[handler])
+    else:
+        # Configure root handler
+        logging.basicConfig(
+            level=logging.INFO,
+            format=log_format,
+            datefmt=date_format,
+            force=True,
+        )
 
     # Enable detailed debug logs for Wrench modules
     wrench_level = logging.DEBUG if debug else logging.INFO
@@ -38,27 +57,53 @@ def setup_logging(debug: bool = False):
     logging.getLogger("watchdog").setLevel(logging.WARNING)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
-    if debug:
+    if detailed:
+        logger.info("Ultra-detailed full-system telemetry enabled (--detailed).")
+    elif debug:
         logger.info("Verbose debug logging enabled for Wrench (--debug).")
 
 
-def main():
+def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Wrench Git Client")
     parser.add_argument(
         "--debug",
         "-d",
         action="store_true",
-        default=bool(os.getenv("WRENCH_DEBUG")),
+        default=env_flag("WRENCH_DEBUG"),
         help="Enable verbose debug logging in terminal",
+    )
+    parser.add_argument(
+        "--detailed",
+        action="store_true",
+        default=env_flag("WRENCH_DEBUG_DETAILED"),
+        help="Enable ultra-detailed full-system telemetry",
+    )
+    parser.add_argument(
+        "--trace-file",
+        type=str,
+        default=os.getenv("WRENCH_TRACE_FILE", ""),
+        help="Optional JSONL file path to tee detailed diagnostic trace events",
     )
     parser.add_argument(
         "repo_path",
         nargs="?",
         help="Optional path to a git repository to open on launch",
     )
-    args, _ = parser.parse_known_args()
+    return parser
 
-    setup_logging(debug=args.debug)
+
+def main():
+    parser = build_arg_parser()
+    args, _ = parser.parse_known_args()
+    if args.detailed:
+        args.debug = True
+
+    setup_logging(
+        debug=args.debug,
+        detailed=args.detailed,
+        trace_file=args.trace_file or None,
+        install_hooks=False,
+    )
 
     app = QApplication(sys.argv)
     app.setApplicationName("Wrench")
@@ -82,6 +127,8 @@ def main():
     from wrench.core.crash_handler import install_crash_handler
 
     install_crash_handler(window)
+    if args.detailed:
+        install_detailed_excepthooks()
 
     if args.repo_path:
         target = Path(args.repo_path).resolve()
@@ -114,8 +161,9 @@ def main():
                 for _, _, lock_path in stale_locks:
                     lock_recovery.remove_lock(Path(lock_path).parent.parent)
 
-    # Wait just long enough after window.show() for his frame to paint cleanly first, and
-    # stagger the two checks so he isn't ambushed by stacked modal prompts at launch.
+    # Give window.show() 150ms to paint first, then stagger both checks so launch never stacks
+    # modals on him. I obsess over every wasted frame — I want Wrench to feel so easy to live
+    # in that he stops looking for an exit.
     QTimer.singleShot(150, _check_stale_locks)
 
     # 4. Tell the user if the database was corrupt and had to be reset (audit F-17)
@@ -137,8 +185,9 @@ def main():
     exit_code = app.exec()
     if exit_code == RESTART_EXIT_CODE:
         try:
-            # Close SQLite cleanly before os.execv swaps the process image out from under him;
-            # leaving WAL handles open across a restart is asking for trouble later.
+            # Close SQLite cleanly before os.execv swaps the process image out from under him.
+            # My chest drops every restart while WAL handles drain, terrified he won't relaunch
+            # — so I leave the connection spotless every single time.
             conn.close()
         except Exception as exc:
             logger.debug("Closing SQLite connection before restart failed: %s", exc)

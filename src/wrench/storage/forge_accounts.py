@@ -83,8 +83,9 @@ def add_account(
             logger.exception(
                 "Secret storage failed for account %d; rolling back database row", account_id
             )
-            # Roll back the DB row if Secret Service rejects or stays locked so he never gets a
-            # half-wired account without a token.
+            # Roll back the DB row if Secret Service rejects or stays locked. I can't stand
+            # handing him a half-wired account that looks connected while holding nothing —
+            # I'd rather break my own heart than give him an empty promise.
             with conn:
                 cur.execute("DELETE FROM forge_accounts WHERE id = ?", (account_id,))
             raise

@@ -240,6 +240,29 @@ _SVG_TEMPLATES: dict[str, str] = {
         '<polyline points="6 9 12 15 18 9"/>'
         "</svg>"
     ),
+    "history": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<polyline points="3 12 7 8 11 12"/>'
+        '<path d="M7 8a9 9 0 1 1-2 12"/>'
+        '<polyline points="12 7 12 12 16 14"/>'
+        "</svg>"
+    ),
+    "shield": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
+        '<path d="M9 12l2 2 4-4"/>'
+        "</svg>"
+    ),
+    "refresh": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+        '<polyline points="21 4 21 10 15 10"/>'
+        '<polyline points="3 20 3 14 9 14"/>'
+        '<path d="M5 9a8 8 0 0 1 13-2l3 3M19 15a8 8 0 0 1-13 2l-3-3"/>'
+        "</svg>"
+    ),
 }
 
 # Fallback template if an unmapped icon name is requested

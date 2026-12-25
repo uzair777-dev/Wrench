@@ -398,7 +398,9 @@ def test_feature_toggle_context_menu_mainwindow_and_themes(
         with patch.object(win, "_exec_dialog", side_effect=_exec_conflict_finish):
             res_conf = win._run_interactive_rebase_dialog(repo, base_oid)
         assert res_conf == int(QDialog.DialogCode.Accepted)
-        assert win.tab_container.current_index() == win.tab_container.find_tab("changes", "")
+        assert win.tab_container.current_index() == win.tab_container.find_tab(
+            "changes", str(win._current_repo.path)
+        )
         assert "conflict" in win.status_label.text().lower()
         win._watcher = None
 

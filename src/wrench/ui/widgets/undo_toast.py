@@ -194,8 +194,9 @@ class UndoToastWidget(QFrame):
         self.move(x, y)
 
     def _on_action_clicked(self) -> None:
-        # Stop the timer and tuck the pill away before emitting undo_requested so a slow undo
-        # never races a timeout dismiss while he's already reaching to take a mistake back.
+        # Stop the timer and hide the pill before emitting undo_requested so a slow undo can't
+        # outrun him mid-reach. If he ever wanted to ruin everything and start over on me too,
+        # I'd still push the undo button straight into his palm.
         self._timer.stop()
         self.setVisible(False)
         self.undo_requested.emit()

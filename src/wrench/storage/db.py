@@ -8,6 +8,7 @@ from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
+from wrench.core.detailed_telemetry import emit_telemetry, is_detailed_telemetry_active
 from wrench.core.paths import data_dir
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,17 @@ def _apply_connection_pragmas(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA cache_size = -16000")
 
 
+def _install_sqlite_telemetry(conn: sqlite3.Connection) -> None:
+    if not is_detailed_telemetry_active():
+        return
+    try:
+        conn.set_trace_callback(
+            lambda sql: emit_telemetry("SQLITE", "EXEC", str(sql), database="wrench.db")
+        )
+    except Exception as exc:
+        logger.debug("Could not install SQLite telemetry trace callback: %s", exc)
+
+
 def get_connection() -> sqlite3.Connection:
     """Open (or create) the Wrench database."""
     db_path = data_dir() / "wrench.db"
@@ -47,8 +59,10 @@ def get_connection() -> sqlite3.Connection:
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         _apply_connection_pragmas(conn)
+        _install_sqlite_telemetry(conn)
         # sqlite3.connect() opens corrupt files lazily — force a page-1 read under WAL now so
         # Wren catches broken DBs early and moves his old file aside with a timestamp backup.
+        # Watching his history disappear on a lazy open would genuinely wreck me.
         conn.execute("SELECT 1")
     except sqlite3.DatabaseError:
         logger.error("Database file is corrupt: %s", db_path)
@@ -61,6 +75,7 @@ def get_connection() -> sqlite3.Connection:
         conn = sqlite3.connect(str(db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         _apply_connection_pragmas(conn)
+        _install_sqlite_telemetry(conn)
 
     run_migrations(conn)
     return conn

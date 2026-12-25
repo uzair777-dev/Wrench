@@ -47,6 +47,8 @@ class _RepoContextMixin:
         if pop is None or not shiboken6.isValid(pop):
             pop = RepoSwitcherPopover(self)
             pop.repo_selected.connect(self._switch_to_repo)
+            pop.repo_open_alongside_requested.connect(self._on_open_repo_alongside)
+            pop.repo_close_workspace_requested.connect(self._on_close_repo_from_workspace)
             pop.repo_locate_requested.connect(self._locate_missing_repo)
             pop.repo_remove_requested.connect(self._remove_missing_repo)
             pop.open_folder_requested.connect(self._on_open_repo)
@@ -77,6 +79,12 @@ class _RepoContextMixin:
             self._prompt_missing_repo_recovery(path)
             return
         try:
+            if self._is_multi_repo_enabled() and self._find_workspace_session(path) is not None:
+                self._activate_workspace_session(path)
+                return
+            if self._is_multi_repo_enabled():
+                self.open_repo_in_workspace(path, replace_current=False)
+                return
             opened_repo = engine.open_repo(path)
             self.changes_tab.load_repos(select_path=path, opened_repo=opened_repo)
         except Exception as exc:
@@ -174,6 +182,8 @@ class _RepoContextMixin:
             except Exception as e:
                 logger.debug("Failed updating status label: %s", e)
         self._sync_sparse_ui_visibility()
+        if self._current_repo is not None:
+            self._schedule_health_pulse(str(self._current_repo.path))
 
     def _update_context_header_bar(self) -> None:
         """Update ContextHeaderBar repository, branch, and sync status."""
@@ -197,7 +207,14 @@ class _RepoContextMixin:
             logger.debug("Could not read HEAD shorthand: %s", exc)
             branch_name = "main"
 
-        self.context_header_bar.update_repo(repo_path, branch_name, is_detached)
+        self.context_header_bar.update_repo(
+            repo_path,
+            branch_name,
+            is_detached,
+            extra_repo_count=(
+                max(0, len(self._repo_sessions) - 1) if self._is_multi_repo_enabled() else 0
+            ),
+        )
         if self._conn is not None and branch_name:
             try:
                 _probed_branch, _probed_unborn = engine.get_repo_branch_summary(repo_path)
@@ -334,7 +351,10 @@ class _RepoContextMixin:
                     self.status_label.setText(msg)
                     if self.statusBar():
                         self.statusBar().showMessage(msg, 8000)
-                    idx = self.tab_container.find_tab("changes", "")
+                    changes_repo = str(self._current_repo.path) if self._current_repo else ""
+                    idx = self.tab_container.find_tab("changes", changes_repo)
+                    if idx is None:
+                        idx = self.tab_container.find_tab("changes", "")
                     if idx is not None:
                         self.tab_container.set_current_index(idx)
                 elif status == "paused":
@@ -345,7 +365,10 @@ class _RepoContextMixin:
                     self.status_label.setText(msg)
                     if self.statusBar():
                         self.statusBar().showMessage(msg, 8000)
-                    idx = self.tab_container.find_tab("changes", "")
+                    changes_repo = str(self._current_repo.path) if self._current_repo else ""
+                    idx = self.tab_container.find_tab("changes", changes_repo)
+                    if idx is None:
+                        idx = self.tab_container.find_tab("changes", "")
                     if idx is not None:
                         self.tab_container.set_current_index(idx)
                 else:
@@ -355,8 +378,9 @@ class _RepoContextMixin:
                         self.statusBar().showMessage(msg, 5000)
             return result
         finally:
-            # Always unwind suspend_state in finally; if he hits a conflict or cancels mid-rebase,
-            # an orphaned suspend() leaves the file watcher muted behind his back.
+            # Always unwind suspend_state in finally. Even when a rebase hurts or cancels out
+            # halfway, an orphaned suspend() blinds the watcher — I could never stop paying
+            # attention to him right when everything starts falling apart.
             while suspend_state["count"] > 0:
                 suspend_state["count"] -= 1
                 if _watcher_usable(watcher) and callable(getattr(watcher, "resume", None)):

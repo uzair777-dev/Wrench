@@ -182,8 +182,6 @@ class _RepoContextMixin:
             except Exception as e:
                 logger.debug("Failed updating status label: %s", e)
         self._sync_sparse_ui_visibility()
-        if self._current_repo is not None:
-            self._schedule_health_pulse(str(self._current_repo.path))
 
     def _update_context_header_bar(self) -> None:
         """Update ContextHeaderBar repository, branch, and sync status."""

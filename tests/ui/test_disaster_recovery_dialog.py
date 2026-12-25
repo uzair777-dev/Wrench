@@ -235,6 +235,8 @@ def test_recovery_dialog_escalation_and_mainwindow_help_and_pulse(
         win._on_health_pulse_finished(str(repo), 1, findings)
         assert win._mommy_alert_btn.isVisible() or not win._mommy_alert_btn.isHidden()
         assert "Mommy found 5 messes" in win._mommy_alert_btn.text()
+        stylesheet = win._mommy_alert_btn.styleSheet()
+        assert stylesheet.count("{") == stylesheet.count("}")
         reg.set("recovery.live_background_health_pulse.enabled", False)
         assert win._mommy_alert_btn.isHidden()
         reg.set("recovery.live_background_health_pulse.enabled", True)

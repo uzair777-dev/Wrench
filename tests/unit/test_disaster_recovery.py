@@ -138,10 +138,13 @@ def test_scanner_fast_pulse_and_deep_passes(tmp_path):
     findings = engine.diagnose_catastrophic_repo_state(str(repo), fast_pulse_only=True)
     ids = {f.disaster_id for f in findings}
     assert "wedged_sequencer_and_locks" in ids
-    assert "nested_git_grey_folder_trap" in ids
-    assert "gitignore_still_tracking_committed_files" in ids
-    assert "committed_leftover_conflict_markers" in ids
-    assert all(f.is_auto_detected for f in findings)
+    assert "nested_git_grey_folder_trap" not in ids
+    deep_findings = engine.diagnose_catastrophic_repo_state(str(repo))
+    deep_ids = {f.disaster_id for f in deep_findings}
+    assert "nested_git_grey_folder_trap" in deep_ids
+    assert "gitignore_still_tracking_committed_files" in deep_ids
+    assert "committed_leftover_conflict_markers" in deep_ids
+    assert all(f.is_auto_detected for f in deep_findings)
     assert handle is not None
 
 
@@ -249,6 +252,18 @@ def test_out_of_standard_reclone_success_and_rollback(tmp_path, monkeypatch):
     assert (Path(res.backup_archive_path).parent / "working_files").exists() is False
     # fresh clone tracks remote HEAD
     assert _git(local, "rev-parse", "HEAD").stdout.strip() == state.remote_head_oid
+
+
+def test_fast_pulse_runs_no_git_subprocesses(tmp_path, monkeypatch):
+    repo = tmp_path / "fast_quiet"
+    _init_repo(repo)
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("fast pulse should never spawn git")
+
+    monkeypatch.setattr(dr, "_git", boom)
+    findings = dr.diagnose_catastrophic_repo_state(str(repo), fast_pulse_only=True)
+    assert isinstance(findings, list)
 
 
 def test_scanner_avoids_false_positives_on_healthy_repo_with_remote(tmp_path):

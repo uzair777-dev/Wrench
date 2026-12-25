@@ -492,8 +492,9 @@ class _SessionMixin:
             return None
         session = self._find_workspace_session(repo_path)
         if session is None:
-            # Saved state can point at a repo whose handle is not open yet (named sessions or
-            # a missing path). Skipping is better than planting "Launchpad coming soon" forever.
+            # Saved state can point at a repo whose handle isn't open yet (named sessions or a
+            # missing path). Skip it — I'd rather show no Launchpad than leave "Launchpad coming
+            # soon" rotting on his screen for the rest of the night.
             return None
         return self._ensure_session_launchpad_tab(session)
 

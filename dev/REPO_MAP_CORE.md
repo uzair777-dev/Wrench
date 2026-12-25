@@ -1,6 +1,6 @@
 # Wrench Auto-Generated Core API Symbol Map (`dev/REPO_MAP_CORE.md`)
 
-> Generated from `src/wrench/` at git HEAD `094e0b6` by
+> Generated from `src/wrench/` at git HEAD `79085a7` by
 > `scripts/generate_repo_map.py`. Treat every dataclass field, `Signal`,
 > `SettingsRegistry` key, and signature below as live ground truth.
 
@@ -662,16 +662,16 @@
   - `primary_action(self) -> RecoveryAction | None`
 - `def diagnose_error(error: Exception | str, *, repo_path: Path | str | None = None, stderr: str | None = None, stdout: str | None = None, command: list[str] | str | None = None) -> DiagnosticReport` (L56)
 
-### `src/wrench/core/recovery/disaster_recovery.py` (1804 lines)
+### `src/wrench/core/recovery/disaster_recovery.py` (1818 lines)
 - `def get_disaster_category_specs() -> tuple[DisasterCategorySpec, ...]` (L296)
 - `def get_disaster_playbooks() -> tuple[DisasterFinding, ...]` (L300)
-- `def diagnose_catastrophic_repo_state(repo_path: str, *, fast_pulse_only: bool = False, cancel_event: threading.Event | None = None) -> list[DisasterFinding]` (L889)
-- `def build_compound_rescue_plan(findings: list[DisasterFinding]) -> CompoundRescuePlan` (L942)
-- `def fix_consolidated_unpushed_history_rewrite(repo_path: str, *, progress_callback: Any = None, cancel_event: threading.Event | None = None, **options: Any) -> DisasterRecoveryResult` (L1058)
-- `def execute_disaster_fix(repo_path: str, fix_id: str, *, options: dict[str, Any] | None = None, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1424)
-- `def execute_compound_rescue_plan(repo_path: str, plan: CompoundRescuePlan, *, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1458)
-- `def inspect_remote_rescue_state(repo_path: str, remote_name: str = 'origin') -> RemoteRescueState` (L1511)
-- `def execute_out_of_standard_reclone_transplant(repo_path: str, *, remote_url: str, target_branch: str, preserve_ignored_env_files: bool = True, preserve_heavy_build_dirs: bool = False, disable_lfs_hooks_and_filters: bool = True, sync_deleted_tracked_files: bool = False, keep_old_broken_archive: bool = True, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1609)
+- `def diagnose_catastrophic_repo_state(repo_path: str, *, fast_pulse_only: bool = False, cancel_event: threading.Event | None = None) -> list[DisasterFinding]` (L894)
+- `def build_compound_rescue_plan(findings: list[DisasterFinding]) -> CompoundRescuePlan` (L956)
+- `def fix_consolidated_unpushed_history_rewrite(repo_path: str, *, progress_callback: Any = None, cancel_event: threading.Event | None = None, **options: Any) -> DisasterRecoveryResult` (L1072)
+- `def execute_disaster_fix(repo_path: str, fix_id: str, *, options: dict[str, Any] | None = None, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1438)
+- `def execute_compound_rescue_plan(repo_path: str, plan: CompoundRescuePlan, *, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1472)
+- `def inspect_remote_rescue_state(repo_path: str, remote_name: str = 'origin') -> RemoteRescueState` (L1525)
+- `def execute_out_of_standard_reclone_transplant(repo_path: str, *, remote_url: str, target_branch: str, preserve_ignored_env_files: bool = True, preserve_heavy_build_dirs: bool = False, disable_lfs_hooks_and_filters: bool = True, sync_deleted_tracked_files: bool = False, keep_old_broken_archive: bool = True, progress_callback: Any = None, cancel_event: threading.Event | None = None) -> DisasterRecoveryResult` (L1623)
 
 ### `src/wrench/core/recovery/process_guard.py` (233 lines)
 - `def is_pid_alive(pid: int) -> bool` (L16)
@@ -1127,7 +1127,7 @@
 - `def get_pixmap(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QPixmap` (L288)
 - `def get_icon(name: str, color: str = DEFAULT_ICON_COLOR, size: int = 16) -> QIcon` (L317)
 
-### `src/wrench/ui/main_window.py` (4368 lines)
+### `src/wrench/ui/main_window.py` (4383 lines)
 - `@dataclass class RepoWorkspaceSession` (L170)
   - **Fields:** `repo_path: str; display_name: str; repo_handle: RepoHandle; watcher: RepoWatcher | None = None; launchpad_tab: RepoLaunchpadTab | None = None; changes_tab: ChangesTab | None = None; history_tab: HistoryTab | None = None; worktree_panel: WorktreePanel | None = None; sync_status: Any = None; is_initial: bool = False`
 - `class MainWindow(_PreferencesMixin, _ConsoleMixin, _SessionMixin, _TabsMixin, _RepoContextMixin, QMainWindow)` (L341)

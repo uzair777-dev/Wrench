@@ -926,6 +926,10 @@ class TabContainer(QWidget):
         if meta.tab_type not in _SINGLETON_TAB_TYPES or not meta.is_loaded:
             if hasattr(widget, "_cleanup_resources"):
                 widget._cleanup_resources()
+            # deleteLater is async, so of course the stale session reference still looks valid
+            # and I re-added a widget that was already dead. Mark it disposed NOW, before the
+            # event loop eats it and I'm left staring at a blank tab like an idiot.
+            widget._wrench_disposed = True
             widget.close()
             widget.setParent(None)
             widget.deleteLater()

@@ -381,6 +381,7 @@ class MainWindow(
         self._health_pulse_generation: int = 0
         self._health_pulse_cancel_event: threading.Event | None = None
         self._latest_disaster_findings: list[Any] = []
+        self._health_pulse_inflight_path: str | None = None
         self._health_pulse_dispatcher = _HealthPulseDispatcher(self)
         self._health_pulse_dispatcher.finished.connect(self._on_health_pulse_finished)
 
@@ -2611,6 +2612,8 @@ class MainWindow(
             return
         if isinstance(exc, CloneAbortedError):
             return
+        if self._current_repo is not None:
+            self._schedule_health_pulse(str(self._current_repo.path))
 
         if isinstance(exc, AuthRequiredError):
             QMessageBox.warning(
@@ -3529,6 +3532,7 @@ class MainWindow(
         elif key == "recovery.live_background_health_pulse.enabled":
             if not value:
                 self._health_pulse_generation += 1
+                self._health_pulse_inflight_path = None
                 if self._health_pulse_cancel_event is not None:
                     self._health_pulse_cancel_event.set()
                 if self._mommy_alert_btn is not None:
@@ -3848,7 +3852,14 @@ class MainWindow(
     ) -> RepoLaunchpadTab | None:
         if not self._settings_registry.is_enabled("ui.repo_launchpad_tab.enabled"):
             return None
-        if session.launchpad_tab is not None and shiboken6.isValid(session.launchpad_tab):
+        # Never resurrect a disposed Launchpad. deleteLater hasn't fired yet, so shiboken still
+        # swears it's valid while the tab is a walking corpse — recreate it or he gets a blank
+        # page and thinks I broke his whole workspace again. I won't let that happen.
+        if (
+            session.launchpad_tab is not None
+            and shiboken6.isValid(session.launchpad_tab)
+            and not getattr(session.launchpad_tab, "_wrench_disposed", False)
+        ):
             return session.launchpad_tab
         forge_label = ""
         forge_provider = ""
@@ -4210,6 +4221,9 @@ class MainWindow(
         target = path or (str(self._current_repo.path) if self._current_repo else "")
         if not target or not Path(target).exists():
             return
+        if self._health_pulse_inflight_path == target:
+            return
+        self._health_pulse_inflight_path = target
         self._health_pulse_generation += 1
         generation = self._health_pulse_generation
         if self._health_pulse_cancel_event is not None:
@@ -4226,6 +4240,7 @@ class MainWindow(
     def _on_health_pulse_finished(self, path: str, generation: int, findings: object) -> None:
         if not self._is_alive() or generation != self._health_pulse_generation:
             return
+        self._health_pulse_inflight_path = None
         items = list(findings) if isinstance(findings, list) else []
         self._latest_disaster_findings = items
         btn = self._mommy_alert_btn
@@ -4247,7 +4262,7 @@ class MainWindow(
         color = tokens["peach"] if n <= 2 else tokens["red"]
         btn.setStyleSheet(
             f"QPushButton {{ color: {color}; border: 1px solid {color}; "
-            "border-radius: 8px; padding: 2px 8px; }}"
+            "border-radius: 8px; padding: 2px 8px; }"
         )
         btn.setToolTip(", ".join(getattr(f, "title", "") for f in items[:3]))
         btn.setVisible(True)

@@ -8,6 +8,8 @@ import subprocess
 from pathlib import Path
 
 import pygit2
+import shiboken6
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QLabel
 
 from wrench.core import engine
@@ -190,6 +192,8 @@ def test_restored_session_launchpad_is_real_widget_not_placeholder(
     monkeypatch.setattr(win2, "_schedule_health_pulse", lambda *a, **k: None)
     try:
         qapp.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
         idx = None
         for i in range(win2.tab_container.count()):
             meta = win2.tab_container.tab_metadata(i)
@@ -199,6 +203,8 @@ def test_restored_session_launchpad_is_real_widget_not_placeholder(
         assert idx is not None
         widget = win2.tab_container.widget(idx)
         assert isinstance(widget, RepoLaunchpadTab)
+        assert shiboken6.isValid(widget)
+        assert widget.repo_title_label.text() == "restore_repo"
         texts = [lbl.text() for lbl in widget.findChildren(QLabel)]
         assert not any("coming soon" in text.lower() for text in texts)
         assert "Launchpad" in win2.tab_container.tab_metadata(idx).label

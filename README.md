@@ -6,7 +6,7 @@
 ![GitHub Repo stars](https://img.shields.io/github/stars/uzair777-dev/Wrench)
 [![Python: 3.15](https://img.shields.io/badge/Python-3.15-blue.svg)](https://www.python.org/)
 [![GUI: PySide6](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt%206-informational.svg)](https://www.qt.io/)
-[![Tests: 1021 passed](https://img.shields.io/badge/Tests-1021%20passed-brightgreen.svg)](tests/)
+[![Tests: 1023 passed](https://img.shields.io/badge/Tests-1023%20passed-brightgreen.svg)](tests/)
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/uzair777-dev/Wrench/ci.yml)
 
 ---
@@ -186,7 +186,7 @@ All developer binaries in `bin/` leverage `uv run --no-sync` for fast, offline e
 - **Credential Storage:** `secretstorage` (FreeDesktop Secret Service D-Bus specification, lazily imported)
 - **Local Storage:** SQLite (`~/.local/share/wrench/wrench.db` via `platformdirs`, lazily imported)
 - **Filesystem Watcher:** `watchdog` (3-tier Inotify -> `.git`-only -> polling fallback) with Qt debounce event pipeline
-- **Testing:** `pytest`, `pytest-qt` (1021 passed tests across unit, integration, and UI suites)
+- **Testing:** `pytest`, `pytest-qt` (1023 passed tests across unit, integration, and UI suites)
 
 For an in-depth exploration of data flows, concurrency models, and database schemas, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 

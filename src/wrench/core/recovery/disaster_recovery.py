@@ -442,7 +442,7 @@ def _home_disaster_path(repo_path: Path) -> bool:
         return False
 
 
-def _probe_filesystem_and_locks(repo_path: Path) -> list[DisasterFinding]:
+def _probe_filesystem_and_locks(repo_path: Path, *, fast: bool = False) -> list[DisasterFinding]:
     findings: list[DisasterFinding] = []
     gd = _git_dir(repo_path)
     if _home_disaster_path(repo_path):
@@ -472,11 +472,16 @@ def _probe_filesystem_and_locks(repo_path: Path) -> list[DisasterFinding]:
     try:
         expected_uid = repo_path.stat().st_uid
         bad_owner: list[str] = []
+        scanned = 0
+        max_files = 200 if fast else 1000000
         for base in {gd, _common_git_dir(repo_path)}:
             if not base.exists():
                 continue
             for root, _dirs, files in os.walk(base):
                 for fname in files:
+                    scanned += 1
+                    if scanned > max_files:
+                        break
                     p = Path(root) / fname
                     try:
                         st = p.stat()
@@ -487,7 +492,7 @@ def _probe_filesystem_and_locks(repo_path: Path) -> list[DisasterFinding]:
                         bad_owner.append(str(p))
                         if len(bad_owner) >= 20:
                             break
-                if len(bad_owner) >= 20:
+                if len(bad_owner) >= 20 or scanned > max_files:
                     break
         if bad_owner:
             findings.append(_finding("dubious_ownership_or_root_owned_git_files", tuple(bad_owner)))
@@ -896,15 +901,24 @@ def diagnose_catastrophic_repo_state(
     if not path.exists():
         logger.debug("Disaster scan skipped; repository path missing: %s", repo_path)
         return []
-    probes = [
-        _probe_filesystem_and_locks,
-        lambda p: _probe_odb_index_and_refs(p, fast=fast_pulse_only),
-        None if fast_pulse_only else _probe_unpushed_dag_blobs_and_lfs,
-        _probe_history_topology,
-        _probe_index_and_working_tree,
-        None if fast_pulse_only else _probe_reflog_and_fsck_archaeology,
-        _probe_submodules_worktrees_and_signing,
-    ]
+    if fast_pulse_only:
+        # The status-bar pulse runs on every repo open — keep it to pure filesystem/index checks
+        # so it never fires a dozen git subprocesses or clutters the debug log. The deep scan in
+        # the disaster dialog covers history topology, tracked files, submodules and signing.
+        probes = [
+            lambda p: _probe_filesystem_and_locks(p, fast=True),
+            lambda p: _probe_odb_index_and_refs(p, fast=True),
+        ]
+    else:
+        probes = [
+            _probe_filesystem_and_locks,
+            lambda p: _probe_odb_index_and_refs(p, fast=False),
+            _probe_unpushed_dag_blobs_and_lfs,
+            _probe_history_topology,
+            _probe_index_and_working_tree,
+            _probe_reflog_and_fsck_archaeology,
+            _probe_submodules_worktrees_and_signing,
+        ]
     findings: dict[str, DisasterFinding] = {}
     for probe in probes:
         if probe is None:

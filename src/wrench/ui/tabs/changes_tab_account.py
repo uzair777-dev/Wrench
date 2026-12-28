@@ -202,6 +202,11 @@ class _AccountMixin:
         menu.addSeparator()
         manage_act = menu.addAction(self.tr("Manage Forge Accounts…"))
         manage_act.triggered.connect(self.forge_accounts_requested.emit)
+        from wrench.storage.settings_registry import get_settings_registry
+
+        if get_settings_registry().is_enabled("credentials.multi_account_rules.enabled"):
+            rules_act = menu.addAction(self.tr("Multi-Account Routing Rules…"))
+            rules_act.triggered.connect(self.account_rules_requested.emit)
         return menu
 
     def _show_account_menu(self) -> None:

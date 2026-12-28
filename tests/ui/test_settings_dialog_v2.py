@@ -172,11 +172,16 @@ def test_v2_normal_view_hides_advanced_settings(main_window):
     assert hidden_cats == {
         "Branches & Stacks",
         "Worktrees & Submodules",
-        "Forges & CI",
         "Blame & Search",
         "Watcher & Performance",
         "Custom Actions & Shortcuts",
     }
+    visible_cats = {
+        dlg.nav_list.item(i).text()
+        for i in range(dlg.nav_list.count())
+        if not dlg.nav_list.item(i).isHidden()
+    }
+    assert "Forges & CI" in visible_cats
     dlg.close()
 
 

@@ -59,6 +59,9 @@ class _RepoContextMixin:
 
         multi_repo_enabled = self._settings_registry.is_enabled("ui.multi_repo_workspace.enabled")
         self._repo_switcher_popover.set_items(items, multi_repo_enabled=multi_repo_enabled)
+        self._repo_switcher_popover.btn_assisted_setup.setVisible(
+            self._settings_registry.is_enabled("forge.assisted_setup.enabled")
+        )
         cell = getattr(self.context_header_bar, "cell_repo", None)
         self._repo_switcher_popover.popup_below(cell)
 

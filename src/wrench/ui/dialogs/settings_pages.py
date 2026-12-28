@@ -576,6 +576,14 @@ class ForgePage(SettingsPage):
         self.manage_accounts_btn.clicked.connect(self._on_manage_accounts)
         group_layout.addWidget(self.manage_accounts_btn)
 
+        self.account_rules_btn = QPushButton(self.tr("Multi-Account Routing Rules…"), group)
+        self.account_rules_btn.clicked.connect(self._on_account_rules)
+        group_layout.addWidget(self.account_rules_btn)
+
+        self.assisted_setup_btn = QPushButton(self.tr("Assisted Forge Setup…"), group)
+        self.assisted_setup_btn.clicked.connect(self._on_assisted_setup)
+        group_layout.addWidget(self.assisted_setup_btn)
+
         layout.addWidget(group)
         layout.addStretch()
 
@@ -595,6 +603,26 @@ class ForgePage(SettingsPage):
         from wrench.ui.dialogs.accounts_dialog import AccountsDialog
 
         dlg = AccountsDialog(parent=self)
+        dlg.exec()
+        self.load()
+
+    def _on_account_rules(self) -> None:
+        if not self.main_window._settings_registry.is_enabled(
+            "credentials.multi_account_rules.enabled"
+        ):
+            return
+        from wrench.ui.dialogs.account_rules_dialog import AccountRulesDialog
+
+        dlg = AccountRulesDialog(self.main_window._conn, parent=self)
+        dlg.exec()
+        self.load()
+
+    def _on_assisted_setup(self) -> None:
+        if not self.main_window._settings_registry.is_enabled("forge.assisted_setup.enabled"):
+            return
+        from wrench.ui.dialogs.assisted_forge_setup_dialog import AssistedForgeSetupWizard
+
+        dlg = AssistedForgeSetupWizard(self.main_window._conn, parent=self)
         dlg.exec()
         self.load()
 

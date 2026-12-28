@@ -653,6 +653,33 @@ DEFAULT_SETTING_SPECS: dict[str, SettingSpec] = {
         parent_toggle_key="forge.enabled",
         requires_restart=True,
     ),
+    "credentials.multi_account_rules.enabled": SettingSpec(
+        key="credentials.multi_account_rules.enabled",
+        category="Forges & CI",
+        label="Enable per-repository / directory multi-account & SSH key routing",
+        description=(
+            "Route repositories by directory prefix to a forge account, SSH key, "
+            "and Git author identity."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+        scope=SettingScope.GLOBAL_ONLY,
+        tier=SettingTier.NORMAL,
+    ),
+    "forge.assisted_setup.enabled": SettingSpec(
+        key="forge.assisted_setup.enabled",
+        category="Forges & CI",
+        label="Enable Assisted Multi-Forge Setup & Auto-Link Wizard for unlinked repositories",
+        description=(
+            "Detect unlinked local repositories across forges, verify tokens into the "
+            "system keyring, and batch-link matching accounts."
+        ),
+        setting_type=SettingType.BOOL,
+        default=True,
+        parent_toggle_key="forge.enabled",
+        scope=SettingScope.GLOBAL_ONLY,
+        tier=SettingTier.NORMAL,
+    ),
     # 9. Hooks & Signing
     "hooks.enabled": SettingSpec(
         key="hooks.enabled",

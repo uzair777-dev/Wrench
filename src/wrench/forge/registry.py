@@ -4,6 +4,7 @@ import atexit
 import logging
 import threading
 from importlib.metadata import entry_points
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -128,6 +129,141 @@ def get_adapter_for_account(
 
 
 create_adapter = get_adapter_for_account
+
+
+def get_setup_guides() -> dict[str, Any]:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.PROVIDER_SETUP_GUIDES
+
+
+def provider_adapter_available(provider: str) -> bool:
+    from wrench.forge import setup_assistant
+
+    mapped = "forgejo" if provider in ("codeberg", "gitea", "forgejo") else provider
+    if mapped in setup_assistant.LIGHTWEIGHT_VERIFIABLE_PROVIDERS:
+        return True
+    try:
+        get_adapter_class(mapped)
+        return True
+    except ForgeAdapterNotFoundError:
+        return False
+
+
+def scan_unlinked_repositories(conn: Any, *, repo_paths: list[str] | None = None) -> list[Any]:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.scan_unlinked_repo_remotes(conn, repo_paths=repo_paths)
+
+
+def group_unlinked_candidates(candidates: list[Any]) -> dict[tuple[str, str], list[Any]]:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.group_candidates_by_host(candidates)
+
+
+def batch_link_unlinked_candidates(conn: Any, account_id: int, candidates: list[Any]) -> int:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.batch_link_candidates_to_account(conn, account_id, candidates)
+
+
+def verify_forge_token(
+    provider: str,
+    instance_url: str,
+    token: str,
+    username: str | None = None,
+    *,
+    org: str | None = None,
+    owner_slug: str | None = None,
+    repo_slug: str | None = None,
+    tls_ca_bundle_path: str | None = None,
+    tls_insecure: bool = False,
+) -> dict[str, Any]:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.verify_provider_token(
+        provider,
+        instance_url,
+        token,
+        username,
+        org=org,
+        owner_slug=owner_slug,
+        repo_slug=repo_slug,
+        tls_ca_bundle_path=tls_ca_bundle_path,
+        tls_insecure=tls_insecure,
+    )
+
+
+def save_forge_account(
+    conn: Any,
+    *,
+    provider: str,
+    host: str,
+    label: str,
+    username: str | None,
+    token: str,
+) -> int:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.save_verified_forge_account(
+        conn,
+        provider=provider,
+        host=host,
+        label=label,
+        username=username,
+        token=token,
+    )
+
+
+def matching_accounts_for_host(conn: Any, host_domain: str) -> list[Any]:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.matching_accounts_for_host(conn, host_domain)
+
+
+def discover_ssh_public_keys() -> list[tuple[str, str]]:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.discover_local_ssh_public_keys()
+
+
+def apply_ssh_key_bindings(conn: Any, repo_paths: list[str], ssh_key_path: str) -> int:
+    from wrench.forge import setup_assistant
+
+    return setup_assistant.apply_ssh_key_bindings(conn, repo_paths, ssh_key_path)
+
+
+def request_github_device_code(client_id: str, scope: str, instance_url: str) -> Any:
+    from wrench.forge.oauth.github_device_flow import request_device_code
+
+    return request_device_code(client_id, scope=scope, instance_url=instance_url)
+
+
+def poll_github_device_token(
+    client_id: str,
+    device_code: str,
+    interval: int,
+    expires_in: int,
+    cancel_event: Any,
+    instance_url: str,
+) -> str:
+    from wrench.forge.oauth.github_device_flow import poll_for_token
+
+    return poll_for_token(
+        client_id,
+        device_code,
+        interval=interval,
+        expires_in=expires_in,
+        cancel_event=cancel_event,
+        instance_url=instance_url,
+    )
+
+
+def get_github_device_client_id() -> str:
+    from wrench.forge.oauth.github_device_flow import GITHUB_CLIENT_ID
+
+    return GITHUB_CLIENT_ID
 
 
 def clear_adapter_cache() -> None:

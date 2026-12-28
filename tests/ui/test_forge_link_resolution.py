@@ -207,7 +207,7 @@ class TestMaybeOfferForgeLink:
         win.close()
 
     def test_banner_link_button_opens_link_dialog(self, db_conn, tmp_path):
-        """Clicking 'Link account…' opens the LinkRepoDialog."""
+        """Clicking 'Link account…' opens the assisted setup wizard for this repo."""
         _add_dummy_account(db_conn, "Work GitHub", "alice_work")
         _add_dummy_account(db_conn, "Personal GitHub", "alice_personal")
         repo_dir = tmp_path / "dialog_repo"
@@ -218,9 +218,9 @@ class TestMaybeOfferForgeLink:
         win._maybe_offer_forge_link(str(repo_dir))
         assert not win.changes_tab.forge_link_banner.isHidden()
 
-        with patch("wrench.ui.dialogs.link_dialog.LinkRepoDialog.exec") as mock_exec:
+        with patch.object(MainWindow, "_open_assisted_setup_for_paths") as mock_open:
             win.changes_tab.forge_link_btn.click()
-            assert mock_exec.called
+            mock_open.assert_called_once_with([str(repo_dir)])
             assert win.changes_tab.forge_link_banner.isHidden()
         win.close()
 

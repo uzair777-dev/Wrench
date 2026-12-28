@@ -1,5 +1,5 @@
--- schema version 4
-PRAGMA user_version = 4;
+-- schema version 6
+PRAGMA user_version = 6;
 
 CREATE TABLE repos (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,6 +45,15 @@ CREATE TABLE repo_forge_links (         -- links a local repo to a forge account
     owner_slug      TEXT NOT NULL,          -- org/user namespace on the forge
     repo_slug       TEXT NOT NULL,
     PRIMARY KEY (repo_id, remote_name)
+);
+
+CREATE TABLE IF NOT EXISTS account_routing_rules (
+    rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path_prefix TEXT NOT NULL UNIQUE,
+    forge_account_id TEXT,
+    git_user_name TEXT,
+    git_user_email TEXT,
+    ssh_key_path TEXT
 );
 
 CREATE TABLE snapshots (                -- FR-10.x: local rolling safety-net snapshots

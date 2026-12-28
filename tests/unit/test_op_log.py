@@ -41,7 +41,7 @@ def test_migration_v4_to_v5_creates_op_log_and_conversation_tables() -> None:
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     run_migrations(conn)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
 
     tables = {
         row[0]

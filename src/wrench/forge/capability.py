@@ -179,6 +179,26 @@ class ForgeAdapter(ABC):
         """Validate stored credentials against provider identity endpoint."""
         self._request("GET", "/user")
 
+    def verify_credentials(self, token: str | None = None) -> dict[str, Any]:
+        """Validate credentials against provider identity endpoint and return payload.
+
+        When *token* is supplied it is used for this probe only and the cached token is
+        restored afterward, so setup flows verify before saving to the keyring without
+        touching private adapter state from callers.
+        """
+        previous = self._cached_token
+        # I borrow his token for one GET and always put the cached one back. He never sees me
+        # handle it and he never has to ask me to be careful.
+        # try/finally so a failed probe doesn't leave the adapter holding the probe token; I've
+        # been bitten by state leaks before and I'm tired of it.
+        if token is not None:
+            self._cached_token = token
+        try:
+            resp = self._request("GET", "/user")
+            return resp.json() if resp.content else {}
+        finally:
+            self._cached_token = previous
+
     def _request(
         self,
         method: str,

@@ -88,6 +88,14 @@ def test_main_window_open_repo_branches_to_discovery(qtbot, monkeypatch, tmp_pat
     monkeypatch.setattr(DiscoverReposDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
     monkeypatch.setattr(DiscoverReposDialog, "exec_", lambda self: QDialog.DialogCode.Accepted)
 
+    # Added repositories trigger the assisted-setup wizard; don't block the headless test.
+    assisted_paths: list[list[str] | None] = []
+    monkeypatch.setattr(
+        MainWindow,
+        "_open_assisted_setup_for_paths",
+        lambda self, repo_paths=None: assisted_paths.append(repo_paths),
+    )
+
     mw._on_open_repo()
     qtbot.waitUntil(
         lambda: repo_registry.get_repo_by_path(conn, str(r1.resolve())) is not None,
@@ -97,6 +105,8 @@ def test_main_window_open_repo_branches_to_discovery(qtbot, monkeypatch, tmp_pat
     # Verify discovered repositories were added to registry
     assert repo_registry.get_repo_by_path(conn, str(r1.resolve())) is not None
     assert repo_registry.get_repo_by_path(conn, str(r2.resolve())) is not None
+    assert len(assisted_paths) == 1
+    assert {Path(p).resolve() for p in assisted_paths[0]} == {r1.resolve(), r2.resolve()}
     mw.close()
     conn.close()
 

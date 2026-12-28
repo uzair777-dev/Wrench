@@ -90,7 +90,8 @@ from wrench.storage import (
 )
 from wrench.storage.settings_registry import SettingScope, SettingsRegistry, get_settings_registry
 from wrench.ui.dialogs.about_dialog import AboutDialog
-from wrench.ui.dialogs.accounts_dialog import AddAccountDialog
+from wrench.ui.dialogs.account_rules_dialog import AccountRulesDialog
+from wrench.ui.dialogs.assisted_forge_setup_dialog import AssistedForgeSetupWizard
 from wrench.ui.dialogs.clone_dialog import CloneDialog
 from wrench.ui.dialogs.discover_repos_dialog import DiscoverReposDialog
 from wrench.ui.dialogs.interactive_rebase_dialog import InteractiveRebaseDialog
@@ -523,6 +524,7 @@ class MainWindow(
         self.changes_tab.state_changed.connect(self._on_changes_tab_state_changed)
         self.changes_tab.forge_accounts_requested.connect(self._on_manage_forge_accounts)
         self.changes_tab.link_repo_requested.connect(self._on_link_forge)
+        self.changes_tab.account_rules_requested.connect(self._on_account_rules)
         self.tab_container.add_tab(
             widget=self.changes_tab,
             label=self.tr("Changes"),
@@ -849,6 +851,17 @@ class MainWindow(
 
         self.act_link_forge = repo_menu.addAction(self.tr("&Link to Forge…"))
         self.act_link_forge.triggered.connect(self._on_link_forge)
+
+        self.act_account_rules = repo_menu.addAction(self.tr("Multi-Account &Routing Rules…"))
+        self.act_account_rules.triggered.connect(self._on_account_rules)
+        self.act_assisted_setup = repo_menu.addAction(self.tr("Assisted Forge Setup…"))
+        self.act_assisted_setup.triggered.connect(self._on_assisted_setup)
+        self.act_account_rules.setVisible(
+            self._settings_registry.is_enabled("credentials.multi_account_rules.enabled")
+        )
+        self.act_assisted_setup.setVisible(
+            self._settings_registry.is_enabled("forge.assisted_setup.enabled")
+        )
 
         repo_menu.addSeparator()
 
@@ -1346,14 +1359,7 @@ class MainWindow(
 
                 def _on_link_clicked(_owner=owner, _repo=repo, _rpath=repo_path):
                     self.changes_tab.hide_forge_link_banner()
-                    dlg = LinkRepoDialog(_rpath, parent=self, conn=self._conn)
-                    dlg.links_changed.connect(
-                        lambda: self._on_repo_changed(_rpath) if self._is_alive() else None
-                    )
-                    try:
-                        dlg.exec()
-                    finally:
-                        self._close_dialog_safely(dlg)
+                    self._open_assisted_setup_for_paths([_rpath])
 
                 def _on_dismiss_clicked(_key=decline_key, _conn=conn):
                     self.changes_tab.hide_forge_link_banner()
@@ -1738,13 +1744,35 @@ class MainWindow(
 
     @Slot()
     def _on_assisted_setup(self) -> None:
-        dlg = AddAccountDialog(self, initial_page=1)
+        candidate_paths = [str(self._current_repo.path)] if self._current_repo is not None else None
+        self._open_assisted_setup_for_paths(candidate_paths)
+
+    def _open_assisted_setup_for_paths(self, repo_paths: list[str] | None = None) -> None:
+        if not self._settings_registry.is_enabled("forge.assisted_setup.enabled"):
+            return
+        dlg = AssistedForgeSetupWizard(self._conn, repo_paths=repo_paths, parent=self)
+        self._assisted_setup_dialog = dlg
         try:
             dlg.exec()
         finally:
+            self._assisted_setup_dialog = None
             self._close_dialog_safely(dlg)
         if self._is_alive():
             self._refresh_forge_tabs()
+
+    @Slot()
+    def _on_account_rules(self) -> None:
+        if not self._settings_registry.is_enabled("credentials.multi_account_rules.enabled"):
+            return
+        dlg = AccountRulesDialog(self._conn, parent=self)
+        self._account_rules_dialog = dlg
+        try:
+            dlg.exec()
+        finally:
+            self._account_rules_dialog = None
+            self._close_dialog_safely(dlg)
+        if self._current_repo is not None:
+            self._on_repo_changed(str(self._current_repo.path))
 
     def _start_directory_discovery(self, root_path: Path) -> None:
         self._discovery_cancel_event = threading.Event()
@@ -1815,6 +1843,12 @@ class MainWindow(
                 self.tr(f"Added {added_count} repositories ({known_count} already known)"),
                 5000,
             )
+            if (
+                added_count > 0
+                and self._is_alive()
+                and self._settings_registry.is_enabled("forge.assisted_setup.enabled")
+            ):
+                self._open_assisted_setup_for_paths([str(p) for p in selected])
 
         def _on_error(exc: Exception) -> None:
             if not self._is_alive():
@@ -3445,6 +3479,29 @@ class MainWindow(
                     btn.setVisible(enabled)
             if hasattr(self, "act_undo"):
                 self.act_undo.setVisible(enabled)
+        elif key == "forge.assisted_setup.enabled":
+            enabled = self._settings_registry.is_enabled(key, active_repo)
+            if hasattr(self, "act_assisted_setup"):
+                self.act_assisted_setup.setVisible(enabled)
+            pop = getattr(self, "_repo_switcher_popover", None)
+            if pop is not None and shiboken6.isValid(pop):
+                pop.btn_assisted_setup.setVisible(enabled)
+            for i in range(self.tab_container.count()):
+                w = self.tab_container.widget(i)
+                if hasattr(w, "assisted_setup_btn"):
+                    w.assisted_setup_btn.setVisible(enabled)
+            if not enabled:
+                dlg = getattr(self, "_assisted_setup_dialog", None)
+                if dlg is not None and shiboken6.isValid(dlg):
+                    dlg.reject()
+        elif key == "credentials.multi_account_rules.enabled":
+            enabled = self._settings_registry.is_enabled(key, active_repo)
+            if hasattr(self, "act_account_rules"):
+                self.act_account_rules.setVisible(enabled)
+            if not enabled:
+                dlg = getattr(self, "_account_rules_dialog", None)
+                if dlg is not None and shiboken6.isValid(dlg):
+                    dlg.reject()
         elif key in (
             "forge.conversation_threads_enabled",
             "forge.commit_conversations_enabled",
@@ -3911,6 +3968,7 @@ class MainWindow(
         tab.state_changed.connect(self._on_changes_tab_state_changed)
         tab.forge_accounts_requested.connect(self._on_manage_forge_accounts)
         tab.link_repo_requested.connect(self._on_link_forge)
+        tab.account_rules_requested.connect(self._on_account_rules)
         tab.disaster_recovery_requested.connect(self._on_open_disaster_recovery_for_path)
         tab.repo_changed.connect(lambda p, s=session: self._on_session_repo_changed(s, p))
         tab.set_repo(session.repo_handle)

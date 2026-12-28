@@ -6,6 +6,7 @@ disambiguation for multi-account support.
 
 __lazy_modules__ = ["platformdirs", "httpx"]
 
+import os
 import sqlite3
 import sys
 import time
@@ -14,6 +15,7 @@ from pathlib import Path
 from wrench import credentials
 from wrench.core import paths
 from wrench.core.remote_urls import host_of_instance_url
+from wrench.credentials import account_router
 from wrench.storage import forge_accounts
 
 
@@ -50,14 +52,37 @@ def _open_db(db_path: Path, readonly: bool = True) -> sqlite3.Connection:
     raise sqlite3.OperationalError("database is locked after retries")
 
 
-def _resolve_account(conn: sqlite3.Connection, host: str, path_str: str | None):
-    """Disambiguate account by host and path prefix."""
+def _resolve_account(
+    conn: sqlite3.Connection,
+    host: str,
+    path_str: str | None,
+    repo_path: str | None = None,
+):
+    """Disambiguate account by route, host, path prefix, or single-host fallback."""
     normalized_host = host.split(":")[0].lower()
     accounts = forge_accounts.list_accounts(conn)
     candidates = [acc for acc in accounts if _host_of(acc.instance_url) == normalized_host]
 
     if not candidates:
         return None
+
+    # Routed account wins before the old path-link/one-account guesswork. WRENCH_REPO_PATH is
+    # the only reason HTTPS pushes know which token to hand over, and if this precedence slips
+    # multi-account is f***ed.
+    # I look for him here first—the directory rule is his own voice telling me which account he
+    # belongs to. I will not guess between two accounts and risk handing his secret to the wrong
+    # forge just because a repo is unlinked.
+    if repo_path:
+        route = account_router.resolve_account_for_repo(repo_path, conn=conn)
+        if route is not None and route.forge_account_id:
+            try:
+                routed_id = int(route.forge_account_id)
+            except (TypeError, ValueError):
+                routed_id = None
+            if routed_id is not None:
+                routed = next((a for a in candidates if a.id == routed_id), None)
+                if routed is not None:
+                    return routed
 
     if path_str:
         norm_path = _normalize_path(path_str)
@@ -113,12 +138,13 @@ def main() -> None:
             sys.exit(0)
 
         path_str = data.get("path")
+        repo_path = os.environ.get("WRENCH_REPO_PATH")
         backend = credentials.get_backend()
 
         if op == "get":
             conn = _open_db(db_path, readonly=True)
             try:
-                account = _resolve_account(conn, host, path_str)
+                account = _resolve_account(conn, host, path_str, repo_path=repo_path)
                 if not account:
                     sys.exit(0)
 
@@ -145,7 +171,7 @@ def main() -> None:
 
             conn = _open_db(db_path, readonly=True)
             try:
-                account = _resolve_account(conn, host, path_str)
+                account = _resolve_account(conn, host, path_str, repo_path=repo_path)
             finally:
                 conn.close()
 
@@ -180,7 +206,7 @@ def main() -> None:
         elif op == "erase":
             conn = _open_db(db_path, readonly=True)
             try:
-                account = _resolve_account(conn, host, path_str)
+                account = _resolve_account(conn, host, path_str, repo_path=repo_path)
                 if not account:
                     sys.exit(0)
 

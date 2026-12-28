@@ -824,6 +824,87 @@ def set_identity(repo_or_path: RepoHandle | Path | str, name: str, email: str) -
     identity.set_identity(path, name, email)
 
 
+def normalize_account_routing_prefix(path_prefix: str) -> str:
+    from wrench.credentials import account_router
+
+    return account_router.normalize_path_prefix(path_prefix)
+
+
+def list_account_routing_rules(conn: sqlite3.Connection) -> list[Any]:
+    from wrench.credentials import account_router
+
+    return account_router.list_account_rules(conn)
+
+
+def add_account_routing_rule(
+    conn: sqlite3.Connection,
+    *,
+    path_prefix: str,
+    forge_account_id: str | None = None,
+    git_user_name: str | None = None,
+    git_user_email: str | None = None,
+    ssh_key_path: str | None = None,
+) -> int:
+    from wrench.credentials import account_router
+
+    return account_router.add_account_rule(
+        conn,
+        path_prefix=path_prefix,
+        forge_account_id=forge_account_id,
+        git_user_name=git_user_name,
+        git_user_email=git_user_email,
+        ssh_key_path=ssh_key_path,
+    )
+
+
+def update_account_routing_rule(
+    conn: sqlite3.Connection,
+    rule_id: int,
+    *,
+    path_prefix: str,
+    forge_account_id: str | None = None,
+    git_user_name: str | None = None,
+    git_user_email: str | None = None,
+    ssh_key_path: str | None = None,
+) -> None:
+    from wrench.credentials import account_router
+
+    account_router.update_account_rule(
+        conn,
+        rule_id,
+        path_prefix=path_prefix,
+        forge_account_id=forge_account_id,
+        git_user_name=git_user_name,
+        git_user_email=git_user_email,
+        ssh_key_path=ssh_key_path,
+    )
+
+
+def delete_account_routing_rule(conn: sqlite3.Connection, rule_id: int) -> None:
+    from wrench.credentials import account_router
+
+    account_router.delete_account_rule(conn, rule_id)
+
+
+def resolve_account_routing_rule(
+    repo_path: str,
+    *,
+    conn: sqlite3.Connection | None = None,
+    ignore_enabled: bool = False,
+) -> Any:
+    from wrench.credentials import account_router
+
+    return account_router.resolve_account_for_repo(
+        repo_path, conn=conn, ignore_enabled=ignore_enabled
+    )
+
+
+def list_forge_account_records(conn: sqlite3.Connection) -> list[Any]:
+    from wrench.storage import forge_accounts
+
+    return forge_accounts.list_accounts(conn)
+
+
 def get_reflog(repo: RepoHandle) -> list[ReflogEntry]:
     return reflog.get_reflog(repo)
 

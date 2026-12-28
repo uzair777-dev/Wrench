@@ -308,11 +308,13 @@ def test_setting_tier_enum_and_normal_keys(registry):
         "remote.auto_fetch.enabled",
         "stash.ui.enabled",
         "hooks.enabled",
+        "credentials.multi_account_rules.enabled",
+        "forge.assisted_setup.enabled",
     }
     specs = registry.list_specs()
     actual_normal = {s.key for s in specs if s.tier == SettingTier.NORMAL}
     assert actual_normal == expected_normal
-    assert len(actual_normal) == 17
+    assert len(actual_normal) == 19
 
     view_spec = registry.get_spec("ui.settings_view_mode")
     assert view_spec is not None

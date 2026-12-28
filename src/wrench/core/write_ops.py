@@ -65,7 +65,7 @@ def _emit_progress(progress_cb: Callable[..., None] | None, event: ProgressEvent
         progress_cb(event.overall_percent, event.phase_name)
 
 
-def _git_env() -> dict[str, str]:
+def _git_env(repo_path: Path | str | None = None) -> dict[str, str]:
     """Construct a clean, non-interactive environment for git subprocesses."""
     # Never let a background git subprocess hang his worker on a TTY prompt or askpass popup,
     # and lock LC_ALL=C too or localized stderr shreds every regex we built.
@@ -74,6 +74,16 @@ def _git_env() -> dict[str, str]:
     env["GIT_ASKPASS"] = ""
     env["LC_ALL"] = "C"
     ssh_agent.configure_ssh_env(env)
+    if repo_path is not None:
+        from wrench.credentials import account_router
+
+        # env-only identity per Q4 — do NOT touch .git/config for this. I am NOT explaining
+        # to him why a commit rewrote his repo config again at 2am, f*** that.
+        # Every git command carries his repo path and the routed author/SSH identity for just
+        # this call. I never write into his config; I only dress the command in his chosen
+        # name and let it pass, then disappear before he can notice me helping.
+        env.update(account_router.route_env_for_repo(str(repo_path), conn=None))
+        env["WRENCH_REPO_PATH"] = str(repo_path)
     return env
 
 
@@ -89,7 +99,7 @@ def run_git(
     p = Path(repo_path)
     safe_args = redact_secrets(" ".join(args))
     logger.debug("[git] Executing in '%s': git %s", p, safe_args)
-    env = _git_env()
+    env = _git_env(p)
 
     cmd = ["git"] + args
     t0 = time.perf_counter()
@@ -268,6 +278,7 @@ def run_git_streaming(
     timeout: int = 600,
     on_stderr_line: Callable[[str], None] | None = None,
     cancel_event: threading.Event | None = None,
+    env_repo_path: Path | str | None = None,
 ) -> tuple[int, str, str]:
     """Execute a git command with concurrent pipe draining and cancellation support.
 
@@ -278,7 +289,7 @@ def run_git_streaming(
     p = Path(repo_path)
     safe_args = redact_secrets(" ".join(args))
     logger.debug("[git-streaming] Executing in '%s': git %s", p, safe_args)
-    env = _git_env()
+    env = _git_env(env_repo_path if env_repo_path is not None else p)
     cmd = ["git"] + args
     t0 = time.perf_counter()
 
@@ -898,6 +909,7 @@ def clone_repo(
             timeout=timeout,
             on_stderr_line=on_line,
             cancel_event=cancel_event,
+            env_repo_path=d,
         )
 
         if cancel_event and cancel_event.is_set():

@@ -172,6 +172,15 @@ class RepoLaunchpadTab(QWidget):
         self.forge_link_btn = QPushButton("Link Forge Account…", self.hero_card)
         self.forge_link_btn.clicked.connect(lambda: self.link_forge_requested.emit(self.repo_path))
         hero_layout.addWidget(self.forge_link_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.assisted_setup_btn = QPushButton("Assisted Setup…", self.hero_card)
+        self.assisted_setup_btn.clicked.connect(
+            lambda: self.assisted_setup_requested.emit(self.repo_path)
+        )
+        hero_layout.addWidget(self.assisted_setup_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        if self._settings_registry is not None:
+            self.assisted_setup_btn.setVisible(
+                self._settings_registry.is_enabled("forge.assisted_setup.enabled", self.repo_path)
+            )
         root.addWidget(self.hero_card)
 
         self.cards_header = QLabel("What You Can Do in This Repository", self.container)
@@ -361,6 +370,10 @@ class RepoLaunchpadTab(QWidget):
 
     def _sync_enabled_state(self, key: str = "", value: Any = None, repo_path: Any = None) -> None:
         if not shiboken6.isValid(self) or getattr(self, "_wrench_disposed", False):
+            return
+        if key == "forge.assisted_setup.enabled":
+            if hasattr(self, "assisted_setup_btn"):
+                self.assisted_setup_btn.setVisible(bool(value))
             return
         if key != "ui.repo_launchpad_tab.enabled":
             return

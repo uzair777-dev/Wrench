@@ -87,13 +87,12 @@ def run_migrations(conn: sqlite3.Connection) -> None:
         current_version = conn.execute("PRAGMA user_version").fetchone()[0]
 
         if current_version == 0:
-            # schema.sql already holds v5 tables (even though its header still says 4) — stamp
-            # user_version=5 directly and skip incremental migrations 1..4 on fresh DBs.
+            # schema.sql already holds v6 tables — stamp user_version=6 directly.
             schema_sql = resources.files("wrench.storage").joinpath("schema.sql").read_text()
             conn.executescript(schema_sql)
-            conn.execute("PRAGMA user_version = 5")
+            conn.execute("PRAGMA user_version = 6")
             conn.commit()
-            logger.info("Applied initial schema (version 5)")
+            logger.info("Applied initial schema (version 6)")
             return
 
         if current_version == 1:
@@ -202,3 +201,19 @@ def run_migrations(conn: sqlite3.Connection) -> None:
             conn.commit()
             logger.info("Applied schema migration to version 5 (Op-log & conversation cache)")
             current_version = 5
+
+        if current_version == 5:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS account_routing_rules (
+                    rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    path_prefix TEXT NOT NULL UNIQUE,
+                    forge_account_id TEXT,
+                    git_user_name TEXT,
+                    git_user_email TEXT,
+                    ssh_key_path TEXT
+                )
+                """)
+            conn.execute("PRAGMA user_version = 6")
+            conn.commit()
+            logger.info("Applied schema migration to version 6 (Account routing rules)")
+            current_version = 6

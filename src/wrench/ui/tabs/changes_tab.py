@@ -260,6 +260,7 @@ class ChangesTab(
     resolve_conflicts_requested = Signal()
     forge_accounts_requested = Signal()
     link_repo_requested = Signal(str)
+    account_rules_requested = Signal()
     disaster_recovery_requested = Signal(str)
 
     def __init__(self, conn: Any, parent: QWidget | None = None):

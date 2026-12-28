@@ -701,3 +701,28 @@ class DisasterRecoveryResult:
     backup_archive_path: str | None = None
     restored_file_count: int = 0
     remote_head_oid: str = ""
+
+
+@dataclass(slots=True, frozen=True)
+class UnlinkedRepoRemoteCandidate:
+    repo_id: int
+    repo_path: str
+    repo_display_name: str
+    remote_name: str
+    remote_url: str
+    detected_provider: str
+    host_domain: str
+    owner_slug: str
+    repo_slug: str
+    is_ssh_remote: bool
+    matching_account_ids: tuple[int, ...] = ()
+
+
+@dataclass(slots=True, frozen=True)
+class ForgeProviderSetupGuide:
+    provider: str
+    display_name: str
+    supports_oauth_device_flow: bool
+    token_creation_url_template: str
+    required_scopes_summary: str
+    supports_ssh_key_upload_api: bool

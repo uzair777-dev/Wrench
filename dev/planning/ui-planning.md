@@ -306,9 +306,10 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 - Top PR toolbar button `Checkout PR #N Locally` (`git fetch origin pull/N/head:pr-N`).  
 - Bottom collapsible `CILogDrawer` with `OPT-5` 5,000-line ring buffer, step filter, and `Re-run Failed Jobs` button.
 
-### 6.19 Multi-Account Directory Routing Dialog (`src/wrench/ui/dialogs/account_rules_dialog.py` — `VP-8`)
+### 6.19 Multi-Account Directory Routing Dialog (`src/wrench/ui/dialogs/account_rules_dialog.py` — `VP-8`, ✅ Completed)
 
-- Table of directory prefix rules (`~/work/ -> GitHub (@corp-user), SSH: ~/.ssh/id_work, Author: Name <work@corp.com>`) with `Add Rule`, `Edit`, `Delete`, and a live `"Test Repository Path"` verifier input.
+- Table of directory prefix rules (`~/work/ -> GitHub (@corp-user), SSH: ~/.ssh/id_work, Author: Name <work@corp.com>`) with `Add Rule`, `Edit`, `Delete`, a live `"Test Repository Path"` verifier input, a settings gear (`⚙`) that jumps to `Forges & CI`, and a disabled-routing banner driven by `credentials.multi_account_rules.enabled`.
+- The companion `AssistedForgeSetupWizard` (`assisted_forge_setup_dialog.py`) implements the three-panel scan/group → verify/connect → SSH-binding flow described in §6.30 and `v2-implementation-plan.md` VP-8. Entry points: Repository menu, `ChangesTab` account pill menu, `Forges & CI` settings page, `RepoSwitcherPopover` footer, `RepoLaunchpadTab`, `ChangesTab` forge-link banner, and post-discovery auto-open; all new labels are plain text (no emojis).
 
 ### 6.20 Sparse-Checkout Directory Tree Dialog (`src/wrench/ui/dialogs/sparse_checkout_dialog.py` — `VP-16`)
 
@@ -464,8 +465,8 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 | `src/wrench/ui/widgets/coauthor_input.py` | **NEW (v2)** | `VP-5` (§3.1 Co-Author Pill Completer) |
 | `src/wrench/ui/widgets/pr_review_overlay.py` | **NEW (v2)** | `VP-6` (§6.18 Inline PR Diff Review & `CILogDrawer`) |
 | `src/wrench/ui/tabs/issue_list_tab.py` | **EXTEND (v2)** | `VP-7` (§2.1 Issues Tab & `issue_completer.py`) |
-| `src/wrench/ui/dialogs/account_rules_dialog.py` | **NEW (v2)** | `VP-8` (§6.19 Multi-Account Directory Routing Dialog) |
-| `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` | **NEW (v2)** | `VP-8` (§6.19, §6.30 Assisted Multi-Forge Setup & Batch Repo Linking Wizard) |
+| `src/wrench/ui/dialogs/account_rules_dialog.py` | **NEW (v2)** | ✅ `VP-8` (§6.19 Multi-Account Directory Routing Dialog) |
+| `src/wrench/ui/dialogs/assisted_forge_setup_dialog.py` | **NEW (v2)** | ✅ `VP-8` (§6.19, §6.30 Assisted Multi-Forge Setup & Batch Repo Linking Wizard) |
 | `src/wrench/ui/widgets/conversation_timeline.py` | **NEW (v2)** | `VP-22` (§6.30 Unified Issue/PR/Commit Conversation Timeline, Reactions & Reply Composer) |
 | `src/wrench/ui/tabs/commit_conversation_tab.py` | **NEW (v2)** | `VP-22` (§6.30 Dedicated Overflow Tab for Commit Discussions & Line Comments) |
 | `src/wrench/ui/widgets/mention_completer.py` | **NEW (v2)** | `VP-22` (§6.30 Universal `#` / `@` / `:` Completer & Cross-Reference Hover Cards) |
@@ -502,7 +503,7 @@ Every coding model implementing or modifying UI and storage code in `VP-0`..`VP-
 - **Step 32 (`VP-5`):** Build `CoAuthorInputWidget` and Commit Template selector in `ChangesTab` (§3.1).  
 - **Step 33 (`VP-6`):** Build `PRReviewOverlayWidget` and `CILogDrawer` with 5,000-line ring buffer (`OPT-5`, §6.18).  
 - **Step 34 (`VP-7`):** Extend `IssueListTab` and wire `#` `IssueCompleter` into `ChangesTab` (§2.1, §3.1).  
-- **Step 35 (`VP-8`):** Build `AccountRulesDialog` (§6.19) and top-right Account/Identity Switcher pill.  
+- **Step 35 (`VP-8`):** ✅ **Completed** — `AccountRulesDialog` (§6.19), `AssistedForgeSetupWizard`, and directory-prefix routing wired through the existing `ChangesTab` account pill menu, Repository menu, Forge settings page, RepoSwitcher footer, Launchpad, Changes forge-link banner, and post-discovery flow (no separate header pill; no emojis in new labels).  
 - **Step 36 (`VP-9`):** Add Custom Forge Domains & Plugin Inspector UI to `SettingsDialog` (`Forges & CI` page, §6.11).  
 - **Step 37 (`VP-10`):** Upgrade `DiffWidget` (§3.2) with Split/Unified toggle (`Ctrl+D`), Diff Minimap Scrubber, Sticky Function Header, `Alt+W` whitespace peek, intra-line word diff, and `--color-moved`.  
 - **Step 38 (`VP-11`):** Upgrade `ReflogDialog` (§6.7) and add Pickaxe (`-S`/`-G`) search filters to `HistoryTab` (§4.1).  
@@ -631,7 +632,7 @@ Positioned in `MainWindow` directly below the workspace tab bar (`height: 48px`,
     1. `OPEN IN WORKSPACE (N)`: Active tab's repo displays a glowing `#89b4fa` `● Active` pill; other open repos display an `#a6e3a1` `OPEN` pill + `[×]` close-workspace button.
     2. `RECENT REPOSITORIES (M)`: Each row displays `22px` `repo`/forge SVG icon, bold `display_name` (`13px`), dimmed shortened path + branch (`~/Projects/astryx · 🌿 main`, `10px`), a **`[+ Tab]`** button to open the repo alongside the current workspace, and a hover `[×]` remove button.
     3. `MISSING / MOVED REPOSITORIES (K)`: Synchronized immediately on popover open via `repo_registry.sync_missing_flags(conn)` and live parent-directory `RepoWatcher`. Missing repos are **never silently skipped**; they render with a `#f38ba8` `⚠️ Missing on disk` badge and inline **`[Locate…]`** and **`[Remove]`** action buttons.
-  * **Pinned Footer Strip (`#11111b` Crust):** `[📁 Open Folder…]`, `[☁️ Clone…]`, `[🔍 Discover…]`, and `[🪄 Assisted Setup…]`.
+  * **Pinned Footer Strip (`#11111b` Crust):** `[Open Folder…]`, `[Clone…]`, `[Discover…]`, and `[Assisted Setup…]` (plain text labels — no emojis; `Assisted Setup…` is hidden when `forge.assisted_setup.enabled` is off).
 
 #### 2. Drag-Resizable In-App Console Splitter (`GitTerminalDrawer` & `ActivityLogBar` — `FR-11.12`)
 * Removes hardcoded `setFixedHeight(180)` from `GitTerminalDrawer` and `setFixedHeight(160)` from `ActivityLogBar.scrollback`.

@@ -261,7 +261,7 @@ def test_no_silent_exception_pass_in_src():
 | **VP-5** (Stage 2\) | `FR-2.5`, `FR-2.6` · `§3.1`, `Step 32` | `core/commit_helpers.py`, `ui/widgets/coauthor_input.py` | `HEAD`\-OID-cached contributor list in memory | `pytest tests/core/test_commit_helpers.py tests/ui/test_commit_templates_coauthors.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-6** (Stage 3\) | `FR-5.10`, `FR-5.13` · `§6.18`, `Step 33` | `forge/capability.py`, `ui/widgets/pr_review_overlay.py` | `OPT-5` (`5000`\-line ring buffer \+ `50ms` flush), HTTP `ETag` caching, `SEC-3` log redaction | `pytest tests/unit/forge/test_pr_inline_review.py tests/ui/test_pr_review_and_ci_logs_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-7** (Stage 3\) | `FR-5.11` · `§2.1`, `§3.1`, `Step 34` | `ui/tabs/issue_list_tab.py`, `ui/widgets/issue_completer.py` | `OPT-1` lazy tab, `OPT-4` batched SQLite issue cache (`< 1ms` `#` lookup) | `pytest tests/unit/forge/test_issues_capability.py tests/ui/test_issues_tab.py tests/unit/test_no_shortcuts_guard.py` |
-| **VP-8** (Stage 3\) | `FR-5.12` · `§6.19`, `Step 35` | `credentials/account_router.py`, `ui/dialogs/account_rules_dialog.py` | Prefix-sorted in-memory routing table, `NFR-3` keyring-only tokens | `pytest tests/unit/credentials/test_multi_account.py tests/ui/test_account_rules_dialog.py tests/unit/test_no_shortcuts_guard.py` |
+| **VP-8** (Stage 3\) | `FR-5.12`, `FR-6.11` · `§6.19`, `§6.30`, `Step 35` | `credentials/account_router.py`, `forge/setup_assistant.py`, `ui/dialogs/account_rules_dialog.py`, `ui/dialogs/assisted_forge_setup_dialog.py` | Prefix-sorted in-memory routing table, `NFR-3` keyring-only tokens, SSRF-safe host probe, redacted errors | `pytest tests/unit/credentials/test_multi_account.py tests/unit/forge/test_assisted_forge_setup.py tests/ui/test_account_rules_dialog.py tests/ui/test_assisted_forge_setup_dialog.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-9** (Stage 3\) | `FR-6.3`, `FR-6.4` · `§6.11`, `Step 36` | `forge/adapters/sourceforge.py`, `forge/registry.py` | Lazy entry-point loading, `SEC-2` HTTPS enforcement | `pytest tests/unit/forge/test_sourceforge_adapter.py tests/ui/test_custom_forge_domains_ui.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-10** (Stage 3\) | `FR-8.3`, `FR-8.4`, `FR-8.14`, `DEC-9` · `§3.2`, `§3.3`, `Step 37` | `core/external_tools.py`, `ui/diff_view/diff_widget.py` | `OPT-8` (`PatchByteIndex` `array('I')` \+ `DiffLineModel` \+ `512`\-line LRU cache \+ `35ms` coalescer) | `pytest tests/core/test_external_tools_and_diff.py tests/ui/test_diff_enhancements.py tests/unit/test_no_shortcuts_guard.py` |
 | **VP-11** (Stage 3\) | `FR-9.1`–`9.3` · `§4.1`, `§6.7`, `Step 38` | `core/reflog_ops.py`, `ui/dialogs/reflog_dialog.py` | `200ms` search debounce \+ `OPT-6` generation tokens, `pygit2` native reflog | `pytest tests/core/test_reflog_and_search.py tests/ui/test_reflog_and_search_ui.py tests/unit/test_no_shortcuts_guard.py` |
@@ -383,8 +383,9 @@ run `python3 scripts/generate_repo_map.py` to keep both symbol maps 100% synced.
 | `VP-3` | **Completed** | Do not break `core/worktrees.py`, `ui/widgets/worktree_panel.py`, `storage/session_storage.py`. |
 | `VP-16` | **Completed** | Do not touch `core/sparse_checkout.py`, `ui/dialogs/sparse_checkout_dialog.py`. |
 | `VP-18` | **Completed** | Do not break `core/signing_ops.py`, `credentials/signing_askpass.py`, or signature badges in `history_tab.py`. |
+| `VP-8` | **Completed** | Do not break `credentials/account_router.py`, `forge/setup_assistant.py`, `ui/dialogs/account_rules_dialog.py`, `ui/dialogs/assisted_forge_setup_dialog.py`, or routed `GIT_SSH_COMMAND` / `WRENCH_REPO_PATH` env injection. |
 | `VP-4`, `VP-7`, `VP-11`, `VP-12`, `VP-14`, `VP-21`, `VP-22` | **Partially Built in v1** | Read that phase's `Step 0b`. REUSE existing code; never create parallel duplicates. |
-| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-8`** (Multi-Account Routing + `AssistedForgeSetupWizard`) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
+| **v2.0 Launch Core (Build First!)** | **Priority Queue** | **`VP-1`** (True Undo Commit Engine + Cherry-Pick/Revert/Reset + `UndoToastWidget`) -> **`VP-11` + `OPT-10`** (Reflog + **Op-Log Undo Time Machine "undo that stays plain Git"** + `merge-tree` Conflict Prediction) -> **`VP-22` + `VP-6` + `VP-7`** (Full Issue/PR/Commit Conversation Threads, `CommitConversationTab`, Inline PR Review, CI Log Streaming & `#` Completer) -> **`VP-23`** (`Ctrl+K` Command Palette + `git rerere` + Patch Mailboxes) -> **`VP-10` + `OPT-9`** (External Diff/Merge Tools + Intra-Line Diff + Single-Key Vim Chord Engine) -> **`VP-20`** (Stacked Branches `--update-refs`). |
 | **v2.0 Remaining Polish** | **Second Wave** | `VP-4`, `VP-12`, `VP-21`, `VP-19`, `VP-17`, `VP-5`, `VP-13`, `VP-14`, `VP-15`, `VP-24`. |
 | **Post-v2.0 (`v2.5+` Ecosystem)** | **Deferred Until After v2.0 Launch** | `VP-9` (SourceForge & Custom Domains), `VP-25` (5-Stage Multi-Mirror DAG), `VP-26` (6 Extended Forges). |
 
@@ -1898,6 +1899,14 @@ class SupportsCILogs(Protocol):
 
 ## VP-8 — Multi-Account Switching, Per-Repo Identity/SSH Binding & Assisted Multi-Forge Setup Wizard (`FR-5.12`, `FR-6.11`)
 
+**Status:** ✅ **Completed** (v0.7.0) — settings, schema v6 (`account_routing_rules`), `account_router.py` env routing, `setup_assistant.py` (scan/group/verify/save/batch-link/SSH), both dialogs, MainWindow/Changes/Launchpad/Settings wiring, and tests landed. Verified by `tests/unit/credentials/test_multi_account.py`, `tests/unit/forge/test_assisted_forge_setup.py`, `tests/ui/test_account_rules_dialog.py`, `tests/ui/test_assisted_forge_setup_dialog.py`, and `tests/unit/test_no_shortcuts_guard.py`.
+
+**Implementation notes (as built):**
+- Specs live in `storage/settings_defaults.py` (not `settings_registry.py`), both `GLOBAL_ONLY` + `NORMAL` tier under `Forges & CI`.
+- Routing identity (`GIT_AUTHOR_*` / `GIT_COMMITTER_*`), `GIT_SSH_COMMAND`, and `WRENCH_REPO_PATH` are injected only via `write_ops._git_env(repo_path)`; repo `.git/config` is never mutated. `git_credential_helper._resolve_account()` checks the routed account first.
+- UI reuses the existing `ChangesTab.account_btn` menu and adds Repository menu + Forge settings page + RepoSwitcher/Launchpad/post-discovery entries; no separate header pill. New UI strings contain no emojis.
+- `ForgeAdapter.verify_credentials(token=...)` backs built-in verification; lightweight verifiers cover Azure Repos, SourceHut, Gerrit, SourceForge, and Tangled (full PR/Issue adapters remain VP-9/VP-26); Radicle uses `rad auth` + SSH.
+
 **Why this position:** Allows users with separate Work and Personal accounts on the same forge (e.g. two GitHub accounts) to bind credentials, SSH keys, and Git author identities per repository or parent folder, AND provides a 1-click Assisted Setup Wizard (`AssistedForgeSetupWizard`) that detects unlinked remotes across all opened/discovered repositories, launches pre-scoped token creation pages or OAuth Device Flows across all supported forges, uploads SSH public keys, and batch-links matching repositories automatically. **Prerequisites:** `VP-7` acceptance check passed. **Mandatory UI Spec Reference:** MUST read and implement `ui-planning.md §6.19` (`AccountRulesDialog` & `AssistedForgeSetupWizard`) and `§8 Step 35`. **Mandatory Optimizations Reminder for Lower-Tier Models (`DO NOT SKIP`):**
 
 - Cache `account_routing_rules` sorted by descending `len(path_prefix)` in memory in `AccountRouter` and rebuild the list only when `account_routing_rules` is modified in `AccountRulesDialog`.
@@ -2004,8 +2013,8 @@ CREATE TABLE IF NOT EXISTS account_routing_rules (
 
 ### Acceptance Check
 
-- [ ] Repositories under `~/work/` automatically authenticate with the Work forge token and Work SSH key, and apply the Work author identity on commit.
-- [ ] Opening `AssistedForgeSetupWizard` detects all unlinked repositories across GitHub, GitLab, Codeberg/Forgejo/Gitea, Bitbucket, SourceForge, etc., opens pre-scoped token creation URLs in 1 click, verifies and saves the token to the system keyring, and batch-links all matching local repositories in one action.
+- [x] Repositories under `~/work/` automatically authenticate with the Work forge token and Work SSH key, and apply the Work author identity on commit.
+- [x] Opening `AssistedForgeSetupWizard` detects all unlinked repositories across GitHub, GitLab, Codeberg/Forgejo/Gitea, Bitbucket, SourceForge, etc., opens pre-scoped token creation URLs in 1 click, verifies and saves the token to the system keyring, and batch-links all matching local repositories in one action.
 
 ## VP-9 — Custom Forge Domain Registration UI & SourceForge Adapter (`FR-6.3`, `FR-6.4`)
 
@@ -3492,9 +3501,9 @@ class TangledAdapter:
 - [ ] **VP-6.2:** Build `pr_review_overlay.py` and `CILogDrawer` in `ui`.  
 - [ ] **VP-7.1:** Register `VP-7` settings and implement Issue CRUD \+ SQLite cache in `forge`.  
 - [ ] **VP-7.2:** Extend the EXISTING `ui/tabs/issue_list_tab.py` (`IssueListTab`) and add `#` `issue_completer.py` in `ChangesTab`.  
-- [ ] **VP-8.1:** Register `VP-8` settings and implement `account_router.py` and `GIT_SSH_COMMAND` per-repo routing.  
-- [ ] **VP-8.2:** Build `account_rules_dialog.py` directory-prefix routing UI.  
-- [ ] **VP-8.3:** Build `setup_assistant.py` and `assisted_forge_setup_dialog.py` (`AssistedForgeSetupWizard`) for bulk unlinked remote detection, 1-click pre-scoped browser token-page launching across all forges, token verification, and batch repository linking (`FR-6.11`).  
+- [x] **VP-8.1:** Register `VP-8` settings and implement `account_router.py` and `GIT_SSH_COMMAND` per-repo routing.  
+- [x] **VP-8.2:** Build `account_rules_dialog.py` directory-prefix routing UI.  
+- [x] **VP-8.3:** Build `setup_assistant.py` and `assisted_forge_setup_dialog.py` (`AssistedForgeSetupWizard`) for bulk unlinked remote detection, 1-click pre-scoped browser token-page launching across all forges, token verification, and batch repository linking (`FR-6.11`).  
 - [ ] **VP-9.1:** Register `VP-9` settings and implement `sourceforge.py` adapter and `custom_forge_domains` routing.  
 - [ ] **VP-9.2:** Add Custom Forge Domains & Plugin Inspector section to `SettingsDialog`.  
 - [ ] **VP-10.1:** Register `VP-10` settings and implement `external_tools.py` and `diff_highlighter.py` (intra-line \+ `--color-moved`).  

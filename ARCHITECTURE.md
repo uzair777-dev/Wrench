@@ -6,7 +6,7 @@ This document describes the design principles, component architecture, concurren
 
 ## 1. Architectural Principles
 
-Wrench is engineered around six non-negotiable architectural tenets:
+Wrench is engineered around nine non-negotiable architectural tenets:
 
 1. **Hybrid Core Git Engine (Split Read/Write Responsibility)**:
    - **Read Operations** (`status`, `diff`, `log`, `blame`, `lfs_status`, `list_submodules`, `list_reflog`) are executed in-process using `pygit2` (libgit2 C bindings) for millisecond latency and structured in-memory traversal without process-spawning overhead. Documented exceptions: `read_cli_fallbacks.py` (split out of `read_ops.py`) falls back to a read-only `git --no-optional-locks` CLI call (hardened read env, `shell=False`) where libgit2 cannot answer, namely sparse-checkout status, diffs in partial clones with missing objects, and commit file stats in treeless clones; `engine.py` also exposes a raw git command runner for the terminal drawer. `tests/unit/test_subprocess_gateway_guard.py` pins the number of such call sites.
@@ -31,8 +31,8 @@ Wrench is engineered around six non-negotiable architectural tenets:
 4. **Local-First & Non-Destructive Safety**:
    - Every potentially destructive action is protected by safety snapshots (`git stash create` commit objects + `.tar.gz` untracked files) before execution, providing single-click undo and reflog restoration.
 5. **Universal Configurability & Zero-Overhead Feature Gating (`VP-0`)**:
-   - Every single subsystem, feature, background timer, and network operation is governed by the **13-category Universal Settings Registry** (`storage/settings_registry.py`, 124 registered `DEFAULT_SETTING_SPECS`).
-   - Settings expose a progressive two-tier UI via `SettingTier` (`Normal` for 17 everyday preferences including `ui.settings_view_mode`, `Advanced` for all 124 settings including per-repo overrides) and propagate live via `SettingsRegistry.setting_changed`.
+   - Every single subsystem, feature, background timer, and network operation is governed by the **13-category Universal Settings Registry** (`storage/settings_defaults.py` + `storage/settings_registry.py`, 126 registered `DEFAULT_SETTING_SPECS`).
+   - Settings expose a progressive two-tier UI via `SettingTier` (`Normal` for 19 everyday preferences, `Advanced` for all 126 settings including `ui.settings_view_mode` and per-repo overrides) and propagate live via `SettingsRegistry.setting_changed`.
    - Disabled features/forges short-circuit in `< 0.05 ms` without spawning background threads, timers, or network requests (`OPT-1`).
    - Settings support hierarchical scoping (`repo_settings_overrides` > `global_settings` > default specs), instant pre-indexed search (`OPT-2`), a 100-entry SQLite-persisted delta-only undo log (`settings_undo_log`, `OPT-3`), and 1-click presets (e.g. Minimalist Local-Only Mode).
 6. **Automated AST Security & Anti-Hallucination Integrity Guard**:
@@ -46,6 +46,10 @@ Wrench is engineered around six non-negotiable architectural tenets:
    - **Cursor-Paginated Commit Graph & Viewport Virtualization**: Walks commit history incrementally via `_ACTIVE_WALKER_CACHE` and `get_log_page` sized by `performance.graph_page_size`, paired with `QThreadPool` workers, viewport-clipped painting, and DPR-scaled `QPixmapCache` caching.
    - **Cone-Mode Sparse-Checkout & Partial Clone**: Supports `--filter=blob:none`/`tree:0` and `--sparse` cloning alongside `SparseCheckoutDialog` cone directory management, guarded by `security_sanitizer.py` (`SEC-2`/`SEC-3`).
    - **Adaptive 3-Tier Watcher & Diff Protection**: Automatically steps down from full worktree `inotify` -> `.git`-only metadata `inotify` -> Qt-thread polling on watch-limit errors, runs background `git commit-graph write --reachable`, and enforces a default 5,000-line / KB cap on `DiffView` with 1-click full-diff loading.
+9. **Multi-Account Directory Routing, Per-Repo Identity & Assisted Multi-Forge Setup (`VP-8`)**:
+   - `credentials/account_router.py` resolves the longest matching normalized directory prefix from `account_routing_rules` (in-memory cache invalidated on CRUD) and builds env-only overrides: `GIT_AUTHOR_NAME/EMAIL`, `GIT_COMMITTER_NAME/EMAIL`, `GIT_SSH_COMMAND` (quoting paths with spaces and stripping `.pub` for `ssh -i`), and `WRENCH_REPO_PATH`. `write_ops._git_env(repo_path)` injects them per invocation; repository `.git/config` is never mutated.
+   - `git-credential-wrench` resolves the routed account for `WRENCH_REPO_PATH` before link/single-host fallbacks. Tokens stay in the Secret Service keyring (`NFR-3`), never in `account_routing_rules`.
+   - `forge/setup_assistant.py` scans registered repos via `pygit2`, groups unlinked remotes by provider/host (SSRF-safe HTTPS probe for custom hosts), verifies pasted tokens (including lightweight Azure Repos / SourceHut / Gerrit / SourceForge / Tangled checks and `ForgeAdapter.verify_credentials(token=...)`), saves accounts with keyring rollback, batch-links repos, and binds discovered `.pub` SSH keys via exact-path rules. Both global toggles short-circuit at backend and UI entry points.
 
 ---
 
@@ -62,7 +66,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
 │  │   • Dialogs: CloneDialog | SparseCheckoutDialog | PartialStagingDialog | Merge | │  │
 │  │              InteractiveRebaseDialog | Remotes | Accounts | LinkRepo |           │  │
 │  │              DiscoverRepos | Submodule | SettingsDialog (13 Cats) | AboutDialog  │  │
-│  │              PushRecovery | BusyDialog                                           │  │
+│  │              PushRecovery | BusyDialog | AccountRules | AssistedSetup            │  │
 │  │   • Docks:   ActivityLogBar (Ctrl+`) & CliCommandPreviewBar                     │  │
 │  │   • Theme Engine (theme.py): Recursive Palette & Event Broadcast to all widgets  │  │
 │  └───────┬──────────────────────────────────────────────────────────────────▲───────┘  │
@@ -97,7 +101,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
 │  │  └─────────────────────────────────────────────────────────────────┘ │   │          │
 │  │  ┌─────────────────────────────────────────────────────────────────┐ │   │          │
 │  │  │ Preferences Subsystem (ui/dialogs/settings_dialog.py)           │ │   │          │
-│  │  │  • 13-Category Nav, Normal (17) / Advanced (124) Tier Switcher  │ │   │          │
+│  │  │  • 13-Category Nav, Normal (19) / Advanced (126) Tier Switcher  │ │   │          │
 │  │  │  • Lazy Page Loading (OPT-1) & Instant Search (< 5ms, OPT-2)    │ │   │          │
 │  │  │  • Scope Selector: Global Defaults vs Per-Repo Overrides        │ │   │          │
 │  │  │  • Minimalist Preset, 150ms Debounce & 100-Entry SQLite Undo    │ │   │          │
@@ -139,10 +143,10 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ┌────────────────────────────────────────┬─┐  ┌────────────────────────────┬─────────────┐
 │   STORAGE LAYER (src/wrench/storage)   │ │  │  CREDENTIALS (src/wrench/credentials)    │
 │                                        │ │  │                                          │
-│ • SQLite Database (wrench.db, Schema v4│ │  │ • credentials.py: Backend factory        │
+│ • SQLite Database (wrench.db, Schema v6│ │  │ • credentials.py: Backend factory        │
 │   - Single coarse mutex + WAL mode     │ │  │ • SecretServiceBackend (D-Bus Secret API)│
 │ • settings_registry.py (Universal Reg) │ │  │   - KDE KWallet & GNOME Keyring          │
-│   - 13 Cats/124 Specs, Normal/Advanced │ │  │   - Zero plaintext tokens on disk        │
+│   - 13 Cats/126 Specs, Normal/Advanced │ │  │   - Zero plaintext tokens on disk        │
 │   - 100-Entry SQLite Delta Undo (OPT-3)│ │  │ • signing_askpass.py (VP-18 GUI askpass) │
 │ • session_storage.py: WorkspaceSessions│ │  │ • OAuth RFC 8628 tokens resolution       │
 │ • repo_registry.py: MRU, clear_missing │ │  │ • Disambiguated accounts per remote host │
@@ -167,14 +171,15 @@ Wrench is engineered around six non-negotiable architectural tenets:
 ### 2.1 Subsystem Dataflow & Interaction Summary
 
 1. **User Interface (`src/wrench/ui`)**:
-   - `MainWindow` coordinates top-level application actions, modal dialogs (`CloneDialog`, `SparseCheckoutDialog`, `PartialStagingDialog`, `MergeDialog`, `InteractiveRebaseDialog`, `RemotesDialog`, `AccountsDialog`, `LinkRepoDialog`, `DiscoverReposDialog`, `SubmoduleDialog`, `SettingsDialog`, `AboutDialog`, `BusyOperationDialog`, `PushRecoveryDialogs`), live setting propagation (`_on_registry_setting_changed`), background `commit-graph` maintenance, coalesced `DeferredDelete` heap reclamation (`_heap_trim_timer`), and actionable error routing.
+   - `MainWindow` coordinates top-level application actions, modal dialogs (`CloneDialog`, `SparseCheckoutDialog`, `PartialStagingDialog`, `MergeDialog`, `InteractiveRebaseDialog`, `RemotesDialog`, `AccountsDialog`, `LinkRepoDialog`, `AccountRulesDialog`, `AssistedForgeSetupWizard`, `DiscoverReposDialog`, `SubmoduleDialog`, `SettingsDialog`, `AboutDialog`, `BusyOperationDialog`, `PushRecoveryDialogs`), live setting propagation (`_on_registry_setting_changed`), background `commit-graph` maintenance, coalesced `DeferredDelete` heap reclamation (`_heap_trim_timer`), and actionable error routing.
    - `TabContainer` manages dynamic tab lifecycles (`ChangesTab`, `HistoryTab`, `PRListTab`, `IssueListTab`, `PRDetailTab`, `IssueDetailTab`), disconnecting signal/avatar bindings cleanly via `closeEvent` on tab disposal.
    - `MainWindow.request_restart()` exits the Qt loop with `RESTART_EXIT_CODE`, handled by `app.py` to close SQLite WAL connections and relaunch cleanly via `os.execv` for restart-flagged preferences (e.g., `ui.theme_mode`).
    - Theme changes in `theme.py` trigger recursive palette recalculation and broadcast across all child widgets, status pills, and open dialogs without application restarts.
    - Heavy background tasks run through `run_in_background` (`ui/workers.py`) and `QThreadPool` workers (`_GraphPageWorker`, `_GraphSearchWorker`, `_TreeExpandWorker`, `_ApplySparseWorker`, `_CommitGraphWorker`), posting results via thread-safe Qt queued `_Dispatcher` signals back to the main thread.
    - **Avatar Subsystem (`ui/widgets/avatar.py`)**: `AvatarLoader` singleton resolves user avatars via a 2-tier cache (memory + 7-day disk cache with SHA-256 keying) and non-blocking background downloads. `AvatarWidget` renders anti-aliased circular avatars with deterministic initials badges. Commit author Gravatars are strictly gated behind the default-OFF `ui.avatars_gravatar` privacy setting on `SettingsDialog`.
-   - **Universal Preferences Center (`ui/dialogs/settings_dialog.py`)**: Two-row header (`top_row_1`, `top_row_2`) interface displaying 124 `DEFAULT_SETTING_SPECS` across 13 categories (`General & UI`, `Staging & Commits`, `Commit Graph`, `Diff & Merge`, `Branches & Stacks`, `Worktrees & Submodules`, `Remotes & LFS`, `Forges & CI`, `Hooks & Signing`, `Blame & Search`, `Watcher & Performance`, `Safety & Backups`, `Custom Actions & Shortcuts`). Supports `SettingTier` (`Normal` = 17 basic preferences including `ui.settings_view_mode`, `Advanced` = all 124 preferences with scope toggle, Modified filter, Reset Category, and Minimalist Preset), `< 5 ms` instant search filtering (`OPT-2`), lazy page construction (`OPT-1`), `150ms` debounced auto-save with `flush_pending()` on close, and a 100-entry SQLite-persisted delta-only undo log (`OPT-3`).
+   - **Universal Preferences Center (`ui/dialogs/settings_dialog.py`)**: Two-row header (`top_row_1`, `top_row_2`) interface displaying 126 `DEFAULT_SETTING_SPECS` across 13 categories (`General & UI`, `Staging & Commits`, `Commit Graph`, `Diff & Merge`, `Branches & Stacks`, `Worktrees & Submodules`, `Remotes & LFS`, `Forges & CI`, `Hooks & Signing`, `Blame & Search`, `Watcher & Performance`, `Safety & Backups`, `Custom Actions & Shortcuts`). Supports `SettingTier` (`Normal` = 19 basic preferences, `Advanced` = all 126 preferences including `ui.settings_view_mode` with scope toggle, Modified filter, Reset Category, and Minimalist Preset), `< 5 ms` instant search filtering (`OPT-2`), lazy page construction (`OPT-1`), `150ms` debounced auto-save with `flush_pending()` on close, and a 100-entry SQLite-persisted delta-only undo log (`OPT-3`).
    - **Submodules & Monorepo Dialogs (`ui/dialogs/submodule_dialog.py`, `clone_dialog.py`, `sparse_checkout_dialog.py`)**: Non-blocking dialogs for submodule workflows, partial/sparse clones (`--filter=blob:none` / `tree:0`, `--sparse`), and Cone-mode sparse-checkout tree management with live secret-redacted `CliCommandPreviewBar` footers.
+   - **Multi-Account Routing & Assisted Forge Setup (`VP-8`)**: `AccountRulesDialog` manages longest-prefix directory rules (`account_routing_rules`) with an inline tester and disabled-routing banner; `AssistedForgeSetupWizard` runs a three-panel scan → verify/connect → SSH-binding flow through `forge.registry` and `core.engine` façades. Wired via Repository menu, `ChangesTab` account pill menu, `Forges & CI` settings page, `RepoSwitcherPopover` footer, `RepoLaunchpadTab`, `ChangesTab` forge-link banner, and post-discovery auto-open.
 
 2. **Core Git Operations (`src/wrench/core`)**:
    - Strict read/write separation: read operations (status, diffs, paginated log traversal via `_ACTIVE_WALKER_CACHE`, blame, submodule listing, reflog listing) execute in-memory via `pygit2`/libgit2 (`read_ops.py`, `submodules.py`, `reflog_ops.py`; the read-only git CLI fallbacks listed in §1 are the exception) with a bounded 32 MB `libgit2` LRU cache cap (`configure_libgit2_memory_limits`); write operations (commit, branch creation/switching/renaming, push, pull, fetch, merge, interactive/standard rebase, submodule update/sync, sparse-checkout, partial clone, `commit-graph write`, bundles) invoke the system `git` CLI (`write_ops.py`, `rebase_sequencer.py`, `rebase_editor_helper.py`, `sparse_checkout.py`, `lfs_ops.py`, `bundles.py`).
@@ -197,17 +202,19 @@ Wrench is engineered around six non-negotiable architectural tenets:
    - Maps `author_avatar_url` across all 4 providers and defines the `get_avatar_url()` capability contract.
    - **Zero-Overhead Feature Gating**: Wired directly to `SettingsRegistry`. When a forge provider or forge integration as a whole is disabled (`forge.enabled = False` or `forge.{provider}.enabled = False`), network adapters short-circuit in `< 0.05 ms` without initializing HTTP clients or spawning background sync timers.
    - Assisted GitHub setup uses RFC 8628 Device Authorization Flow (`github_device_flow.py`) requesting necessary OAuth scopes (`repo`, `workflow`, `user:email`, `read:org`).
+   - **Assisted Setup & Token Probing (`VP-8`)**: `setup_assistant.py` owns provider setup guides (12 providers), remote scanning/grouping, SSRF-safe HTTPS probing of custom self-hosted hosts (2s timeout, private/loopback addresses rejected), lightweight verification for Azure Repos / SourceHut / Gerrit / SourceForge / Tangled, account saving with keyring rollback, batch linking, and public SSH key discovery (`.pub` files inside `~/.ssh` only). `ForgeAdapter.verify_credentials(token=...)` probes built-in adapters with a temporary token and restores cached state in `finally`. `forge/registry.py` exposes the façade wrappers used by the wizard.
 
 5. **Storage Layer (`src/wrench/storage`)**:
-   - Local SQLite database (`wrench.db`) managed via a dedicated coarse-grained thread lock under SQLite WAL mode with Schema Version 3 (`user_version = 3`).
-   - **Universal Settings Registry (`settings_registry.py`)**: $O(1)$ in-memory cached configuration management (`_effective_cache`) governing all 13 categories (124 `DEFAULT_SETTING_SPECS`, `SettingTier` `NORMAL`/`ADVANCED`). Hierarchical scoping allows overriding global settings per repository (`repo_settings_overrides`). Persists delta history in SQLite `settings_undo_log` (capped to the latest 100 entries), handles `_LEGACY_KEY_ALIASES` cleanup via `_delete_stale_legacy_app_settings`, performs one-time migration from legacy v1 settings tables, and supports JSON export/import.
+   - Local SQLite database (`wrench.db`) managed via a dedicated coarse-grained thread lock under SQLite WAL mode with Schema Version 6 (`user_version = 6`).
+   - **Universal Settings Registry (`settings_registry.py`)**: $O(1)$ in-memory cached configuration management (`_effective_cache`) governing all 13 categories (126 `DEFAULT_SETTING_SPECS`, `SettingTier` `NORMAL`/`ADVANCED`). Hierarchical scoping allows overriding global settings per repository (`repo_settings_overrides`). Persists delta history in SQLite `settings_undo_log` (capped to the latest 100 entries), handles `_LEGACY_KEY_ALIASES` cleanup via `_delete_stale_legacy_app_settings`, performs one-time migration from legacy v1 settings tables, and supports JSON export/import.
    - **Legacy Settings Bridge (`settings.py`)**: Seamless backward-compatibility facade keeping `_SESSION_BLOB_KEYS` (`ui.session_state`, `ui.window_geometry`) in `app_settings` while delegating known aliased keys (`"theme"`, `"repo.auto_fetch_on_open"`) to `SettingsRegistry`.
    - Persists tracked repository registry (`repo_registry.py` with `clear_missing()` for rediscovered repos), safety snapshot metadata (`snapshots.py`), and forge account credentials / remote link associations (`forge_accounts.py`).
    - Health diagnostics and integrity verification via `health.py`.
 
 6. **Credentials Layer (`src/wrench/credentials`)**:
    - Uses `SecretServiceBackend` to store and retrieve authentication tokens securely over D-Bus via the FreeDesktop Secret Service specification (KDE KWallet / GNOME Keyring) with zero plaintext disk exposure.
-   - The standalone `git-credential-wrench` helper integrates with git CLI commands, consulting `storage/forge_accounts.py` and `credentials` to provide host- and path-specific credentials without leaking credentials between multiple accounts on the same forge host.
+   - The standalone `git-credential-wrench` helper integrates with git CLI commands, consulting `storage/forge_accounts.py`, `credentials/account_router.py`, and `credentials` to provide host-, path-, and routed-account-specific credentials without leaking credentials between multiple accounts on the same forge host.
+   - **Account Router (`account_router.py`, `VP-8`)**: Normalizes and caches directory-prefix rules (`~/work/`, trailing slashes, longest-prefix boundary-safe matching) and emits env-only `GIT_SSH_COMMAND`, author/committer identity, and `WRENCH_REPO_PATH` overrides; gated by `credentials.multi_account_rules.enabled`.
 
 ---
 
@@ -292,6 +299,10 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - Auto-matches remotes to configured accounts by host URL.
   - Asynchronously aligns local git author identity (`user.name` and verified `user.email`) with the authenticated forge user via `adapter.get_primary_email()`.
   - Configures repository-level `git config credential.useHttpPath true` to ensure git CLI routes credentials path-specifically.
+- **`AccountRulesDialog` (`ui/dialogs/account_rules_dialog.py` — `VP-8`)**:
+  - Manages per-directory account, SSH key, and Git author routing rules (`account_routing_rules`), with a live `Test Repository Path` verifier, settings gear (`⚙`), and disabled-routing banner bound to `credentials.multi_account_rules.enabled`.
+- **`AssistedForgeSetupWizard` (`ui/dialogs/assisted_forge_setup_dialog.py` — `VP-8`)**:
+  - Three-panel Qt dialog: scan/group unlinked repository remotes, verify/connect forge tokens (pre-scoped token page, GitHub device flow, paste-and-verify) and batch-link repositories, then bind a discovered public SSH key to exact-path routing rules. Uses generation tokens to ignore stale background scans/verifications; respects `forge.assisted_setup.enabled`.
 - **`RemotesDialog` (`ui/dialogs/remotes_dialog.py`)**: Repository remotes management interface.
   - Displays all configured remotes with columns: `Name`, `URL`, `Last Fetch`, and `Reachability`.
   - Color-coded reachability indicators: `● Reachable` (green), `● Unreachable` (red), `● Unknown` (gray).
@@ -328,7 +339,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - Unified changed files list (staged + unstaged + untracked) with status badges (`M`, `A`, `D`, `R`, `?`, `⚠ C`) and path tooltips.
   - Tri-state select-all checkbox cycling `Unchecked ➔ All Checked ➔ All Unchecked`.
   - Right-click file context menu (`Stage`, `Unstage`, `Discard`, `Copy Relative/Absolute Path`).
-  - Commit section with forge account avatar button, 72-character soft limit summary warning (using theme-aware warning ambers), description editor, amend toggle (pre-filled from last commit), and dynamic commit button (`commit_btn`) with mode-isolated theme styling (`_update_commit_btn_theme()`): preserves native unstyled Qt button rendering (`setStyleSheet("")`) in dark mode, and applies vibrant Catppuccin Sapphire (`#1e66f5`) with `#ffffff` text (disabled: `#e6e9ef` with `#7c7f93` text) in light mode to eliminate washed-out grey buttons.
+  - Commit section with forge account avatar button (account pill menu: `Manage Forge Accounts…`, link/switch link, and `Multi-Account Routing Rules…` when enabled — VP-8), 72-character soft limit summary warning (using theme-aware warning ambers), description editor, amend toggle (pre-filled from last commit), and dynamic commit button (`commit_btn`) with mode-isolated theme styling (`_update_commit_btn_theme()`): preserves native unstyled Qt button rendering (`setStyleSheet("")`) in dark mode, and applies vibrant Catppuccin Sapphire (`#1e66f5`) with `#ffffff` text (disabled: `#e6e9ef` with `#7c7f93` text) in light mode to eliminate washed-out grey buttons.
   - Per-repo selections and draft text snapshotting (`get_current_repo_state()` / `restore_repo_state()`) during repository switches.
   - Right column embedded `DiffView` and `ZeroChangesLaunchpadWidget` (`ui/changes_view.py`) with responsive compact/medium/large scaling tiers, vertical stretch centering, programming quotes (`refresh_humor_setting()` synced with `ui.humor_lines`), left-pane `left_scroll_area` + `_CompactCommitDescEdit` overflow protection, and `PartialStagingDialog` (`MM`/`AM` conflict resolver on commit returning `PartialStagingChoice`).
   - **Theme Lifecycle (`refresh_theme`)**: Propagates theme refreshes across `_update_repo_combo_theme()`, `_update_commit_btn_theme()`, `branch_switcher`, `files_list` item badges, `diff_view`, conflict banners, and secondary labels (`files_count_label`, `clean_title`, `clean_quote`, `clean_author` bound to `palette(placeholder-text)`), protected by recursion guards.
@@ -374,7 +385,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - On accept, registers newly found repositories in SQLite `repos` table and invokes `repo_registry.clear_missing()` to re-activate previously missing repository entries.
 - **`SettingsDialog` (`ui/dialogs/settings_dialog.py`)**:
   - Centralized application preferences dialog (minimum 920x640, default 960x680) driven by `storage.settings_registry.SettingsRegistry`.
-  - **Two-Row Header & Progressive Disclosure (`SettingTier`)**: Cleanly splits discovery (`top_row_1`: live search `QLineEdit` + `Normal`/`Advanced` view-mode `QComboBox` backed by `ui.settings_view_mode`) from power controls (`top_row_2`: `scope_combo`, `Modified` filter, Undo `Ctrl+Z`, Redo `Ctrl+Y`, and `↺ Reset`). `Normal` mode displays only the 17 essential user settings (`SettingTier.NORMAL`) and hides advanced categories/chrome; `Advanced` mode reveals all 124 specs, repo-override scoping, `Modified` filtering, category reset, and `⚡ Apply Minimalist Preset…`.
+  - **Two-Row Header & Progressive Disclosure (`SettingTier`)**: Cleanly splits discovery (`top_row_1`: live search `QLineEdit` + `Normal`/`Advanced` view-mode `QComboBox` backed by `ui.settings_view_mode`) from power controls (`top_row_2`: `scope_combo`, `Modified` filter, Undo `Ctrl+Z`, Redo `Ctrl+Y`, and `↺ Reset`). `Normal` mode displays only the 19 essential user settings (`SettingTier.NORMAL`) and hides advanced categories/chrome; `Advanced` mode reveals all 126 specs, repo-override scoping, `Modified` filtering, category reset, and `⚡ Apply Minimalist Preset…`.
   - **13 Navigation Categories**: `General & UI`, `Staging & Commits`, `Commit Graph`, `Diff & Merge`, `Branches & Stacks`, `Worktrees & Submodules`, `Remotes & LFS`, `Forges & CI`, `Hooks & Signing`, `Blame & Search`, `Watcher & Performance`, `Safety & Backups`, and `Custom Actions & Shortcuts`.
   - **Lazy Page Loading (`OPT-1`)**: Pages are constructed on-demand upon first category selection or active search, reducing initial dialog opening latency to $< 15\text{ ms}$.
   - **Instant Search & Tier Filtering (`OPT-2`)**: `SettingRowWidget.matches_query()` + `CategorySettingsPage.filter_rows()` toggle row and navigation item visibility in $< 5\text{ ms}$ across key, label, description, and category without recreating widgets.
@@ -409,7 +420,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
     - Initial badge background colors are selected deterministically using hash-based lookup against `AVATAR_BG_COLORS` semantic tokens in `theme.py`, guaranteeing 100% WCAG 2.1 AAA/AA contrast compliance ($\ge 4.5:1$ against white text).
     - Automatically swaps to loaded pixmaps smoothly upon background completion.
 - **`ActivityLogBar` & `ActivityLogModel` (`ui/widgets/activity_log.py`)**:
-  - Bottom-anchored status dock whose drag-resizable `scrollback` (`_ResizableLogScrollback` + `DrawerResizeGrip`) and compact `drawer_header` (`Activity Log` + `Clear`) expand **upward above** the pinned bottom `header_bar` (`● Ready`) via chevron click or `Ctrl+``, persisting height to `ui.activity_log_height_px` (`VP-2.6a`).
+  - Bottom-anchored status dock whose drag-resizable `scrollback` (`_ResizableLogScrollback` + `DrawerResizeGrip`) and compact `drawer_header` (`Activity Log` + `Clear`) expand **upward above** the pinned bottom `header_bar` (`● Ready`) via chevron click or `Ctrl+``, persisting height to`ui.activity_log_height_px`(`VP-2.6a`).
   - Thread-safe in-memory ring buffer using `collections.deque(maxlen=200)` with queued signal dispatching, filtering blank entries and displaying an explanatory placeholder when no background worker events have run.
   - Automatic instrumentation via `workers.py`: `run_in_background` auto-posts start, finish (with elapsed time), and failure events when `op_name` is provided.
   - **Live Theme Refresh**: Implements `refresh_theme()` and a `_refreshing_theme`-guarded `changeEvent()` to re-apply level/timestamp colors and `repolish_widget()` across the header strip, drawer, and scrollback pane on live theme changes.
@@ -451,6 +462,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - Remotes façade: `list_remotes(repo)`, `add_remote(repo, name, url)`, `remove_remote(repo, name)`, `set_remote_url(repo, name, url)`, and `_probe_reachability(repo_path, remote_name)`.
   - Worktrees façade (`VP-3`): `list_worktrees(repo)`, `format_worktree_path(repo, branch, template)`, `add_worktree(repo, target_path, branch, create_branch)`, `lock_worktree(repo, path, reason)`, `unlock_worktree(repo, path)`, `remove_worktree(repo, path, force)`, `prune_worktrees(repo)`, and `cherry_pick_to_worktree(repo, sha, target_worktree_path)`.
   - Cryptographic Signing façade (`VP-18`): `verify_commit_signature(repo, sha)`, `verify_tag_signature(repo, tag)`, and `batch_verify_signatures(repo, oids)`.
+  - Account Routing façade (`VP-8`): `normalize_account_routing_prefix`, `list_account_routing_rules`, `add_account_routing_rule`, `update_account_routing_rule`, `delete_account_routing_rule`, `resolve_account_routing_rule`, and `list_forge_account_records` — the only route backing `AccountRulesDialog` (UI isolation Rule 5).
   - Workspace Sessions façade (`VP-3`): `save_workspace_session(name, repo_paths, active_idx, tabs)`, `list_workspace_sessions()`, `get_workspace_session(name)`, and `delete_workspace_session(name)`.
   - Monorepo, Graph & Maintenance façade: `get_log_page`, `get_repo_refs_signature`, `is_unborn_repo`, `refresh_repo_handle`, `is_sparse_checkout_enabled`, `get_sparse_checkout_state`, `init_sparse_checkout`, `list_sparse_directories`, `set_sparse_directories`, `disable_sparse_checkout`, `list_head_top_directories`, `list_tree_subdirectories`, `write_commit_graph`, `maybe_write_commit_graph`, `validate_clone_url`, `validate_git_ref`, `redact_secrets`, and `resolve_git_dir`.
   - Feature gating facade: `is_feature_enabled(feature_key, repo_path)` and `get_settings(repo_path)` providing zero-overhead short-circuits (`OPT-1`).
@@ -502,6 +514,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - Restoration: Resets working branch to historical states (`git reset --hard <sha>`) or creates named recovery branches directly from reflog points without modifying active checkouts.
 - **`read_ops.py`**: `pygit2`-backed status, diffs, paginated log traversal (`get_log_page` returning `LogPage` backed by a thread-safe `_ACTIVE_WALKER_CACHE` LRU of size 8 validated via `_repo_refs_digest`), branch enumeration, line-by-line blame, and `configure_libgit2_memory_limits()` (32 MB global `libgit2` LRU cache cap + 48 MB `mwindow_mapped_limit` initialized once by `GitEngine`).
 - **`write_ops.py`**: Subprocess helpers managing Git CLI execution:
+  - `_git_env(repo_path)`: Builds the sanitized subprocess environment and injects per-repo `account_router.route_env_for_repo(...)` overrides (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`, `GIT_SSH_COMMAND`, `WRENCH_REPO_PATH`) for that invocation only; repository `.git/config` is never modified (`VP-8`, Q4).
   - `ensure_credential_config`: Checks `repo.config` via `pygit2` under a per-repo lock before spawning `git config --local` subprocesses for `credential.helper` / `credential.useHttpPath`.
   - `clone_repository` / `clone_repo`: Atomic clone with partial-clone `filter_spec` (`blob:none`, `tree:0`) and `sparse` flags, validated via `security_sanitizer.validate_clone_url`.
   - `write_commit_graph`: Lock- and unborn-repo-safe `git commit-graph write --reachable --changed-paths --no-progress` returning `CommitGraphStats`.
@@ -517,7 +530,7 @@ Wrench is engineered around six non-negotiable architectural tenets:
     - `MergeRequiredError`: Fast-forward pull failures when branches diverge.
     - `AuthFailedError` & `AuthRequiredError`: Credential negotiation failures.
     - `CLITimeoutError`: Subprocess execution timeout.
-- **`git_credential_helper.py`**: Standalone executable (`git-credential-wrench`) implementing Git's standard credential helper protocol. Reads credentials from SQLite `wrench.db` in read-only WAL mode, resolving repo-specific bindings from `repo_forge_links` before falling back to unique host matches in `forge_accounts`. Strictly fails closed when multiple accounts share a host without explicit repository association.
+- **`git_credential_helper.py`**: Standalone executable (`git-credential-wrench`) implementing Git's standard credential helper protocol. Reads credentials from SQLite `wrench.db` in read-only WAL mode, resolves repo-specific bindings from `repo_forge_links` before falling back to unique host matches in `forge_accounts`, and prefers the directory-routed account for `WRENCH_REPO_PATH` (`VP-8`) ahead of both. Strictly fails closed when multiple accounts share a host without explicit repository association.
 - **`ssh_agent.py`**: Encapsulates platform `SSH_AUTH_SOCK` discovery and environment configuration behind the Platform-Abstraction Guard (FR-11.1–11.3).
 - **`exceptions.py`**: Typed domain exceptions for Git errors, network operations, merge conflicts, and authentication failures.
 - **`lock_recovery.py`**: Manages `.git/index.lock` detection with a 5-second grace window to differentiate active operations from stale crash locks.
@@ -551,8 +564,12 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - `ForgeAccount`: Runtime representation of configured accounts including TLS configuration and Secret Service references.
 - **`capability.py`**:
   - `ForgeCapability`: Bitwise flags for granular feature gating (`PULL_REQUESTS`, `ISSUES`, `CI_STATUS`, `ISSUE_LINKING`, `REVIEWS`).
-  - `ForgeAdapter(ABC)`: Abstract base class encapsulating `httpx.Client` with connection pooling, custom TLS CA bundle loading, self-signed skip-verification policies, automatic Secret Service token resolution, standard pagination (`_paged_get` with 500-item safeguard), status-code-to-exception translation, `get_primary_email()` contract, and `get_avatar_url(account, token)` capability method.
-- **`registry.py`**: Pluggable adapter discovery using Python entry points (`[project.entry-points."wrench.forge_adapters"]`). Provides collision detection, the `get_adapter_for_account(account)` factory, and a shared stateless avatar HTTP pool (`_get_avatar_http_client`, `fetch_avatar_bytes` with HTTP/HTTPS scheme validation, request/response cookie stripping, and deferred retired-client disposal via `atexit`-registered `close_avatar_http_client()`).
+  - `ForgeAdapter(ABC)`: Abstract base class encapsulating `httpx.Client` with connection pooling, custom TLS CA bundle loading, self-signed skip-verification policies, automatic Secret Service token resolution, standard pagination (`_paged_get` with 500-item safeguard), status-code-to-exception translation, `get_primary_email()` contract, `get_avatar_url(account, token)` capability method, and `verify_credentials(token=None)` (temporary-token probe with cached-token restore in `finally`).
+- **`registry.py`**: Pluggable adapter discovery using Python entry points (`[project.entry-points."wrench.forge_adapters"]`). Provides collision detection, the `get_adapter_for_account(account)` factory, a shared stateless avatar HTTP pool (`_get_avatar_http_client`, `fetch_avatar_bytes` with HTTP/HTTPS scheme validation, request/response cookie stripping, and deferred retired-client disposal via `atexit`-registered `close_avatar_http_client()`), and thin façade wrappers (`get_setup_guides`, `provider_adapter_available`, `scan_unlinked_repositories`, `group_unlinked_candidates`, `batch_link_unlinked_candidates`, `verify_forge_token`, `save_forge_account`, `matching_accounts_for_host`, `discover_ssh_public_keys`, `apply_ssh_key_bindings`, GitHub device-flow wrappers) consumed by the UI.
+- **`setup_assistant.py` (`VP-8`, `FR-6.11`)**: Pure backend helpers with no Qt imports:
+  - `PROVIDER_SETUP_GUIDES` for 12 provider groups (GitHub, GitLab, Codeberg, Forgejo, Gitea, Bitbucket, SourceForge, Azure Repos, SourceHut, Radicle, Gerrit, Tangled) plus `LIGHTWEIGHT_VERIFIABLE_PROVIDERS`.
+  - `detect_provider_for_host` (known hosts + SSRF-safe 2s HTTPS probe for custom hosts), `scan_unlinked_repo_remotes` (pygit2 remote enumeration skipping missing/non-git dirs and already-linked remotes), `group_candidates_by_host`, `batch_link_candidates_to_account` (single transaction, host-checked), `matching_accounts_for_host`.
+  - `verify_provider_token` (built-in adapters via `verify_credentials`; lightweight HTTP checks for Azure Repos, SourceHut, Gerrit with XSSI strip, SourceForge, Tangled; Radicle guidance error) with `redact_secrets` on every surfaced error, `save_verified_forge_account` (maps codeberg/gitea → forgejo storage provider; keyring rollback handled by `forge_accounts`), `discover_local_ssh_public_keys` (only `.pub` files inside `~/.ssh`), and `apply_ssh_key_bindings` (one exact-path rule per selected repo, preserving existing fields).
 - **`adapters/`**: Provider-specific implementations:
   - `GitHubAdapter` (`github.py`): REST v3 API (`api.github.com` & GHES), Bearer authentication, `/issues` PR filtering, commit statuses + check-runs CI, full review submissions (`APPROVE`, `REQUEST_CHANGES`, `COMMENT`), `/user/emails` verified email resolution, and author avatar URL extraction via `user.avatar_url`.
   - `GitLabAdapter` (`gitlab.py`): REST v4 API (`gitlab.com` & self-hosted), Private-Token authentication, URL-encoded path slugs (`owner%2Frepo`), merge request state mapping, pipeline CI status, self-approval trap translation, and author avatar URL extraction via `author.avatar_url`.
@@ -579,13 +596,13 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - Configured with `check_same_thread=False` and SQLite WAL mode (`PRAGMA journal_mode = WAL`).
   - Serialized through a single process-wide `threading.Lock()` to prevent SQLite concurrency deadlocks.
   - Automated corrupt database quarantine and recovery.
-  - Schema migrations from v1 through v3 to v4 (`user_version = 4`).
+  - Schema migrations from v1 through v5 to v6 (`user_version = 6`, adding `account_routing_rules` in v6 for `VP-8`).
 - **`session_storage.py` (`VP-3`, `FR-1.15`)**: Named multi-tab workspace sessions storage:
   - SQLite persistence in `workspace_sessions` table (`session_name`, `repo_paths_json`, `active_index`, `tabs_json`, `updated_at`).
   - Supports `save_workspace_session()`, `list_workspace_sessions()`, `get_workspace_session()`, and `delete_workspace_session()`.
 - **`settings_registry.py`**: Universal Settings Registry engine (`VP-0`):
-  - Manages all **124** `DEFAULT_SETTING_SPECS` across **13** `CATEGORIES_ORDER` (`General & UI`, `Staging & Commits`, `Commit Graph`, `Diff & Merge`, `Branches & Stacks`, `Worktrees & Submodules`, `Remotes & LFS`, `Forges & CI`, `Hooks & Signing`, `Blame & Search`, `Watcher & Performance`, `Safety & Backups`, `Custom Actions & Shortcuts`).
-  - **Tiered Progressive Disclosure (`SettingTier`)**: Partitions preferences into `NORMAL` (17 core settings including `ui.settings_view_mode`) and `ADVANCED` (66 power-user settings).
+  - Manages all **126** `DEFAULT_SETTING_SPECS` across **13** `CATEGORIES_ORDER` (`General & UI`, `Staging & Commits`, `Commit Graph`, `Diff & Merge`, `Branches & Stacks`, `Worktrees & Submodules`, `Remotes & LFS`, `Forges & CI`, `Hooks & Signing`, `Blame & Search`, `Watcher & Performance`, `Safety & Backups`, `Custom Actions & Shortcuts`).
+  - **Tiered Progressive Disclosure (`SettingTier`)**: Partitions preferences into `NORMAL` (19 core settings) and `ADVANCED` (107 power-user settings including `ui.settings_view_mode`).
   - **O(1) Effective Cache**: In-memory `_effective_cache` keyed by `(repo_path, key)` delivering `< 0.05 ms` lookups.
   - **Hierarchical Scoping**: Evaluates configuration with precedence: `repo_settings_overrides` > `global_settings` > `DEFAULT_SETTING_SPECS`.
   - **Delta-Only Undo Log (`OPT-3`)**: Persists inverse deltas (`SettingDelta`) directly in SQLite `settings_undo_log` (automatically pruned beyond the latest 100 entries) and cleans shadowed legacy rows via `_delete_stale_legacy_app_settings`.
@@ -600,10 +617,14 @@ Wrench is engineered around six non-negotiable architectural tenets:
   - Fast-path path-based link resolution for `git-credential-wrench`.
 - **`health.py`**: SQLite database health checks, pragma integrity validation, and automated repair/vacuum routines.
 - **`snapshots.py`**: Safety snapshot metadata records, dangling commit OIDs, and untracked archive paths.
-- **`schema.sql`**: Normalized relational schema (Schema Version 4) defining `global_settings`, `repo_settings_overrides`, `settings_undo_log`, `repos`, `repo_identity_overrides`, `snapshots`, `repo_forge_links`, `forge_accounts`, and `workspace_sessions`.
+- **`schema.sql`**: Normalized relational schema (Schema Version 6) defining `global_settings`, `repo_settings_overrides`, `settings_undo_log`, `repos`, `repo_identity_overrides`, `snapshots`, `repo_forge_links`, `forge_accounts`, `account_routing_rules`, `workspace_sessions`, and the op-log/conversation tables (`op_log_entries`, `forge_conversation_cache`, `forge_mention_index`).
 
 ### 3.6 Credentials & Platform Layer (`src/wrench/credentials/`)
 
+- **`account_router.py` (`VP-8`, `FR-5.12`)**: Directory-prefix account/identity/SSH router:
+  - `AccountRoute` dataclass + parameterized CRUD over `account_routing_rules` (`add/update/delete/list`), longest-prefix-first ordering, `normalize_path_prefix` (`~` expansion, `normpath`, trailing slash stripped), and boundary-safe matching (`/tmp/work` never matches `/tmp/workshop`).
+  - `resolve_account_for_repo` respects `credentials.multi_account_rules.enabled` (via live `SettingsRegistry` when available or SQL fallback) unless `ignore_enabled=True`; `route_env_for_repo` builds `GIT_SSH_COMMAND` (quoted key path, `.pub` stripped for `ssh -i`, `-o IdentitiesOnly=yes`) and author/committer env vars.
+  - In-memory rule cache keyed by connection id with global invalidation on every CRUD write; thread-safe under `RLock`.
 - **`backend.py`**: Abstract base class `CredentialBackend` defining `get_secret(key)`, `store_secret(key, secret)`, and `delete_secret(key)`.
 - **`secret_service.py`**: `SecretServiceBackend` implementing the Freedesktop Secret Service D-Bus specification via `secretstorage`.
   - Automatically handles collection unlocking via `collection.unlock()`.
@@ -796,7 +817,11 @@ ui.workers.run_in_background(fn, *args, on_finished=cb, on_failed=err_cb)
         ▼
 [core.git_credential_helper.handle_get]
         │
+        ├── Reads WRENCH_REPO_PATH env var set by write_ops._git_env(repo_path)
         ├── Opens SQLite wrench.db in read-only URI mode (file:...mode=ro) with retry loop
+        │
+        ├── Step 0 (VP-8): Resolve account_router rule for WRENCH_REPO_PATH
+        │       └── Routed account id matches a host candidate? Select it.
         │
         ├── Step 1: Query repo_forge_links for exact (repo_id, remote_name) binding
         │       └── Found? Retrieve associated forge_accounts row.
@@ -1542,9 +1567,16 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 3. **Planning & Fixes**: `build_compound_rescue_plan` orders fixes by priority tier 1–6, collapses multiple unpushed-history problems into one consolidated rewrite, sets the 4-level disappointment meter, and recommends Out-of-Standard escalation for severe/large compound cases. `execute_compound_rescue_plan` takes an emergency working-tree backup before Tier 1 and runs fixes in causal order; `execute_disaster_fix` dispatches all surgical playbooks.
 4. **Out-of-Standard**: `inspect_remote_rescue_state` reads remote config even when HEAD/objects are corrupt and lists working files to preserve. `execute_out_of_standard_reclone_transplant` performs: (1) working-file backup excluding `.git` and optionally heavy build dirs, (2) atomic move of the old repo to `old_broken_repo/`, (3) fresh clone from remote with progress/cancellation (automatic rollback of the old repo on failure/cancel), and (4) copy-back of preserved working files (with LFS hooks/filters optionally disabled), retaining or deleting the archive according to `recovery.keep_out_of_standard_backup_archive`.
 
+### 4.27 Multi-Account Directory Routing & Assisted Multi-Forge Setup (`VP-8`, `FR-5.12`, `FR-6.11`)
+
+1. **Rule Storage & Normalization**: `AccountRulesDialog` CRUDs `account_routing_rules` through `core.engine` façade wrappers (UI isolation Rule 5). `normalize_path_prefix` expands `~`, normalizes, strips trailing slashes, and stores absolute paths; `list_account_rules` returns longest-prefix-first; duplicate prefixes raise `IntegrityError`. Every write invalidates the module-level route cache.
+2. **Env-Only Identity & SSH Injection**: `write_ops._git_env(repo_path)` merges `account_router.route_env_for_repo()` output (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`, `GIT_SSH_COMMAND`, `WRENCH_REPO_PATH`). Commit author/committer identity and SSH key selection therefore apply without editing `.git/config`; `git-credential-wrench` reads `WRENCH_REPO_PATH` to pick the routed token before link/single-host fallbacks. `credentials.multi_account_rules.enabled` off ⇒ `route_env_for_repo()` returns `{}`.
+3. **Assisted Wizard Flow**: `AssistedForgeSetupWizard` schedules `scan_unlinked_repositories` on `run_in_background` with a scan generation id, groups results by `(provider, host)` in a tree with checkable child remotes, and shows an account selector when multiple accounts match a host. Panel 2 opens the provider's pre-scoped token page (or GitHub Device Flow), validates usernames for Bitbucket/Gerrit/Tangled, verifies through `verify_forge_token`, saves via `save_forge_account` (keyring via `forge_accounts`), clears the token field, and batch-links checked repos. Panel 3 optionally binds a discovered `.pub` key via `apply_ssh_key_bindings`. All worker callbacks return plain tuples; widgets/DB/keyring stay on the GUI thread.
+4. **Entry Points & Toggles**: Repository menu (`Assisted Forge Setup…`, `Multi-Account Routing Rules…`), `ChangesTab` account pill menu, `Forges & CI` settings page, `RepoSwitcherPopover` footer, `RepoLaunchpadTab`, `ChangesTab` forge-link banner, and post-discovery auto-open (when new repos were added). `forge.assisted_setup.enabled` and `credentials.multi_account_rules.enabled` live-hide entry points and short-circuit handlers/dialogs via `setting_changed`.
+
 ---
 
-## 5. Relational Database Schema (Version 4)
+## 5. Relational Database Schema (Version 6)
 
 ```text
 ┌──────────────────────────────┐       ┌────────────────────────────────────┐
@@ -1619,6 +1651,16 @@ To eliminate telemetry leakage and strictly protect developer privacy:
 │ active_index                                                              │
 │ tabs_json                                                                 │
 │ updated_at                                                                │
+└───────────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────┐
+│                          account_routing_rules                            │
+├───────────────────────────────────────────────────────────────────────────┤
+│ rule_id (PK AUTOINCREMENT)                                                │
+│ path_prefix (UNIQUE)                                                      │
+│ forge_account_id                                                          │
+│ git_user_name                                                             │
+│ git_user_email                                                            │
+│ ssh_key_path                                                              │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -1722,12 +1764,14 @@ wrench/
 │   ├── credentials/              # Secret Service & credential backends
 │   │   ├── backend.py            # CredentialBackend abstract interface
 │   │   ├── secret_service.py     # D-Bus Secret Service platform backend
-│   │   └── signing_askpass.py    # VP-18: Unix domain socket askpass bridge for GUI passphrase fallback
+│   │   ├── signing_askpass.py    # VP-18: Unix domain socket askpass bridge for GUI passphrase fallback
+│   │   └── account_router.py     # VP-8: directory-prefix account/identity/SSH router & env builder
 │   ├── forge/                    # Forge provider capability system
-│   │   ├── capability.py         # ForgeCapability flags, ForgeAdapter ABC & get_avatar_url
+│   │   ├── capability.py         # ForgeCapability flags, ForgeAdapter ABC, verify_credentials & get_avatar_url
 │   │   ├── exceptions.py         # Typed forge error hierarchy
 │   │   ├── models.py             # Dataclasses: PullRequest, Issue, CIStatus, author_avatar_url
-│   │   ├── registry.py           # Dynamic entry point & provider adapter registry
+│   │   ├── registry.py           # Dynamic entry point, provider adapter registry & VP-8 setup façade
+│   │   ├── setup_assistant.py    # VP-8: unlinked remote scan/group, token verification, SSH key binding
 │   │   ├── adapters/             # Forge provider implementations
 │   │   │   ├── github.py         # GitHub REST/GraphQL adapter & user.avatar_url
 │   │   │   ├── gitlab.py         # GitLab REST adapter & author.avatar_url
@@ -1739,14 +1783,14 @@ wrench/
 │   │   ├── db.py                 # SQLite connection management & locks
 │   │   ├── settings_registry.py  # Universal Settings Registry (cached get/set, scoping, Normal/Advanced tiers)
 │   │   ├── settings_types.py             # SettingType/Scope/Tier enums, SettingSpec, SettingDelta
-│   │   ├── settings_defaults.py          # DEFAULT_SETTING_SPECS table (124 specs) & CATEGORIES_ORDER (13 cats)
+│   │   ├── settings_defaults.py          # DEFAULT_SETTING_SPECS table (126 specs) & CATEGORIES_ORDER (13 cats)
 │   │   ├── session_storage.py    # VP-3: WorkspaceSessions multi-tab persistence
 │   │   ├── repo_registry.py      # Repository tracking CRUD & clear_missing
 │   │   ├── settings.py           # App, session-blob & alias settings bridge
 │   │   ├── forge_accounts.py     # Forge accounts, repo links & TLS settings
 │   │   ├── health.py             # Database integrity diagnostics & vacuuming
 │   │   ├── snapshots.py          # Safety snapshots metadata
-│   │   └── schema.sql            # Normalized relational schema (Schema v4)
+│   │   └── schema.sql            # Normalized relational schema (Schema v6)
 │   ├── ui/                       # PySide6 desktop UI
 │   │   ├── main_window.py        # Main application window, live settings & repository menu
 │   │   ├── main_window_preferences.py    # MainWindow mixin: theme, font & settings reactions
@@ -1768,6 +1812,8 @@ wrench/
 │   │   │   ├── about_dialog.py   # About Wrench dialog & rotating wisdom
 │   │   │   ├── accounts_dialog.py# Forge accounts manager & OAuth Device Flow
 │   │   │   ├── add_worktree_dialog.py # VP-3: linked worktree creator dialog & branch collision check
+│   │   │   ├── account_rules_dialog.py # VP-8: multi-account directory routing rules & path tester
+│   │   │   ├── assisted_forge_setup_dialog.py # VP-8: 3-panel assisted multi-forge setup wizard
 │   │   │   ├── clone_dialog.py   # Partial/sparse CloneDialog & _SingleLinePathLabel
 │   │   │   ├── discover_repos_dialog.py # Multi-repo discovery review & batch import
 │   │   │   ├── interactive_rebase_dialog.py # VP-2: drag-to-reorder interactive rebase dialog
@@ -1839,6 +1885,8 @@ wrench/
 │   │   ├── test_bundles.py             # Git bundle operations unit tests
 │   │   ├── test_disaster_recovery.py # VP-2.6d disaster scanner, planner & transplant tests
 │   │   ├── test_progress_and_detailed_debug.py # VP-2.6c progress parser, worker, dialog & telemetry tests
+│   │   ├── credentials/test_multi_account.py # VP-8 router, env injection, commit identity & helper routing tests
+│   │   ├── forge/test_assisted_forge_setup.py # VP-8 scan/verify/save/SSH discovery tests
 │   │   └── test_reflog_ops.py          # Reflog operations unit tests
 │   └── ui/
 │       ├── test_clone_picker.py        # CloneDialog & _SingleLinePathLabel tests
@@ -1854,6 +1902,8 @@ wrench/
 │       ├── test_repo_switcher_and_console_ui.py # VP-2.6a Switcher, console splitter & select-all guard tests
 │       ├── test_multi_repo_workspace_ui.py # VP-2.6b multi-repo sessions, tab badges & Launchpad tests
 │       ├── test_disaster_recovery_dialog.py # VP-2.6d disaster dialog, Help menu & pulse tests
+│       ├── test_account_rules_dialog.py # VP-8 AccountRulesDialog CRUD, tester & toggle tests
+│       ├── test_assisted_forge_setup_dialog.py # VP-8 wizard scan, verify, SSH & toggle tests
 │       ├── test_settings_dialog.py     # Legacy v1 SettingsDialog compatibility tests
 │       ├── test_settings_dialog_v2.py  # 13-cat Normal/Advanced & live propagation tests
 │       └── test_submodule_dialog.py    # SubmoduleDialog UI tests

@@ -1,0 +1,15 @@
+[package]
+name = "wrench-cxx-qt-poc"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+cxx = "1.0"
+cxx-qt = "0.10.0"
+
+[build-dependencies]
+cxx-qt-build = "0.10.0"

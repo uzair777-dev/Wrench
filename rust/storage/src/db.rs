@@ -48,8 +48,12 @@ const SCHEMA_SQL: &str = include_str!("schema.sql");
 /// Mirrors `db.py`'s module-level `_corruption_notice: Path | None`.
 static CORRUPTION_NOTICE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// Mirrors `db.py`'s module-level `_db_lock` guarding `run_migrations`.
-static MIGRATION_LOCK: Mutex<()> = Mutex::new(());
+/// Mirrors `db.py`'s module-level `_db_lock`. Python reuses this SAME lock
+/// object (not a separate one) across `db.py::run_migrations`,
+/// `settings.py`'s get/set/delete, and `repo_registry.py`/`snapshots.py` —
+/// `pub(crate)` so those ports can take it too, matching that reuse exactly
+/// rather than each inventing its own lock.
+pub(crate) static DB_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -266,7 +270,7 @@ mod tests {
 /// `repair_database()` also calls it directly (not through `get_connection`),
 /// mirrored the same way in `health.rs`.
 pub(crate) fn run_migrations(conn: &Connection) -> rusqlite::Result<()> {
-    let _guard = MIGRATION_LOCK
+    let _guard = DB_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
 

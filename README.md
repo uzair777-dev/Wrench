@@ -15,13 +15,13 @@
 > [!WARNING]
 >
 > 1. **Linux-First Target:** Wrench currently targets Linux exclusively so I can nail rock-solid stability and native desktop integration on one platform first. Cross-platform support (macOS & Windows) is architected at the platform layer and scheduled for **v3**.
-> 2. **Pre-v2 Status:** Wrench is great* for personal workflows today, but is not recommended for production repositories until the full **v2 specification** and stability land.
+> 2. **Pre-v2 Status:** Wrench is great\* for personal workflows today, but is not recommended for production repositories until the full **v2 specification** and stability land.
 
 ---
 
 ## Why Wrench?
 
-> **The open-source, Linux-native Git GUI with Sublime-class speed and undo that stays plain Git.**
+The open-source, Linux-native Git GUI with Sublime-class speed and undo that stays plain Git. Light and native to the platform.
 
 ### Built & Working Today
 

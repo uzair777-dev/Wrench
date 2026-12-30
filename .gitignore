@@ -15,3 +15,7 @@ linux/               # Briefcase's generated AppImage build tree (§6.3)
 # Local-only scratch space (dev/planning/ is NOT here — that's tracked deliberately)
 dev/scratch/*
 !dev/scratch/.gitkeep
+
+# Rust workspace build output (Cargo.lock IS committed — see spike/cxx-qt-poc/Cargo.lock
+# precedent; this is an application workspace, not a published library)
+/target

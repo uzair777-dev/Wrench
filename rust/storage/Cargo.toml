@@ -9,5 +9,6 @@ name = "wrench_storage"
 path = "src/lib.rs"
 
 [dependencies]
+git2 = "0.22.0"
 log = "0.4.35"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

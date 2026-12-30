@@ -717,6 +717,8 @@ dependencies = [
  "git2",
  "log",
  "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

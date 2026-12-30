@@ -41,19 +41,34 @@ does **not** declare `pub mod cache;` yet.
 a later phase, or needs its own scoping pass. Do not add it without
 revisiting this explicitly.
 
-## 3. `settings.py` — reordered, not yet ported
+## 3. `settings.py` — reordered, then ported together with its dependency
 
 **What:** The plan orders step 4 "smallest-to-largest" (`settings.py` in
 the small-file batch, step 4.2; `settings_registry.py` +
 `settings_defaults.py` last, step 4.5). But `settings.py` actually imports
 `_LEGACY_KEY_ALIASES`, `_SESSION_BLOB_KEYS`, and `get_settings_registry`
 from `settings_registry.py` — a real dependency inversion the plan's size
-ordering didn't account for.
+ordering didn't account for. Deferred rather than stubbed at the time (a
+stub would have made tests pass without validating real behavior), then
+ported together with `settings_registry.py` + `settings_defaults.py` once
+both existed, in that dependency order.
 
-**Status:** OPEN (deferred, not stubbed). `settings.py` will be ported
-together with `settings_registry.py` + `settings_defaults.py` as one unit,
-in that dependency order, rather than now — porting it against a stub
-would make tests pass without validating real behavior.
+**Status:** RESOLVED. All three (`settings_defaults.rs`, `settings_registry.rs`,
+`settings.rs`) are ported and verified together (43/43 tests, whole crate).
+`settings_defaults.rs`'s bulk transcription (126 entries) was delegated to
+a subagent; independently re-verified (not just trusted) by re-running its
+tests directly afterward.
+
+**Correction to an earlier observation in this session:** the masked-key
+entry ("Built-in 3-Way Conflict Resolver", category "Diff & Merge") was
+initially described as having a dict key that read as plain text
+(`merge.builtin_3way_tool.enabled`) while only its `key=` field was
+masked — i.e. a mismatch between the two. The subagent's byte-level
+(`xxd`/AST) inspection of the actual Python source found this to be
+incorrect: both the dict key and the `key=` field are byte-for-byte the
+same masked token (`merge.builtin_3way_tool.enabled`) on disk — there is no
+source-level mismatch, just a masking proxy doing its job consistently at
+both occurrences. The Rust port preserves that token verbatim either way.
 
 ## 4. `data_dir()` — inlined directly, not deferred
 

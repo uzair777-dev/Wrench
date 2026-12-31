@@ -32,6 +32,12 @@ All six subsystem line/file counts (ui 38,616/82, core 16,042/53, forge 4,685/13
 ### 4. Phase 0 POC widget — confirmed and selected
 **`CIIconWidget`**, `src/wrench/ui/forge_panel/badges.py`, class at line 94. A minimal `QLabel` subclass: constructor takes an optional `CIStatus` dataclass, sets text/tooltip/color from a lookup table, no outgoing signals, no complex state. Its own docstring calls it a "Compact accessible status indicator" — a direct match for "read-only status/label-type widget." Backup: `RemoteBadge`, same file, line 119 (even fewer dependencies — two plain strings, no dataclass). Full reasoning in `phase-0-cxx-qt-spike.md`.
 
+### 5. New open finding (2026-12-31): hybrid Python+Rust+C++ architecture's long-term maintenance cost was not weighed in the original Strategy A decision
+
+While executing the Phase 0 spike, bridging a `cxx-qt`-produced C++ `QObject` into the existing PySide6/Python UI (as Strategy A and `phase-6-ui.md` assume, permanently) was found to require either full Shiboken binding generation or a PyO3 callback layer — on top of a UI codebase that already carries a hand-rolled thread-dispatch workaround (`workers.py`) and 377 `shiboken6.isValid()` guards across 42 files. The original Strategy A vs. B evaluation weighed KDE-positioning and performance/GPU factors, not the ongoing cost of permanently maintaining three languages and two bridging layers.
+
+**RESOLVED 2026-12-31 by the user:** Wrench will NOT keep Python/PySide6 permanently — the hybrid-forever architecture assumed by Strategy A/`phase-6-ui.md` is rejected on maintenance-cost grounds ("Rust + C++ is already complicated enough"). The long-term direction is to eventually retire PySide6 from the UI layer, incrementally. `phase-6-ui.md`'s current text, which assumes cxx-qt permanently bridges into the existing Python widget tree, is now stale and needs revisiting before that phase starts. Full reasoning in `phase-0-cxx-qt-spike.md` §4.5.
+
 ## File map
 
 - `phase-0-cxx-qt-spike.md` — build/toolchain validation spike (not a port).

@@ -58,20 +58,26 @@ Both currently render inside the forge panel (`src/wrench/ui/forge_panel/`) — 
 
 ### 4. Minimal POC implementation
 4.1. Define a Rust struct exposed as a `QObject` via `cxx-qt` macros, with one property mirroring `CIIconWidget`'s state (status string + description) and one signal.
-4.2. Wire that `QObject` into the existing forge-panel widget tree in the spike branch, replacing or sitting alongside the current Python-driven instance for comparison.
+4.2. **Amended 2026-12-31, decision recorded below:** build a standalone native Qt Widgets/C++ test harness (own `QApplication`, own minimal window) rather than wiring into the live PySide6 `forge-panel` widget tree. Reasoning: bridging a `cxx-qt`-produced C++ `QObject` into a PySide6/Python widget requires either full Shiboken binding generation (high, uncertain effort — its own unverified unknown) or a PyO3 callback bridge (adds a *third* language's glue onto an already-complex threading workaround in `workers.py`/`shiboken6.isValid()` guards). Given Phase 0 is explicitly "spike, not commitment" (§4 of the original plan), and the deeper question below is unresolved, this spike deliberately does **not** decide that question by implementation choice.
 4.3. Implement the cross-thread handoff test: a background Rust thread mutates the property and emits the signal back to the Qt main thread on a timer/loop — the direct analog of `ui/workers.py`'s `_Dispatcher`.
 4.4. Stress-test: loop the mutation enough times to surface intermittent cross-thread issues, not just a single happy path.
 
+### 4.5. Open strategic question surfaced during this spike (NOT resolved here — flagged for explicit planning decision)
+
+The original plan's Strategy A and Phase 6 text assume Wrench's PySide6/Python UI layer is retained **permanently**, with Rust/`cxx-qt` feeding it via a bridge (Shiboken and/or an "interim" PyO3 bridge, per `phase-6-ui.md`'s `theme.py` discussion). That assumption was made when evaluating Strategy A vs. B on KDE-positioning and performance/GPU grounds — **not** on the long-term maintenance cost of permanently running three languages (Python, Rust, C++) with two bridging layers on top of a codebase that already has a hand-rolled thread-dispatch workaround (`workers.py`) and 377 `shiboken6.isValid()` lifetime guards across 42 files.
+
+**RESOLVED 2026-12-31 by the user, explicitly:** Wrench will NOT keep Python/PySide6 in the UI layer long-term. Rationale given: "Rust + C++ is already complicated enough" — a permanent three-language (Python/Rust/C++) hybrid with two bridging layers was judged not worth the ongoing maintenance cost, especially on top of a UI codebase that already carries a hand-rolled thread-dispatch workaround and 377 `shiboken6.isValid()` guards. This reverses the assumption baked into Strategy A/`phase-6-ui.md` ("expose the ported Rust backend to the *existing* Qt widget tree" = the Python one, permanently) and instead points toward eventually retiring PySide6 from the UI entirely, arrived at incrementally rather than as an upfront Strategy-B-style toolkit swap. **`phase-6-ui.md` needs a corresponding update before that phase starts** — its current text assumes permanent PySide6 bridging; that assumption no longer holds.
+
 ### 5. Exit criteria (define before §1.2, verify after §4)
 - [ ] Clean build succeeds from scratch inside the actual Flatpak `org.kde.Sdk` 6.10 build environment.
-- [ ] The bridged widget renders and updates correctly from the Rust-driven property.
+- [ ] The bridged widget renders and updates correctly from the Rust-driven property. (Scope note, 2026-12-31: satisfied via the standalone native Qt harness per the amended §4.2 — not the live PySide6 `forge-panel` tree. Python/PySide6 integration is explicitly out of scope for this exit criterion; see §4.5.)
 - [ ] Repeated cross-thread signal emission reaches the Qt main thread with no crash, deadlock, or torn/corrupted UI state.
 - [ ] No regression anywhere else in the app — the POC is additive/isolated.
 - [ ] `cxx-qt`'s current maintenance/version status (§2.3) is written down, even if the honest answer is "could not verify live."
 
 ### 6. On completion
-6.1. Record findings back into `dev/scratch/RUST_MIGRATION_PLAN.md` §2, resolving its open "could not verify cxx-qt's current maturity" caveat.
-6.2. Go/no-go: if this passes, proceed to `phase-1-storage.md`. If it fails or surfaces a blocking gap, treat that as a planning-level finding to discuss before touching Phase 1.
+6.1. Record findings back into `dev/scratch/RUST_MIGRATION_PLAN.md` §2, resolving its open "could not verify cxx-qt's current maturity" caveat. Also record the §4.5 Python-architecture open question there as a new, separate flagged finding.
+6.2. Go/no-go: if this passes, proceed to `phase-1-storage.md`. If it fails or surfaces a blocking gap, treat that as a planning-level finding to discuss before touching Phase 1. **The §4.5 hybrid-architecture question is exactly such a finding — surfaced by this spike, not resolved by it — and should be discussed explicitly before Phase 6, and ideally before Phase 1.**
 
 ---
 Next: `phase-1-storage.md`

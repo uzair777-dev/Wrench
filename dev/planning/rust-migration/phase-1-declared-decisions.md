@@ -129,6 +129,30 @@ because Phase 1's tests pass against a fake implementation.
 
 ---
 
+## 8. CI pipeline — Rust-blind; no `cargo`/`rustc` job exists
+
+**What:** `.github/workflows/ci.yml` is byte-identical between `master` and
+`rust-migration` (confirmed via `diff`) — four jobs (`lint`, `unit-tests`,
+`integration-tests`, `ui-tests`), all `ruff`/`black`/`pytest`, no Rust
+toolchain setup, no `cargo check`/`cargo test` step anywhere. The plan
+documents (`phase-0-cxx-qt-spike.md`, this file's own phase doc, and
+`phase-3-core-git-engine.md`) reference `cargo test`/`cargo check`
+repeatedly, but only as **local exit-criteria checklist items** a developer
+runs by hand — none of them contain a line item to add a Rust job to
+`ci.yml` itself. This was never explicitly scoped by the plan; it surfaced
+by asking the question directly, not by following a written step.
+
+**Status:** OPEN (deferred). Not blocking Step 5 (interim PyO3 exposure) —
+that work is validated locally via `cargo test`/`cargo check` same as
+Steps 2–4 were. Must be resolved by Step 6 (Parity testing) at the latest:
+its exit criteria already requires "`cargo test` coverage... cross-checked
+for behavioral parity," which implies that coverage should be running
+somewhere enforced, not just on a developer's machine. Revisit no later
+than Step 7 (Cutover) — removing the Python implementation while CI never
+once ran the Rust tests that replace it would be the actual risk point.
+
+---
+
 ## Minor parity notes (not scope/interface questions, just logged for completeness)
 
 - **Corrupt-backup filename format** (`db.rs`, `health.rs`,

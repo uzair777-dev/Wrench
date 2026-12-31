@@ -3,4 +3,5 @@ resolver = "2"
 members = [
     "spike/cxx-qt-poc",
     "rust/storage",
+    "rust/storage-py",
 ]

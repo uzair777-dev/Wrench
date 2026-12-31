@@ -266,10 +266,10 @@ mod tests {
 
 /// Apply schema migrations. Mirrors `db.py::run_migrations`'s versioned,
 /// fallthrough migration chain (step 3.2) — same version boundaries, same
-/// literal DDL, same log messages. `pub(crate)` since `health.py`'s
-/// `repair_database()` also calls it directly (not through `get_connection`),
-/// mirrored the same way in `health.rs`.
-pub(crate) fn run_migrations(conn: &Connection) -> rusqlite::Result<()> {
+/// literal DDL, same log messages. `pub` so `health.rs`'s `repair_database()`
+/// and the PyO3 `run_migrations(db_path)` wrapper can call it directly (not
+/// through `get_connection`).
+pub fn run_migrations(conn: &Connection) -> rusqlite::Result<()> {
     let _guard = DB_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());

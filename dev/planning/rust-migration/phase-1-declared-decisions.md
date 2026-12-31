@@ -153,6 +153,91 @@ once ran the Rust tests that replace it would be the actual risk point.
 
 ---
 
+## 9. PyO3 bridge connection handling — open-per-call, not a shared pool
+
+**What:** Step 5's settings-subsystem PyO3 exposure (`rust/storage-py`,
+crate `wrench-storage-py`) needed to decide how Python's open
+`sqlite3.Connection` objects (today's `get_setting`/`set_setting`/
+`delete_setting(conn, key, ...)` shape) cross the PyO3 FFI boundary, since
+a Python connection object can't be passed through directly. Module-level
+`get_setting`/`set_setting`/`delete_setting` take a `db_path: str`
+(accepting `os.PathLike`) instead, and open a fresh short-lived
+`rusqlite::Connection` per call (`foreign_keys = ON`, `busy_timeout =
+5000`), dropping it afterward — mirroring `db::get_connection()`'s
+existing new-connection-per-call convention rather than introducing a
+global path-keyed connection pool. Dependencies: `pyo3 = "0.30.1"`
+(current stable; first release with explicit `abi3-py315` support for the
+host's Python 3.15) and `pythonize = "0.30.0"` as the serde bridge for
+`serde_json::Value <-> Python` objects.
+
+**Status:** RESOLVED for this slice. Documented consequences: `:memory:`
+DBs are unsupported across this boundary; Python-side writes must be
+committed before a subsequent Rust-side read of the same data; schema
+must already be migrated by the existing Python `db.py` (the Rust
+db/migration module isn't exposed via PyO3 yet). The settings-registry
+singleton keeps its own internal connection, optionally seeded via
+`get_settings_registry(db_path=None)`. This pattern is expected to repeat
+for the remaining modules (`db`, `health`, `session_storage`, `snapshots`,
+`repo_registry`, `forge_accounts`) as their PyO3 exposure is built next —
+if any of them turn out to need genuinely shared/transactional connection
+semantics across multiple calls, that would require revisiting this
+open-per-call choice rather than assuming it extends automatically.
+
+---
+
+## 10. PyO3 exposure of the remaining storage modules — scope cuts and interim seams
+
+**What:** Step 5's PyO3 exposure was extended (same `rust/storage-py`
+crate, same open-per-call pattern as item #9) to `db`, `health`,
+`session_storage`, `snapshots`, `repo_registry`, and `forge_accounts`.
+Several real gaps/seams came up and were resolved by narrowing scope
+rather than forcing a fit:
+
+- `db.get_connection()` is **not exposed** — it returns a
+  `sqlite3.Connection`, which can't cross the FFI boundary. Python's
+  `db.py` remains the connection owner for the whole app during the
+  interim period; only `take_corruption_notice()` and `run_migrations()`
+  are bridged. `db::run_migrations` visibility was widened
+  `pub(crate)` → `pub` in `rust/storage` itself — the one non-additive
+  change this pass made to the already-ported crate, done to let the
+  wrapper call it, not a behavior change.
+- `take_corruption_notice()` reads a Rust-side `CORRUPTION_NOTICE`
+  static, which is **independent of** Python's own module-level
+  `db._corruption_notice` until cutover — two separate notice stores
+  exist side by side during the interim period. Not unified; flagged so
+  it isn't mistaken for one shared value later.
+- `forge_accounts.add_account()`/`remove_account()` are **not exposed**.
+  Both require a real `SecretBackend` (Phase 2 credentials scope, per
+  item #7, still NEEDS RECONCILING) — no fake/experimental backend was
+  wired through PyO3 to fake a pass here. Every other `forge_accounts`
+  function (record CRUD, repo-forge links, remote-slug lookup) is
+  exposed normally since none of them touch secrets.
+- `health.garbage_collect_snapshots`: Python's signature carries an
+  unused `conn` parameter; the Rust/PyO3 version omits it rather than
+  threading through a parameter nothing uses.
+- `repo_registry`: Python's polymorphic `path_or_id: str | int` lookup
+  is dispatched on the Rust side into `RepoKey::Id` (int) vs.
+  `RepoKey::Path` (string) — same call shape from Python, explicit
+  dispatch underneath.
+- `PyWorkspaceSession.repo_paths`/`.tabs` surface as Python **lists**
+  (JSON round-trip), where Python's original dataclass uses **tuples** —
+  a minor type-shape difference callers will need to tolerate once
+  call sites migrate.
+- All storage errors map to Python `RuntimeError`, consistent with the
+  existing `registry_err` convention from item #9's settings work.
+
+**Status:** RESOLVED for what's exposed; explicitly OPEN by omission for
+`db.get_connection()` (stays Python-owned through cutover) and for
+`forge_accounts` secret-touching functions (blocked on Phase 2, tracked
+under item #7, not a new issue). No dedicated `cargo test` suite was
+added inside `wrench-storage-py` itself (0 tests; validated instead via
+`cargo test -p wrench-storage` staying at 43/43 plus a manual Python 3.15
+smoke test exercising every exposed function against a temp DB) — worth
+revisiting at Step 6 (parity testing) once real `cargo test` coverage for
+the PyO3 layer itself is in scope, consistent with item #8's CI note.
+
+---
+
 ## Minor parity notes (not scope/interface questions, just logged for completeness)
 
 - **Corrupt-backup filename format** (`db.rs`, `health.rs`,

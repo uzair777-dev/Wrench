@@ -1,9 +1,14 @@
 //! Interim PyO3 exposure of the ported Rust storage layer
 //! (`dev/planning/rust-migration/phase-1-storage.md` steps 5.1/5.2).
 //!
-//! Scope of this pass: the settings subsystem only (`settings_registry.rs`,
-//! `settings.rs`, `settings_types.rs`). The other ported `storage/` modules
-//! are intentionally not exposed yet.
+//! Scope: the settings subsystem (`settings_registry.rs`, `settings.rs`,
+//! `settings_types.rs`) plus the remaining ported `storage/` modules —
+//! `db`, `health`, `session_storage`, `snapshots`, `repo_registry`, and
+//! `forge_accounts`. The one deliberate exception is
+//! `forge_accounts::add_account`/`remove_account`, which are not exposed:
+//! they require a real `SecretBackend` (Phase 2 credentials, not yet
+//! ported), and this crate does not fake that security-sensitive path.
+//! See `dev/planning/rust-migration/phase-1-declared-decisions.md` §7.
 //!
 //! ## Value conversion
 //!
@@ -16,13 +21,16 @@
 //! back into a `serde_json::Value`. Conversion failures surface as Python
 //! errors (`TypeError` for unsupported object types, etc.).
 //!
-//! ## Connection handling for `get_setting`/`set_setting`/`delete_setting`
+//! ## Connection handling
 //!
-//! Python passes an open `sqlite3.Connection` to these functions today, but
-//! a CPython `sqlite3.Connection` object cannot cross the PyO3 FFI boundary
-//! into a `rusqlite::Connection`. The Python-facing signatures therefore take
-//! `db_path: str` (accepting any `os.PathLike` via PyO3's `PathBuf`
-//! extraction) instead of a connection object.
+//! Python passes an open `sqlite3.Connection` to the storage functions today,
+//! but a CPython `sqlite3.Connection` object cannot cross the PyO3 FFI
+//! boundary into a `rusqlite::Connection`. Every Python-facing function that
+//! needs a database therefore takes `db_path: str` (accepting any
+//! `os.PathLike` via PyO3's `PathBuf` extraction) instead of a connection
+//! object. `db.get_connection()` itself is not exposed for the same reason:
+//! Python's `db.get_connection()` remains the connection owner during the
+//! interim period.
 //!
 //! The Rust side uses **open-per-call**: every call opens a fresh short-lived
 //! `rusqlite::Connection` to `db_path`, applies the same connection-scoped
@@ -40,9 +48,9 @@
 //! - Writes made on the Python `sqlite3.Connection` must be committed before
 //!   a Rust call can see them (the existing Python `settings.py` already
 //!   commits after every write).
-//! - The database is expected to already be migrated/schema-initialized
-//!   (the existing Python `db.py` owns schema setup during the interim
-//!   period). This crate does not re-run migrations on open.
+//! - The database is expected to already be migrated/schema-initialized.
+//!   `run_migrations(db_path)` and `repair_database(db_path)` are exposed,
+//!   but ordinary per-call functions do not re-run migrations on open.
 //! - `get_settings_registry()` / `peek_settings_registry()` wrap the same
 //!   process-global Rust singleton as `settings_registry.rs`. The singleton
 //!   keeps owning its own internal connection (and its reconnect-on-stale
@@ -69,14 +77,27 @@ use wrench_storage::settings_registry::{
     self as storage_registry, RegistryError, SettingDelta, SettingsRegistry,
 };
 
+mod db;
+mod forge_accounts;
+mod health;
+mod repo_registry;
+mod session_storage;
+mod snapshots;
+
 /// Convert a `RegistryError` into the Python-visible `RuntimeError`.
 fn registry_err(err: RegistryError) -> PyErr {
     PyRuntimeError::new_err(err.to_string())
 }
 
+/// Convert any storage-layer error (rusqlite, `StorageError`,
+/// `ForgeAccountError`, …) into the Python-visible `RuntimeError`.
+pub(crate) fn runtime_err(err: impl std::fmt::Display) -> PyErr {
+    PyRuntimeError::new_err(err.to_string())
+}
+
 /// Open a fresh short-lived connection to `db_path` for one module-level
 /// settings call. See the crate-level "Connection handling" notes.
-fn open_connection(db_path: &Path) -> PyResult<Connection> {
+pub(crate) fn open_connection(db_path: &Path) -> PyResult<Connection> {
     let conn = Connection::open(db_path).map_err(|e| registry_err(e.into()))?;
     // Same connection-scoped pragmas that `db.rs` applies to every
     // connection; `journal_mode`/`synchronous` are database-level and are
@@ -89,11 +110,11 @@ fn open_connection(db_path: &Path) -> PyResult<Connection> {
     Ok(conn)
 }
 
-fn json_to_py(py: Python<'_>, value: &Json) -> PyResult<Py<PyAny>> {
+pub(crate) fn json_to_py(py: Python<'_>, value: &Json) -> PyResult<Py<PyAny>> {
     Ok(pythonize::pythonize(py, value)?.unbind())
 }
 
-fn py_to_json(value: &Bound<'_, PyAny>) -> PyResult<Json> {
+pub(crate) fn py_to_json(value: &Bound<'_, PyAny>) -> PyResult<Json> {
     pythonize::depythonize(value).map_err(PyErr::from)
 }
 
@@ -293,6 +314,7 @@ fn delete_setting(db_path: PathBuf, key: &str) -> PyResult<()> {
 
 #[pymodule]
 fn wrench_storage_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // settings
     m.add_class::<PySettingsRegistry>()?;
     m.add_class::<PySettingDelta>()?;
     m.add_function(wrap_pyfunction!(get_settings_registry, m)?)?;
@@ -300,5 +322,61 @@ fn wrench_storage_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(get_setting, m)?)?;
     m.add_function(wrap_pyfunction!(set_setting, m)?)?;
     m.add_function(wrap_pyfunction!(delete_setting, m)?)?;
+
+    // db
+    m.add_function(wrap_pyfunction!(db::take_corruption_notice, m)?)?;
+    m.add_function(wrap_pyfunction!(db::run_migrations, m)?)?;
+
+    // health
+    m.add_function(wrap_pyfunction!(health::check_database_health, m)?)?;
+    m.add_function(wrap_pyfunction!(health::repair_database, m)?)?;
+    m.add_function(wrap_pyfunction!(health::garbage_collect_snapshots, m)?)?;
+
+    // session_storage
+    m.add_class::<session_storage::PyWorkspaceSession>()?;
+    m.add_function(wrap_pyfunction!(session_storage::save_session, m)?)?;
+    m.add_function(wrap_pyfunction!(session_storage::load_session, m)?)?;
+    m.add_function(wrap_pyfunction!(session_storage::list_sessions, m)?)?;
+    m.add_function(wrap_pyfunction!(session_storage::delete_session, m)?)?;
+
+    // snapshots
+    m.add_class::<snapshots::PySnapshotRecord>()?;
+    m.add_class::<snapshots::PySnapshotSettingsRecord>()?;
+    m.add_function(wrap_pyfunction!(snapshots::insert_snapshot, m)?)?;
+    m.add_function(wrap_pyfunction!(snapshots::list_snapshots, m)?)?;
+    m.add_function(wrap_pyfunction!(snapshots::delete_snapshot, m)?)?;
+    m.add_function(wrap_pyfunction!(snapshots::get_snapshot_settings, m)?)?;
+    m.add_function(wrap_pyfunction!(snapshots::ensure_snapshot_settings, m)?)?;
+
+    // repo_registry
+    m.add_class::<repo_registry::PyRepoRecord>()?;
+    m.add_function(wrap_pyfunction!(repo_registry::add_repo, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::list_repos, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::get_repo_by_path, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::get_repo_by_id, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::remove_repo, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::touch_repo, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::update_last_opened, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::update_last_branch, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::mark_missing, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::clear_missing, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::relocate_repo, m)?)?;
+    m.add_function(wrap_pyfunction!(repo_registry::sync_missing_flags, m)?)?;
+
+    // forge_accounts (credential-touching add_account/remove_account omitted)
+    m.add_class::<forge_accounts::PyForgeAccountRecord>()?;
+    m.add_class::<forge_accounts::PyForgeAccountFull>()?;
+    m.add_class::<forge_accounts::PyRepoForgeLink>()?;
+    m.add_function(wrap_pyfunction!(forge_accounts::list_accounts, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::get_account_secret_key, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::get_account_full, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::update_account, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::update_username, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::link_repo_to_account, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::unlink_repo_account, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::get_link_for_remote, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::list_links_for_repo, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::find_link_by_path, m)?)?;
+    m.add_function(wrap_pyfunction!(forge_accounts::get_remote_slug, m)?)?;
     Ok(())
 }

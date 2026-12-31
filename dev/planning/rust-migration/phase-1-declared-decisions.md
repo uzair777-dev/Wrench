@@ -238,6 +238,55 @@ the PyO3 layer itself is in scope, consistent with item #8's CI note.
 
 ---
 
+## 11. Step 6.3's flag pulled forward as a minimal primitive, not a real switch
+
+**What:** Step 6.3 calls for a manual smoke pass "with the Rust-backed
+layer active behind its flag," but step 7.1 is where the plan originally
+introduces that flag. Per explicit direction, a MINIMAL version was built
+now rather than waiting for step 7: `src/wrench/storage/_backend_flag.py`
+exposes `use_rust_backend() -> bool`, gated by `WRENCH_STORAGE_BACKEND=rust`
+(default/anything else = Python). **It is not imported or consulted by any
+existing `core/`, `ui/`, or `forge/` call site** — the real call-site swap
+stays step 7.1's job, unchanged from the original plan. This primitive
+exists solely so step 6.3's language has something concrete behind it, and
+to back the parity harness below.
+
+A standalone parity harness, `dev/scripts/storage_backend_parity_smoke.py`,
+was added alongside it: against one temp SQLite DB (schema applied via
+Python's existing `db.run_migrations`), it exercises every PyO3-exposed
+function from both backends (flags, settings + registry, health, session
+storage, repo registry, snapshots, forge accounts — `add_account`/
+`remove_account` skipped, consistent with item #10) and asserts identical
+results. Run via:
+```
+cargo build -p wrench-storage-py
+ln -sf libwrench_storage_py.so target/debug/wrench_storage_py.so
+PYTHONPATH=src:target/debug python3 dev/scripts/storage_backend_parity_smoke.py
+```
+
+**Status:** RESOLVED for this slice — 57/57 parity checks passing,
+independently re-run (not just the subagent's self-report), no real
+Rust/Python behavioral mismatch found. One harness-construction lesson
+worth keeping: running both backends' process-global registry singletons
+against the *same* key in lockstep surfaced stale cross-cache state after
+one side deleted a row — not a real bug, but an artifact of sharing
+singleton state across two backends in one test process. The harness now
+verifies each backend's set→delete cycle independently and separately
+checks that the other backend observes the same resulting default, rather
+than interleaving both backends' singleton state directly. Worth
+remembering when step 7.1 actually wires both backends live in the same
+running app — singleton cross-talk between a Python-side and Rust-side
+registry instance during any transition window is a real risk, not just a
+test-harness quirk, and should be designed around explicitly at cutover.
+
+**Remaining future work (explicitly deferred, not done here):** the real
+call-site swap (step 7.1), introducing a user-facing/settings-exposed
+toggle if the env-var form isn't the final UX, and deciding whether this
+same harness becomes part of step 6.1/6.2's formal `cargo test`/`pytest`
+coverage or stays a manual dev script.
+
+---
+
 ## Minor parity notes (not scope/interface questions, just logged for completeness)
 
 - **Corrupt-backup filename format** (`db.rs`, `health.rs`,

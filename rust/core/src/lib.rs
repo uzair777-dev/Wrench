@@ -1,6 +1,8 @@
 //! Phase 3 Rust port of `src/wrench/core/` — Step 2.1: the ten smallest
 //! leaf files, ported first to validate module layout before the larger
 //! files (`dev/planning/rust-migration/phase-3-core-git-engine.md`).
+//! Step 2.2 adds the two CI platform-abstraction files: [`paths`]
+//! (`paths.py`) and [`ssh_agent`] (`ssh_agent.py`).
 //!
 //! Module layout mirrors the Python files one-for-one
 //! (`recovery/transaction.py` -> `recovery::transaction`).
@@ -30,7 +32,9 @@ pub mod lazy_demo;
 pub mod lazy_loader;
 pub mod lock_recovery;
 mod path_util;
+pub mod paths;
 pub mod recovery;
+pub mod ssh_agent;
 
 pub use errors::{
     CoreError, GitCommandError, IdentityRequiredError, StaleLockDetectedError,

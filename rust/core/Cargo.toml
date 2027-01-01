@@ -9,6 +9,7 @@ name = "wrench_core"
 path = "src/lib.rs"
 
 [dependencies]
+dirs = "7.0.0"
 git2 = "0.22.0"
 log = "0.4.35"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

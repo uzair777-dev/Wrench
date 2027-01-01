@@ -20,14 +20,14 @@
 | `op_log.py` | 432 | backend for `VP-11.2`'s still-missing reflog UI — see below |
 | `detailed_telemetry.py` | 306 | |
 | `recovery/classifier.py` | 292 | |
-| `snapshots.py` | 299 | **note: distinct from `storage/snapshots.py` (Phase 1) — don't conflate the two during porting, confirm the actual relationship between them before assuming one calls the other** |
+| `snapshots.py` | 299 | **RESOLVED (2027-01-01): distinct layers, not duplication. `core/snapshots.py` is the git/engine orchestration layer; it imports and calls `storage/snapshots.py` for DB CRUD. Phase 1's Rust port covers only the storage-CRUD side.** |
 | `write_notes.py` | 267 | |
 | `lfs_ops.py` | 262 | backend for `VP-12.2`'s still-missing LFS-lock UI |
 | `signing_ops.py` | 252 | |
 | `read_diff_parse.py` | 242 | |
 | `read_cli_fallbacks.py` | 233 | |
 | `recovery/process_guard.py` | 233 | |
-| `git_credential_helper.py` | 232 | **almost certainly the bridge from `pygit2`'s credential callback into the `credentials/` backend — confirm this relationship explicitly; it is this phase's direct dependency on Phase 2's output** |
+| `git_credential_helper.py` | 232 | **RESOLVED (2027-01-01): NOT a pygit2 callback bridge — no pygit2 callbacks exist anywhere in the codebase for credentials. It is a standalone `git-credential-wrench` CLI executable (entry point in `pyproject.toml:37` → `wrench.core.git_credential_helper:main`), invoked by git itself via `credential.helper=wrench` (set by `write_ops.ensure_wrench_credential_config`), implementing the git-credential-helper get/store/erase protocol. It does call Phase 2's `credentials.get_backend()` directly — that cross-phase dependency is real, just not via pygit2.** |
 | `worktrees.py` | 215 | |
 | `write_undo.py` | 172 | |
 | `submodules.py` | 161 | backend for `VP-4.2`'s still-missing submodule-panel UI |
@@ -56,7 +56,7 @@
 | `backup.py` | 23 | |
 | `recovery/sweeper.py` | 69 | |
 | `recovery/__init__.py` | 19 | |
-| `reflog.py` | 18 | **note: distinct from `reflog_ops.py` above — confirm the actual relationship (likely a thin re-export or a different abstraction layer) before porting both as if unrelated** |
+| `reflog.py` | 18 | **RESOLVED (2027-01-01): same concern, split facade (`reflog.py`, 18 lines) over implementation (`reflog_ops.py`, 86 lines) — not duplicated implementations; port as a thin wrapper calling into the same Rust module as `reflog_ops.py`.** |
 | `ssh_agent.py` | 17 | **CI platform-abstraction allow-listed file (§1.4) — SSH agent socket discovery, the other OS-specific file alongside `paths.py`** |
 | `__init__.py` | 1 | |
 | **Total** | **16,042 / 53 files** | matches §1.1/§10.1 exactly |
@@ -69,14 +69,16 @@
 
 - §4: "the biggest subsystem so far and the one with the most behavior to preserve exactly (read/write ops, blame, bisect-adjacent logic, worktrees, LFS, snapshots, etc.) — budget real time for parity testing against the existing ~26,800 lines of Python tests as a reference, even though those tests themselves don't port directly."
 - `engine.py` (2,593 lines) and `recovery/disaster_recovery.py` (1,818 lines) are, by a wide margin, the two largest single files in the entire `core/` subsystem — treat them as their own sub-milestones within this phase, not as "just another file."
-- This phase has **two direct dependencies on earlier phases** that must be honored, not re-derived: `write_ops.py:85`'s call into Phase 2's `account_router.route_env_for_repo()`, and (pending confirmation) `git_credential_helper.py`'s bridge into Phase 2's `CredentialBackend`. Read both relationships fully before porting either file.
+- This phase has **two direct dependencies on earlier phases** that must be honored, not re-derived: `write_ops.py:85`'s call into Phase 2's `account_router.route_env_for_repo()` (confirmed, exact line: `env.update(account_router.route_env_for_repo(str(repo_path), conn=None))` inside `_git_env()`), and `git_credential_helper.py`'s call into Phase 2's `CredentialBackend` via `credentials.get_backend()` — **confirmed 2027-01-01 to be a standalone git-credential-helper CLI protocol script, not a pygit2 callback** (no pygit2 callbacks exist anywhere in the codebase for credentials; push/fetch/clone all run via `run_git`/`run_git_streaming` subprocess calls to the git CLI, never pygit2 network callbacks). Port `git_credential_helper.py` as its own small CLI binary implementing get/store/erase, not as a libgit2/git2-rs callback.
 
 ## Step-by-step
 
 ### 1. Inventory and dependency-mapping
 1.1. Re-confirm the file list/line counts above against the live repo immediately before starting.
-1.2. Build an explicit dependency map: which `core/` files call into `storage/` (Phase 1) and `credentials/` (Phase 2)? Start with `write_ops.py` (confirmed: calls `account_router.route_env_for_repo`) and `git_credential_helper.py` (suspected: calls into `CredentialBackend` — confirm with a direct read before assuming).
-1.3. Clarify the `snapshots.py` (here) vs. `storage/snapshots.py` (Phase 1) relationship, and the `reflog.py` vs. `reflog_ops.py` relationship, before touching either pair — don't guess from filenames.
+1.2. Build an explicit dependency map: which `core/` files call into `storage/` (Phase 1) and `credentials/` (Phase 2)? **RESOLVED (2027-01-01):** `write_ops.py:85` confirmed calling `account_router.route_env_for_repo()` inside `_git_env()` — exact line: `env.update(account_router.route_env_for_repo(str(repo_path), conn=None))`. `git_credential_helper.py` confirmed calling `credentials.get_backend()` directly, but as a standalone `git-credential-wrench` CLI script (git-credential-helper get/store/erase protocol, entry point `pyproject.toml:37`), **not a pygit2 callback** — no pygit2 callbacks exist anywhere in the codebase for credentials; push/fetch/clone all run via `run_git`/`run_git_streaming` subprocess calls to the git CLI.
+1.3. **RESOLVED (2027-01-01):** `snapshots.py` (core) vs. `storage/snapshots.py` (Phase 1) are distinct layers, not duplication — core is the git/engine orchestration layer and imports/calls storage for DB CRUD; Phase 1's Rust port covers only the storage-CRUD side. `reflog.py` (18 lines) vs. `reflog_ops.py` (86 lines) are a facade over an implementation of the same concern, not duplicated logic — port as a thin wrapper calling the same Rust module.
+
+**Step 1 results summary (2027-01-01):** Inventory re-confirmed against live repo with zero drift: 46 `core/` top-level files (12,968 lines) + `recovery/` 7 files (3,074 lines) = 53 files / 16,042 lines, matching §1.1 exactly. Platform files `paths.py` (platformdirs-based XDG/macOS/Windows dir resolution + gitdir path semantics) and `ssh_agent.py` (Linux/BSD-only `$SSH_AUTH_SOCK`, **no Windows/macOS handling at all** — a real gap; not yet decided whether to fix in the Rust port or defer like Phase 2's Windows/macOS real-hardware exercise, flag for a decision when step 2.2 starts) confirmed as the `#[cfg(...)]`-needing boundary. `engine.py` satellite map: all nine `engine_*.py` files are **mixins** mixed into `GitEngine` — port each as a Rust impl block/trait on the same core struct. By contrast, `backup.py`, `bundles.py`, `lfs_ops.py`, `submodules.py`, `worktrees.py`, `signing_ops.py`, `sparse_checkout.py`, `discovery.py`, `identity.py`, `lock_recovery.py`, `op_log.py`, `reflog.py`, `reflog_ops.py` are tightly coupled to `engine.py` but are **independent functional modules** (re-exported by `engine.py` lines 306–354 for its public surface) — port these as their own Rust modules called by, not merged into, the engine struct.
 
 ### 2. Port foundational/small files first
 2.1. Port the smallest, most leaf-like files first to validate module layout: `backup.py`, `lazy_demo.py`, `engine_signing.py`, `identity.py`, `lazy_loader.py`, `lock_recovery.py`, `engine_submodules.py`, `engine_sparse.py`, `recovery/transaction.py`, `discovery.py`.

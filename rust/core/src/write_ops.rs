@@ -26,10 +26,12 @@
 //!   `snapshots.take_snapshot`), because `engine.py` / `snapshots.py` are not
 //!   ported yet. Python already wraps that call in `try/except` and only logs
 //!   debug on failure, so merge/rebase outcomes are unchanged.
-//! - `write_notes.py` and `write_undo.py` are NOT ported here (separate
-//!   follow-up); their re-exports from `write_ops.py` are therefore absent.
+//! - `write_notes.py` and `write_undo.py` are ported in their own sibling
+//!   modules ([`crate::write_notes`], [`crate::write_undo`]); their
+//!   re-exports from `write_ops.py` are therefore absent.
 //! - `security_sanitizer.py` is not ported yet (Step 5.1); `validate_clone_url`
-//!   and `validate_git_ref` are minimal private ports below, and
+//!   and `validate_git_ref` are minimal private ports below (the latter is
+//!   `pub(crate)` so `write_undo` can reuse it), and
 //!   `redact_secrets` is reused from [`crate::write_errors`].
 //! - `ensure_wrench_credential_config`'s `pygit2_repo` fallback for in-memory /
 //!   mock repositories is omitted (there is no pygit2 handle in Rust); the
@@ -59,7 +61,7 @@ use crate::read_ops::is_head_unborn;
 use crate::write_errors::{classify_git_error, parse_git_progress_event, redact_secrets};
 
 /// Default `run_git` timeout in `write_ops.py`.
-const RUN_GIT_TIMEOUT_SECS: u64 = 30;
+pub(crate) const RUN_GIT_TIMEOUT_SECS: u64 = 30;
 
 /// Output of a completed `run_git` invocation (`subprocess.CompletedProcess`
 /// equivalent).
@@ -282,14 +284,14 @@ pub fn run_git<S: AsRef<str>>(
     })
 }
 
-fn run_git_default<S: AsRef<str>>(
+pub(crate) fn run_git_default<S: AsRef<str>>(
     repo_path: &Path,
     args: &[S],
 ) -> Result<GitOutput, CoreError> {
     run_git(repo_path, args, RUN_GIT_TIMEOUT_SECS, true, None)
 }
 
-fn run_git_check_false<S: AsRef<str>>(
+pub(crate) fn run_git_check_false<S: AsRef<str>>(
     repo_path: &Path,
     args: &[S],
 ) -> Result<GitOutput, CoreError> {
@@ -1211,7 +1213,7 @@ pub fn fetch(
     Ok(())
 }
 
-fn now_iso_utc() -> String {
+pub(crate) fn now_iso_utc() -> String {
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
@@ -1805,7 +1807,7 @@ pub fn validate_oid_hex(oid: &str, label: &str) -> Result<String, CoreError> {
     Ok(cleaned.to_string())
 }
 
-fn validate_git_ref(reference: &str) -> Result<String, CoreError> {
+pub(crate) fn validate_git_ref(reference: &str) -> Result<String, CoreError> {
     let cleaned = reference.trim();
     if cleaned.is_empty() {
         return Err(CoreError::ValueError(

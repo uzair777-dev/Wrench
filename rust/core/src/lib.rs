@@ -45,7 +45,9 @@ pub mod read_ops;
 pub mod recovery;
 pub mod ssh_agent;
 pub mod write_errors;
+pub mod write_notes;
 pub mod write_ops;
+pub mod write_undo;
 
 pub use errors::{
     CoreError, GitCommandError, IdentityRequiredError, StaleLockDetectedError,

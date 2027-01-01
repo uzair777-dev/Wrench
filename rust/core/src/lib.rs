@@ -23,6 +23,7 @@
 //!   `backup.py` and `discovery.py`.
 
 pub mod backup;
+mod blake2;
 pub mod discovery;
 pub mod engine_signing;
 pub mod engine_sparse;
@@ -37,6 +38,8 @@ pub mod lock_recovery;
 pub mod models;
 mod path_util;
 pub mod paths;
+pub mod read_cli_fallbacks;
+pub mod read_diff_parse;
 pub mod recovery;
 pub mod ssh_agent;
 pub mod write_errors;

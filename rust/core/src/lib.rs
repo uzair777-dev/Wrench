@@ -31,6 +31,7 @@ pub mod identity;
 pub mod lazy_demo;
 pub mod lazy_loader;
 pub mod lock_recovery;
+pub mod models;
 mod path_util;
 pub mod paths;
 pub mod recovery;

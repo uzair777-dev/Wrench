@@ -38,6 +38,7 @@ modules:
         CARGO_NET_OFFLINE: 'true'
     build-commands:
       - cargo test --release --locked --offline -p wrench-credentials
+      - cargo build --release --locked --offline -p wrench-credentials-py
     sources:
       - type: dir
         path: ../../rust

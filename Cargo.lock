@@ -1684,6 +1684,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrench-credentials-py"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
+ "rusqlite",
+ "tokio",
+ "wrench-credentials",
+ "wrench-storage",
+]
+
+[[package]]
 name = "wrench-storage"
 version = "0.1.0"
 dependencies = [

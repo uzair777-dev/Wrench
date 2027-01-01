@@ -1,0 +1,21 @@
+[package]
+name = "wrench-credentials-py"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "wrench_credentials_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Same pins as `rust/storage-py` (0.30.1 is the current stable PyO3 release on
+# crates.io, first line with explicit abi3-py315 support for the host
+# interpreter).
+pyo3 = { version = "0.30.1", features = ["extension-module"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+# The ported credential backends expose async trait methods; the PyO3 wrapper
+# drives them with a single-threaded Tokio runtime (`rt` + `time`).
+tokio = { version = "1.55.1", features = ["rt", "time"] }
+wrench-credentials = { path = "../credentials" }
+wrench-storage = { path = "../storage" }

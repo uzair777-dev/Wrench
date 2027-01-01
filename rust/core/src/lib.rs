@@ -40,6 +40,7 @@ mod path_util;
 pub mod paths;
 pub mod read_cli_fallbacks;
 pub mod read_diff_parse;
+pub mod read_ops;
 pub mod recovery;
 pub mod ssh_agent;
 pub mod write_errors;

@@ -3,15 +3,17 @@
 //! files (`dev/planning/rust-migration/phase-3-core-git-engine.md`).
 //! Step 2.2 adds the two CI platform-abstraction files: [`paths`]
 //! (`paths.py`) and [`ssh_agent`] (`ssh_agent.py`).
+//! Step 3.2 adds [`exceptions`] (`exceptions.py`) and [`write_errors`]
+//! (`write_errors.py`).
 //!
 //! Module layout mirrors the Python files one-for-one
 //! (`recovery/transaction.py` -> `recovery::transaction`).
 //!
 //! Supporting modules added for this step (not full ports of other Python
 //! files; documented explicitly so they are not mistaken for done work):
-//! - [`errors`] — the subset of `exceptions.py` needed by these ten leaf
-//!   files. The full `exceptions.py` port is Step 3.2 and must reconcile with
-//!   this module.
+//! - [`exceptions`] — full port of `src/wrench/core/exceptions.py` (Step
+//!   3.2). [`errors`] keeps the crate-wide [`CoreError`] enum and re-exports
+//!   the exception taxonomy for the earlier leaf-file imports.
 //! - `git` (private, re-exporting [`RepoHandle`]) — a minimal `run_git` /
 //!   read-only `open_repo` seam mirroring the behavior these leaf files use
 //!   from `write_ops.py` / `engine.py`. It preserves the Phase 2
@@ -26,6 +28,7 @@ pub mod engine_signing;
 pub mod engine_sparse;
 pub mod engine_submodules;
 pub mod errors;
+pub mod exceptions;
 mod git;
 pub mod identity;
 pub mod lazy_demo;
@@ -36,6 +39,7 @@ mod path_util;
 pub mod paths;
 pub mod recovery;
 pub mod ssh_agent;
+pub mod write_errors;
 
 pub use errors::{
     CoreError, GitCommandError, IdentityRequiredError, StaleLockDetectedError,

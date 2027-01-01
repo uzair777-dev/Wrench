@@ -87,7 +87,7 @@ fn find_commit_obj<'r>(repo: &'r Repository, sha: &str) -> Option<Git2Commit<'r>
     repo.find_commit_by_prefix(sha).ok()
 }
 
-fn unix_isoformat_utc(timestamp: i64) -> String {
+pub(crate) fn unix_isoformat_utc(timestamp: i64) -> String {
     // Python `datetime.fromtimestamp(timestamp, tz=UTC).isoformat()`.
     const SECS_PER_DAY: i64 = 86_400;
     let days = timestamp.div_euclid(SECS_PER_DAY);
@@ -732,7 +732,7 @@ mod tests {
     use std::process::Command;
 
     fn init_repo(label: &str) -> TempDir {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new(label);
         git_ok(tmp.path(), &["init", "-q", "-b", "main"]);
         git_ok(tmp.path(), &["config", "user.name", "Test"]);

@@ -143,9 +143,6 @@ where
 mod tests {
     use super::*;
     use std::ffi::OsString;
-    use std::sync::Mutex;
-
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     struct EnvVarGuard {
         key: &'static str,
@@ -172,10 +169,8 @@ mod tests {
         }
     }
 
-    fn lock_env() -> std::sync::MutexGuard<'static, ()> {
-        ENV_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn lock_env() -> std::sync::RwLockWriteGuard<'static, ()> {
+        crate::test_support::lock_env_for_write()
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]

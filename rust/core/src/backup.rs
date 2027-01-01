@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn create_and_restore_backup_round_trips_repository() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("backup-roundtrip");
         let repo_path = tmp.path().join("source_repo");
         init_repo_with_commits(&repo_path);
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn create_backup_does_not_modify_repo_config() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("backup-readonly");
         let repo_path = tmp.path().join("repo");
         init_repo_with_commits(&repo_path);
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn create_backup_rejects_missing_or_non_repository_paths() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("backup-errors");
         let output = tmp.path().join("backup.bundle");
 
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn restore_backup_fails_with_git_command_error_for_missing_bundle() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("backup-missing-bundle");
         let missing_bundle = tmp.path().join("missing.bundle");
         let dest = tmp.path().join("dest");

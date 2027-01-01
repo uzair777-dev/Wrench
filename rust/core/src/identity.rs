@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn missing_identity_raises_identity_required_error() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("identity-missing");
         let repo_path = tmp.path().join("no-identity");
         init_empty_repo(&repo_path);
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn reports_only_the_missing_field() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("identity-partial");
         let repo_path = tmp.path().join("partial");
         init_empty_repo(&repo_path);
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn set_and_check_identity_round_trip() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("identity-roundtrip");
         let repo_path = tmp.path().join("ident-repo");
         init_empty_repo(&repo_path);
@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn check_identity_strips_whitespace_like_python() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("identity-strip");
         let repo_path = tmp.path().join("strip");
         init_empty_repo(&repo_path);
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn invalid_email_raises_value_error_without_writing_config() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("identity-bad-email");
         let repo_path = tmp.path().join("bad-email");
         init_empty_repo(&repo_path);
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn email_validation_matches_python_split_at_last_part() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("identity-email-edges");
         let repo_path = tmp.path().join("email-edges");
         init_empty_repo(&repo_path);

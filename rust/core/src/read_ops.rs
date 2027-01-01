@@ -108,7 +108,7 @@ fn core_git_error(err: git2::Error) -> CoreError {
     CoreError::WrenchGit(WrenchGitError::new(err.message().to_string()))
 }
 
-fn is_head_unborn(repo: &Repository) -> bool {
+pub(crate) fn is_head_unborn(repo: &Repository) -> bool {
     match repo.head() {
         Ok(_) => false,
         Err(err) => matches!(
@@ -2302,7 +2302,7 @@ mod tests {
     use std::process::Command;
 
     fn init_repo(label: &str) -> TempDir {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new(label);
         git_ok(tmp.path(), &["init", "-q", "-b", "main"]);
         git_ok(tmp.path(), &["config", "user.name", "Test"]);
@@ -2405,7 +2405,7 @@ mod tests {
         assert_eq!(detached_status.head_sha.as_deref(), Some(head.as_str()));
 
         // Bare repository short-circuits with no status entries.
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let bare = TempDir::new("read-ops-status-bare");
         git_ok(bare.path(), &["init", "-q", "--bare", "-b", "main"]);
         let bare_status = get_status(&handle(&bare)).unwrap();
@@ -3089,7 +3089,7 @@ mod tests {
 
     #[test]
     fn get_commit_formats_author_date_in_utc_isoformat() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("read-ops-commit-date");
         git_ok(tmp.path(), &["init", "-q", "-b", "main"]);
         git_ok(tmp.path(), &["config", "user.name", "Test"]);

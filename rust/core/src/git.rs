@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn run_git_captures_stdout_on_success() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("git-run-success");
         let out = run_git(tmp.path(), &["--version"], true).unwrap();
         assert_eq!(out.returncode, 0);
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn run_git_check_false_returns_nonzero_without_error() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("git-run-nonzero");
         let out = run_git(tmp.path(), &["rev-parse", "--is-inside-work-tree"], false).unwrap();
         assert_ne!(out.returncode, 0);
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn run_git_check_true_raises_git_command_error() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("git-run-error");
         let err = run_git(tmp.path(), &["rev-parse", "--is-inside-work-tree"], true).unwrap_err();
         match err {

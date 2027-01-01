@@ -45,6 +45,7 @@ pub mod read_ops;
 pub mod recovery;
 pub mod ssh_agent;
 pub mod write_errors;
+pub mod write_ops;
 
 pub use errors::{
     CoreError, GitCommandError, IdentityRequiredError, StaleLockDetectedError,
@@ -56,9 +57,21 @@ pub use git::RepoHandle;
 pub(crate) mod test_support {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Once;
+    use std::sync::{Once, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    /// Guards process-global environment variables across the test binary.
+    /// Tests that rely on the isolated git/XDG env hold a read guard for their
+    /// whole body; tests that temporarily mutate env vars take the write guard,
+    /// so they cannot race with `std::env::set_var` / `vars_os` in other tests.
+    static ENV_TEST_LOCK: RwLock<()> = RwLock::new(());
+
+    pub(crate) fn lock_env_for_write() -> RwLockWriteGuard<'static, ()> {
+        ENV_TEST_LOCK
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     pub(crate) struct TempDir {
         path: PathBuf,
@@ -92,7 +105,14 @@ pub(crate) mod test_support {
 
     /// Isolate git config and XDG data dir for tests that spawn `git`, so host
     /// `~/.gitconfig` and the host Wrench DB cannot influence test outcomes.
-    pub(crate) fn isolate_git_and_xdg_env() {
+    ///
+    /// Returns a shared read guard that must be held for the duration of the
+    /// test so concurrent tests cannot mutate the process environment underneath
+    /// it (see [`lock_env_for_write`]).
+    pub(crate) fn isolate_git_and_xdg_env() -> RwLockReadGuard<'static, ()> {
+        let guard = ENV_TEST_LOCK
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         static INIT: Once = Once::new();
         INIT.call_once(|| {
             let root = std::env::temp_dir().join(format!(
@@ -108,6 +128,7 @@ pub(crate) mod test_support {
             std::fs::create_dir_all(&xdg).expect("create test xdg dir");
             std::env::set_var("XDG_DATA_HOME", &xdg);
         });
+        guard
     }
 
     pub(crate) fn git(cwd: &Path, args: &[&str]) -> std::process::Output {

@@ -398,7 +398,7 @@ mod tests {
     use std::fs;
 
     fn init_repo(label: &str) -> TempDir {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new(label);
         git_ok(tmp.path(), &["init", "-q", "-b", "main"]);
         git_ok(tmp.path(), &["config", "user.name", "Test"]);
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn git_status_sparse_returns_none_for_non_repo() {
-        isolate_git_and_xdg_env();
+        let _env_guard = isolate_git_and_xdg_env();
         let tmp = TempDir::new("cli-status-nonrepo");
         assert!(git_status_sparse(tmp.path()).is_none());
     }

@@ -545,7 +545,7 @@ pub fn classify_git_error<S: AsRef<str>>(
 /// Minimal private port of `security_sanitizer.redact_secrets` needed by
 /// progress `raw_line` redaction. TODO(step 5.1): reconcile with the full
 /// `security_sanitizer.py` port.
-fn redact_secrets(text: &str) -> String {
+pub(crate) fn redact_secrets(text: &str) -> String {
     if text.is_empty() {
         return String::new();
     }

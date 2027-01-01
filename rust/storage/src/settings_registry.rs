@@ -449,8 +449,17 @@ impl SettingsRegistry {
         }
 
         let global_key = (None, key.to_string());
-        if let Some(val) = self.state.lock().unwrap_or_else(|p| p.into_inner()).effective_cache.get(&global_key) {
-            let val = val.clone();
+        // Drop the state guard before re-locking below: `if let` extends the
+        // scrutinee temporary's lifetime across the body, so holding the guard
+        // here and re-locking `self.state` inside the body self-deadlocks.
+        let cached_global = self
+            .state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .effective_cache
+            .get(&global_key)
+            .cloned();
+        if let Some(val) = cached_global {
             if repo_path.is_some() {
                 self.state.lock().unwrap_or_else(|p| p.into_inner()).effective_cache.insert(cache_key, val.clone());
             }

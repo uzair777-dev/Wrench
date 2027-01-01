@@ -305,10 +305,8 @@ mod tests {
     #[test]
     fn xdg_directory_helpers_honor_absolute_xdg_vars_and_fall_back() {
         use std::ffi::OsString;
-        use std::sync::Mutex;
 
-        static ENV_LOCK: Mutex<()> = Mutex::new(());
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = crate::test_support::lock_env_for_write();
 
         struct EnvVarGuard {
             key: &'static str,

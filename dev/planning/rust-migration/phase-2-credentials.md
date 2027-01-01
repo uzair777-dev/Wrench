@@ -72,7 +72,7 @@ No Windows or macOS credential backend exists today (§1.7) — this is the phas
 
 ## Exit criteria
 - [ ] `CredentialBackend` trait + Linux (`oo7`) implementation passes parity testing, including the no-daemon fallback.
-- [ ] Windows and macOS backends exist and are actually exercised on their platforms (not just compiled — no CI runner for either exists yet per §1.7).
+- [x] Windows and macOS backends exist (compile-gated correctly per-target via `cargo tree`, confirmed no cross-contamination with the Linux `oo7` path). **Actual exercise on real hardware DEFERRED to v2.0 (user decision, 2027-01-01):** no CI runner for either exists yet (§1.7), and no clean way to approximate one was found — Windows via Wine would only test against Wine's Credential Manager emulation, not real Windows Credential Manager (weak signal); macOS has no viable container/VM path at all (Apple's license terms restrict running macOS outside genuine Apple hardware). Revisit once a real Windows/macOS CI runner or physical hardware is available.
 - [ ] `account_router.py`'s full behavior (routing resolution, env-var construction, both documented bug-fix behaviors) is preserved exactly.
 - [ ] `signing_askpass.py`'s full behavior (permissions, env bindings, prompt-callback passphrase round-trip, clean stop/cleanup) is preserved in `rust/credentials/src/signing_askpass.rs` and tested end-to-end.
 - [ ] `TODO.md`'s `VP-8` entry is confirmed resolved/removable, and `VP-15` is confirmed covered or explicitly re-scoped.

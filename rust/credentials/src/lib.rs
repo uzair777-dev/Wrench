@@ -4,10 +4,11 @@
 //! Services on macOS), including the new session-only fallback when no
 //! persistent backend is reachable.
 //!
-//! Scope: steps 2.1–2.3 and 3.1–3.3 of
+//! Scope: steps 2.1–2.3, 3.1–3.3, 4.1–4.4, 6.1–6.2, and 7.1–7.2 of
 //! `dev/planning/rust-migration/phase-2-credentials.md` (`backend.py`,
-//! `secret_service.py`, the packaging-context detection / factory from
-//! `__init__.py`, and the new Windows/macOS backends).
+//! `secret_service.py`, `account_router.py`, `signing_askpass.py`, the
+//! packaging-context detection / factory from `__init__.py`, and the new
+//! Windows/macOS backends).
 
 use std::future::Future;
 use std::path::Path;
@@ -17,6 +18,10 @@ pub mod backend;
 pub mod memory;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod secret_service;
+// Unix-domain socket askpass bridge; see the module docs for why it is
+// gated to Unix targets and why it still emits a Python askpass shim.
+#[cfg(unix)]
+pub mod signing_askpass;
 #[cfg(target_os = "windows")]
 pub mod windows;
 #[cfg(target_os = "macos")]
@@ -27,6 +32,8 @@ pub use backend::{CredentialBackend, CredentialBackendUnavailableError};
 pub use memory::MemoryCredentialBackend;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use secret_service::SecretServiceBackend;
+#[cfg(unix)]
+pub use signing_askpass::SigningAskpassBridge;
 #[cfg(target_os = "windows")]
 pub use windows::WindowsCredentialBackend;
 #[cfg(target_os = "macos")]

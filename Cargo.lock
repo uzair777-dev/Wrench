@@ -1229,7 +1229,10 @@ dependencies = [
  "async-trait",
  "log",
  "oo7",
+ "rusqlite",
+ "serde_json",
  "tokio",
+ "wrench-storage",
 ]
 
 [[package]]

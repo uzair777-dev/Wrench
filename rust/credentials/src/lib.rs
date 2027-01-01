@@ -9,10 +9,12 @@
 use std::future::Future;
 use std::path::Path;
 
+pub mod account_router;
 pub mod backend;
 pub mod memory;
 pub mod secret_service;
 
+pub use account_router::AccountRoute;
 pub use backend::{CredentialBackend, CredentialBackendUnavailableError};
 pub use memory::MemoryCredentialBackend;
 pub use secret_service::SecretServiceBackend;

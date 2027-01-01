@@ -266,4 +266,105 @@ mod tests {
 
         let _ = std::fs::remove_file(&path);
     }
+
+    /// Exercise the real `oo7`-backed [`SecretServiceBackend`] against a live
+    /// D-Bus Secret Service provider (GNOME Keyring, KWallet, etc.) on the
+    /// session bus.
+    ///
+    /// Requires a live keyring daemon/session, so this test is `#[ignore]`d
+    /// and never runs in a normal `cargo test` or CI run. Run it explicitly on
+    /// a dev machine that has one:
+    ///
+    /// ```text
+    /// cargo test -p wrench-credentials --locked -- --ignored live_secret_service_round_trips_secret
+    /// ```
+    ///
+    /// Safety: uses a unique, obviously test-only probe key in the `key`
+    /// attribute, a clearly test-only label, and a drop guard that deletes the
+    /// item even if an assertion panics.
+    #[tokio::test]
+    #[ignore = "requires a live D-Bus Secret Service; run explicitly with --ignored on a host with a keyring daemon"]
+    async fn live_secret_service_round_trips_secret() {
+        let unique = format!(
+            "{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock after epoch")
+                .as_nanos()
+        );
+        let key = format!("wrench-credentials-rust-migration-live-test-probe-{unique}");
+        const LABEL: &str = "WRENCH RUST MIGRATION LIVE TEST - SAFE TO DELETE";
+        const SECRET: &str = "wrench-rust-migration-live-test-secret-value-NOT-REAL";
+
+        let backend = SecretServiceBackend::connect(PackagingContext::Bare)
+            .await
+            .unwrap_or_else(|err| panic!("live D-Bus Secret Service unavailable: {err}"));
+
+        // Drop guard runs even if an assertion below panics, so the probe
+        // secret cannot be left behind in the real keyring.
+        let _cleanup = LiveSecretCleanup { key: key.clone() };
+
+        // The key is unique, so this should be a no-op; clearing first ensures a
+        // leftover can't mask a store failure.
+        backend
+            .delete_secret(&key)
+            .await
+            .unwrap_or_else(|err| panic!("pre-test delete_secret failed for {key}: {err}"));
+
+        backend
+            .store_secret(&key, SECRET, LABEL)
+            .await
+            .unwrap_or_else(|err| panic!("store_secret failed for {key}: {err}"));
+        assert_eq!(
+            backend.get_secret(&key).await.expect("get_secret"),
+            Some(SECRET.to_owned()),
+            "stored secret did not round-trip for key {key}"
+        );
+
+        backend
+            .delete_secret(&key)
+            .await
+            .unwrap_or_else(|err| panic!("delete_secret failed for {key}: {err}"));
+        assert_eq!(
+            backend.get_secret(&key).await.expect("get_secret after delete"),
+            None,
+            "secret still present after delete for key {key}"
+        );
+    }
+
+    /// Best-effort cleanup guard for [`live_secret_service_round_trips_secret`].
+    ///
+    /// `Drop` cannot `.await`, so cleanup runs on a dedicated OS thread with its
+    /// own current-thread Tokio runtime and a fresh backend connection. Errors
+    /// are reported, never panicked, so unwinding is not aborted.
+    struct LiveSecretCleanup {
+        key: String,
+    }
+
+    impl Drop for LiveSecretCleanup {
+        fn drop(&mut self) {
+            let key = self.key.clone();
+            let cleanup_key = key.clone();
+            let result = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .expect("cleanup runtime");
+                runtime.block_on(async move {
+                    let backend = SecretServiceBackend::connect(PackagingContext::Bare).await?;
+                    backend.delete_secret(&cleanup_key).await
+                })
+            })
+            .join();
+            match result {
+                Ok(Ok(())) => {}
+                Ok(Err(err)) => eprintln!(
+                    "live-test cleanup failed for key {key}: {err}; remove it manually with: secret-tool clear application wrench key {key}"
+                ),
+                Err(_) => eprintln!(
+                    "live-test cleanup thread panicked for key {key}; remove it manually with: secret-tool clear application wrench key {key}"
+                ),
+            }
+        }
+    }
 }

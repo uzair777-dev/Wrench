@@ -3,4 +3,5 @@ resolver = "2"
 members = [
     "rust/storage",
     "rust/storage-py",
+    "rust/credentials",
 ]

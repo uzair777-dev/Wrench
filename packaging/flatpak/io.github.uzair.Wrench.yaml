@@ -29,6 +29,25 @@ modules:
         path: ../../spike/cxx-qt-poc
       - cargo-sources.json
 
+  - name: wrench-credentials
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/wrench-credentials/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cargo test --release --locked --offline -p wrench-credentials
+    sources:
+      - type: dir
+        path: ../../rust
+        dest: rust
+      - type: file
+        path: ../../Cargo.toml
+      - type: file
+        path: ../../Cargo.lock
+      - cargo-sources-credentials.json
+
   - name: python3-dependencies
     buildsystem: simple
     build-commands: []

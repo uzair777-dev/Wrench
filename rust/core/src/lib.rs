@@ -1,0 +1,117 @@
+//! Phase 3 Rust port of `src/wrench/core/` — Step 2.1: the ten smallest
+//! leaf files, ported first to validate module layout before the larger
+//! files (`dev/planning/rust-migration/phase-3-core-git-engine.md`).
+//!
+//! Module layout mirrors the Python files one-for-one
+//! (`recovery/transaction.py` -> `recovery::transaction`).
+//!
+//! Supporting modules added for this step (not full ports of other Python
+//! files; documented explicitly so they are not mistaken for done work):
+//! - [`errors`] — the subset of `exceptions.py` needed by these ten leaf
+//!   files. The full `exceptions.py` port is Step 3.2 and must reconcile with
+//!   this module.
+//! - `git` (private, re-exporting [`RepoHandle`]) — a minimal `run_git` /
+//!   read-only `open_repo` seam mirroring the behavior these leaf files use
+//!   from `write_ops.py` / `engine.py`. It preserves the Phase 2
+//!   `account_router.route_env_for_repo` environment wiring. The full
+//!   `write_ops.py` port is Step 3.4 and `engine.py` is Step 4.1.
+//! - `path_util` (private) — non-strict `Path.resolve()` equivalent needed by
+//!   `backup.py` and `discovery.py`.
+
+pub mod backup;
+pub mod discovery;
+pub mod engine_signing;
+pub mod engine_sparse;
+pub mod engine_submodules;
+pub mod errors;
+mod git;
+pub mod identity;
+pub mod lazy_demo;
+pub mod lazy_loader;
+pub mod lock_recovery;
+mod path_util;
+pub mod recovery;
+
+pub use errors::{
+    CoreError, GitCommandError, IdentityRequiredError, StaleLockDetectedError,
+    WrenchRepoNotFoundError,
+};
+pub use git::RepoHandle;
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Once;
+
+    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    pub(crate) struct TempDir {
+        path: PathBuf,
+    }
+
+    impl TempDir {
+        pub(crate) fn new(label: &str) -> Self {
+            let counter = TEMP_COUNTER.fetch_add(1, Ordering::SeqCst);
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let path = std::env::temp_dir().join(format!(
+                "wrench-core-test-{label}-{}-{counter}-{nanos}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).expect("create temp test dir");
+            Self { path }
+        }
+
+        pub(crate) fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    /// Isolate git config and XDG data dir for tests that spawn `git`, so host
+    /// `~/.gitconfig` and the host Wrench DB cannot influence test outcomes.
+    pub(crate) fn isolate_git_and_xdg_env() {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            let root = std::env::temp_dir().join(format!(
+                "wrench-core-test-env-{}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&root).expect("create test env dir");
+            let empty_cfg = root.join("empty.gitconfig");
+            std::fs::write(&empty_cfg, "").expect("write empty gitconfig");
+            std::env::set_var("GIT_CONFIG_GLOBAL", &empty_cfg);
+            std::env::set_var("GIT_CONFIG_SYSTEM", &empty_cfg);
+            let xdg = root.join("xdg-data");
+            std::fs::create_dir_all(&xdg).expect("create test xdg dir");
+            std::env::set_var("XDG_DATA_HOME", &xdg);
+        });
+    }
+
+    pub(crate) fn git(cwd: &Path, args: &[&str]) -> std::process::Output {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .output()
+            .expect("spawn git")
+    }
+
+    pub(crate) fn git_ok(cwd: &Path, args: &[&str]) {
+        let out = git(cwd, args);
+        assert!(
+            out.status.success(),
+            "git {:?} failed (status {:?}): {}",
+            args,
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "wrench-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "wrench_core"
+path = "src/lib.rs"
+
+[dependencies]
+git2 = "0.22.0"
+log = "0.4.35"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+# `preserve_order` keeps `serde_json::Map` insertion-ordered like a Python
+# dict, which `lazy_demo.serialize_json`'s `json.dumps` equivalent relies on.
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+wrench-credentials = { path = "../credentials" }
+wrench-storage = { path = "../storage" }

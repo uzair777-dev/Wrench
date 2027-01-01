@@ -70,10 +70,9 @@ impl CredentialBackend for MemoryCredentialBackend {
     fn unavailable_help_text(&self) -> String {
         format!(
             "Wrench could not reach a persistent secret storage service: no persistent \
-             keyring was found (no keyring daemon or Secret Portal provider is available). \
-             Secrets are being kept in memory only for this session and will be lost when \
-             Wrench exits.\n\n{}",
-            crate::secret_service::help_text_for(self.context)
+             keyring was found. Secrets are being kept in memory only for this session \
+             and will be lost when Wrench exits.\n\n{}",
+            crate::platform_help_text(self.context)
         )
     }
 

@@ -9,11 +9,13 @@
 | `backend.py` | 21 | `CredentialBackend(ABC)` + `CredentialBackendUnavailableError` |
 | `__init__.py` | 32 | package init |
 | `secret_service.py` | 70 | `SecretServiceBackend` (+ Flatpak/AppImage subclasses, §1.4) |
-| `signing_askpass.py` | 134 | not detailed in the plan — read in full before porting; likely a GPG/SSH askpass helper for commit signing |
+| `signing_askpass.py` | 134 | Unix-domain socket askpass bridge for GUI passphrase fallback (VP-18, SEC-4) — read in full before porting; ported in step 7 |
 | `account_router.py` | 267 | per-directory multi-account routing — **shipped, working code, not open backlog** (see below) |
 | **Total** | **524 / 5 files** | |
 
 Matches §1.1/§10.1 exactly.
+
+**Plan gap documented (2027-01-01):** `signing_askpass.py` was listed in the file-scope table and step 1.1 said to read it, but none of steps 2–6 ported it and it was absent from the exit criteria. This was a plan oversight, not a deliberate exclusion. Step 7 and a matching exit criterion were added below; the port lives in `rust/credentials/src/signing_askpass.rs` (Unix-gated, still emitting a `python3` askpass shim during the Python/PySide6 interim — see that module's doc comment for the rationale).
 
 ## Important correction before starting this phase
 
@@ -64,10 +66,15 @@ No Windows or macOS credential backend exists today (§1.7) — this is the phas
 6.1. Expose via PyO3 as an interim step, same pattern as Phase 1.
 6.2. Test matrix: Linux unsandboxed (D-Bus Secret Service), Linux Flatpak (Secret Portal), Linux minimal/no-keyring-daemon (fallback path), Windows (Credential Manager), macOS (Keychain) — five distinct environments.
 
+### 7. Port `signing_askpass.py` (gap closure, 2027-01-01)
+7.1. Port `signing_askpass.py` to `rust/credentials/src/signing_askpass.rs` (Unix-gated in `lib.rs`, since the bridge is Unix-domain-socket based): preserve the ephemeral 0o700 temp dir / 0o600 socket and 0o700 helper permissions, the listener thread's bounded-shutdown lifecycle, the returned env bindings (`GIT_ASKPASS`, `SSH_ASKPASS`, `SSH_ASKPASS_REQUIRE=force`), and the caller-supplied prompt callback (as a `Fn(String) -> String + Send + Sync + 'static` closure).
+7.2. Keep the generated askpass helper as a Python shim during the Python/PySide6 interim (system `python3` is guaranteed on the host and in the Flatpak runtime; a companion Rust helper binary would need packaging/install entries and a changed env/argument contract — see the module doc comment). Test lifecycle, permissions, cleanup, and an end-to-end helper round-trip.
+
 ## Exit criteria
 - [ ] `CredentialBackend` trait + Linux (`oo7`) implementation passes parity testing, including the no-daemon fallback.
 - [ ] Windows and macOS backends exist and are actually exercised on their platforms (not just compiled — no CI runner for either exists yet per §1.7).
 - [ ] `account_router.py`'s full behavior (routing resolution, env-var construction, both documented bug-fix behaviors) is preserved exactly.
+- [ ] `signing_askpass.py`'s full behavior (permissions, env bindings, prompt-callback passphrase round-trip, clean stop/cleanup) is preserved in `rust/credentials/src/signing_askpass.rs` and tested end-to-end.
 - [ ] `TODO.md`'s `VP-8` entry is confirmed resolved/removable, and `VP-15` is confirmed covered or explicitly re-scoped.
 
 ---
